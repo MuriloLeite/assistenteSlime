@@ -537,8 +537,8 @@ public class Blob {
           Disc(x,BY-1.9+wave*.6,Math.Max(2,Ws*.10),2); }
       }
     }
-    if(typing==2){ Notebook(); ArmTo(0.4,38,BY-5); ArmTo(0.3,51,BY-5-hb*2); }
-    else if(typing==1){ Laptop(); ArmTo(0.45,37,BY-5.5-hb*2.5); ArmTo(0.25,42,BY-5.5-(1-hb)*2.5); }
+    if(typing==2&&!impactBare){ Notebook(); ArmTo(0.4,38,BY-5); ArmTo(0.3,51,BY-5-hb*2); }
+    else if(typing==1&&!impactBare){ Laptop(); ArmTo(0.45,37,BY-5.5-hb*2.5); ArmTo(0.25,42,BY-5.5-(1-hb)*2.5); }
     else { if(armR>0.03) ArmAng(1,armR,armRA); else if(form==1&&!impactBare) ArmAng(1,0.55,0.2); if(armL>0.03) ArmAng(-1,armL,armLA); }
     if(ball>0.25) FaceBig(); else Face(); if(bub>0.05) Bubble();
     if(ball<0.001&&!impactBare){
@@ -2439,7 +2439,7 @@ $timer.Add_Tick({ try {
   if ($q.hatChoice -ge 0) { $blob.cap=$q.hatChoice }
   elseif ($q.st -in 'nest','sleep','wake') { $blob.cap=1 }
   # Keep the flattened silhouette and expression visible until the body recovers.
-  $blob.impactBare=($q.st -in 'wall','peel','ceil' -or ($q.st -eq 'blend' -and $q.blendBeat -ge 0) -or ($q.st -in 'land','splat' -and $q.sy -lt .78) -or ($q.st -eq 'toy' -and ($q.toy.reverse -gt 0 -or $q.toy.pressure -ge .48)))
+  $blob.impactBare=($q.st -in 'wall','peel','ceil' -or ($q.st -eq 'blend' -and $q.blendBeat -ge 0) -or ($q.st -eq 'splat' -and $q.t -lt $q.landing.length*.8) -or ($q.st -eq 'land' -and $q.sy -lt .9) -or ($q.st -eq 'toy' -and ($q.toy.reverse -gt 0 -or $q.toy.pressure -ge .48)))
   $slowPose=$q.st -in 'idle','sleep','focus'
   if (-not $slowPose -or $fr % 2 -eq 0) { Draw; Update-SplashPalette }
 

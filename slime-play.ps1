@@ -120,12 +120,14 @@ function New-BlenderArt {
     }
 }
 
+$ou = 1.0   # escala dos objetos (liquidificador e brinquedos) = tamanho do Slime / 2
 function Set-BlenderPosition {
-    $margin = [math]::Min(73,$sw/2)
-    $q.blenderX = Clamp ($sw * .22) $margin ($sw - $margin)
+    $margin = [math]::Min(73*$ou,$sw/2)
+    $q.blenderX = [FX]::Clamp($sw * .22, $margin, $sw - $margin)
     foreach ($layer in $blender.back,$blender.front) {
         [Windows.Controls.Canvas]::SetLeft($layer, $q.blenderX - 72)
-        [Windows.Controls.Canvas]::SetTop($layer, $gy0 - 198)
+        [Windows.Controls.Canvas]::SetTop($layer, $floorY - 198)
+        $layer.RenderTransform = [Windows.Media.ScaleTransform]::new($ou,$ou,72,198)
     }
 }
 
@@ -163,34 +165,34 @@ function Show-Blender {
     Reset-BlenderVisual
     $q.blendSeed=$rnd.Next()
     Request-BlenderAudio $false
-    Vis $blender.back $true
-    Vis $blender.front $true
-    Say 'Arraste o Slime até o copo para brincar.' 210
+    [FX]::Vis($blender.back, $true)
+    [FX]::Vis($blender.front, $true)
+    Say 'Arraste o Slime até o copo. Eu aviso que não é boa ideia.' 210
 }
 
 function Hide-Blender {
     if ($q.st -eq 'blend') { Finish-Blending -immediate }
     else { Reset-BlenderVisual }
     $q.blenderOpen = $false
-    Vis $blender.back $false
-    Vis $blender.front $false
+    [FX]::Vis($blender.back, $false)
+    [FX]::Vis($blender.front, $false)
 }
 
 function Test-BlenderButton([double]$x, [double]$y) {
     $q.blenderOpen -and $q.hiddenUntil -le [DateTime]::Now -and
-        [math]::Abs($x - $q.blenderX) -le 29 -and $y -ge ($gy0 - 32) -and $y -le ($gy0 - 9)
+        [math]::Abs($x - $q.blenderX) -le 29*$ou -and $y -ge ($floorY - 32*$ou) -and $y -le ($floorY - 9*$ou)
 }
 
 function Test-BlenderDrop([double]$x, [double]$y) {
-    $q.blenderOpen -and [math]::Abs($x - $q.blenderX) -le 42 -and
-        $y -ge ($gy0 - 194) -and $y -le ($gy0 - 48)
+    $q.blenderOpen -and [math]::Abs($x - $q.blenderX) -le 42*$ou -and
+        $y -ge ($floorY - 194*$ou) -and $y -le ($floorY - 48*$ou)
 }
 
 function Test-BlenderLanding([double]$oldX, [double]$oldHeight, [double]$x, [double]$height) {
-    if (-not $q.blenderOpen -or $q.st -eq 'blend' -or $oldHeight -lt 173 -or $height -ge 173) { return $false }
-    $crossing = ($oldHeight - 173) / ($oldHeight - $height)
+    if (-not $q.blenderOpen -or $q.st -eq 'blend' -or $oldHeight -lt 173*$ou -or $height -ge 173*$ou) { return $false }
+    $crossing = ($oldHeight - 173*$ou) / ($oldHeight - $height)
     $crossingX = $oldX + ($x - $oldX) * $crossing
-    [math]::Abs($crossingX - $q.blenderX) -le 35
+    [math]::Abs($crossingX - $q.blenderX) -le 35*$ou
 }
 
 $blendBeatTimes = [double[]]@(.44,.83,1.22,1.63,2.05,2.46,2.85,3.23,3.61,3.99,4.37,4.76,5.13,5.51,5.96,6.39,6.83)
@@ -212,7 +214,7 @@ function Start-Blending {
     $q.blendBeat=-1
     $q.blendExitAllowed = $false
     $q.x = $q.blenderX
-    $q.h = 169
+    $q.h = 169*$ou
     $q.vh = 0
     $q.vx = 0
     $color = $splashBrush.Color
@@ -236,7 +238,7 @@ function Start-Blending {
     $q.blendFastTimer=$true
     Update-BlenderAudio 0 $false
     $q.blendClock.Start()
-    Say 'Me solta pelo botão do liquidificador!' 180
+    Say 'Solte-me pelo botão do liquidificador. Se for mesmo necessário.' 180
 }
 
 function Press-BlenderButton {
@@ -296,22 +298,22 @@ function Get-BlenderPose([double]$elapsed) {
     $beat = -1
     for ($i=0; $i -lt $blendBeatTimes.Count -and $blendBeatTimes[$i] -le $elapsed; $i++) { $beat = $i }
     $since = if ($beat -ge 0) { $elapsed - $blendBeatTimes[$beat] } else { 1 }
-    $hit = if ($beat -ge 0) { [math]::Min(1,[math]::Exp(-13*$since)*$blendBeatForce[$beat]*$gelResponse[$q.gelIntensity]) } else { 0 }
+    $hit = if ($beat -ge 0) { [math]::Min(1.0,[math]::Exp(-13*$since)*$blendBeatForce[$beat]*$gelResponse[$q.gelIntensity]) } else { 0 }
     $voice = $beat -ge 0 -and $since -lt $blendCryLengths[$beat]
     $spin = $elapsed*(12 + .8*$elapsed)
-    $power = Clamp (($elapsed-.27)/1.15) 0 1
-    $amount = (Clamp (($elapsed-.44)/4.25) 0 1)*.69 + .20*$hit
+    $power = [FX]::Clamp(($elapsed-.27)/1.15, 0, 1)
+    $amount = ([FX]::Clamp(($elapsed-.44)/4.25, 0, 1))*.69 + .20*$hit
     $side=0; $angle=0; $localX=72; $localY=29; $travel=0; $contact=$null
     $stretch=1.0; $width=1.0
     if ($beat -lt 0) {
-        $drop=Clamp (($elapsed-.12)/.32) 0 1
+        $drop=[FX]::Clamp(($elapsed-.12)/.32, 0, 1)
         $localY=29+110*$drop*$drop; $stretch=1+.55*$drop
     } else {
         $contact=Get-BlenderContact $beat; $side=$contact.side
         $nextTime=if ($beat+1 -lt $blendBeatTimes.Count) {$blendBeatTimes[$beat+1]} else {$blendDuration}
         $next=if ($beat+1 -lt $blendBeatTimes.Count) {Get-BlenderContact ($beat+1)} else {@{x=72;y=103;angle=0;side=0}}
         $hold=if ($q.reducedMotion) {.05} else {.085}
-        $travel=Clamp (($since-$hold)/[math]::Max(.12,$nextTime-$blendBeatTimes[$beat]-$hold)) 0 1
+        $travel=[FX]::Clamp(($since-$hold)/[math]::Max(.12,$nextTime-$blendBeatTimes[$beat]-$hold), 0, 1)
         $arc=[math]::Sin([math]::PI*$travel)
         $advance=$travel+.12*[math]::Sin(2*[math]::PI*$travel)
         $localX=$contact.x+($next.x-$contact.x)*$advance
@@ -319,13 +321,13 @@ function Get-BlenderPose([double]$elapsed) {
         $angle=$contact.angle+($next.angle-$contact.angle)*$advance
         if (-not $q.reducedMotion) { $angle+=22*$arc*[math]::Sin($spin); $localX+=7*$arc*[math]::Sin($spin) }
         $flight=1+.42*$arc
-        $stretch=Clamp ($flight-.85*$hit) .14 1.55
+        $stretch=[FX]::Clamp($flight-.85*$hit, .14, 1.55)
         $width=1-.19*$hit+ .06*$arc
         if ($q.reducedMotion) { $stretch=1+($stretch-1)*.68 }
     }
     $jolt=if ($q.reducedMotion) {0} else {4.5*$hit*$(if ($side) {$side} else {$q.blendDirection})*[math]::Cos($since*42)}
     @{
-        x=($q.blenderX-72+$localX+$jolt); h=(198-$localY); angle=$angle; hit=$hit; voice=$voice; power=$power
+        x=($q.blenderX+($localX-72+$jolt)*$ou); h=((198-$localY)*$ou); angle=$angle; hit=$hit; voice=$voice; power=$power
         amount=$amount; spin=$spin; side=$side; since=$since; beat=$beat; contact=$contact; jolt=$jolt
         localX=$localX; localY=$localY; stretch=$stretch; width=$width; travel=$travel
         peak=($beat -ge 9 -and $beat % 4 -eq 1 -and $since -gt .15 -and $since -lt .31)
@@ -362,8 +364,8 @@ function Update-BlenderSmears([double]$elapsed,[double]$visibility) {
         if ($smear.beat -lt 0) { continue }
         $age=$elapsed-$smear.time
         if ($age -gt 1.25) { $smear.layer.Opacity=0; $smear.beat=-1; continue }
-        $spread=1-[math]::Pow(1-(Clamp ($age/.1) 0 1),3)
-        $fade=Clamp ($age/1.25) 0 1
+        $spread=1-[math]::Pow(1-([FX]::Clamp($age/.1, 0, 1)),3)
+        $fade=[FX]::Clamp($age/1.25, 0, 1)
         $smear.scale.ScaleX=(.55+.45*$spread)*(1-.45*$fade)
         $smear.scale.ScaleY=(.75+.25*$spread)*(1-.42*$fade)
         $smear.translate.X=$smear.x
@@ -378,7 +380,7 @@ function Update-BlenderRibbon($pose,[bool]$releasing) {
     if ($q.fr%2 -eq 1) { return }
     if ($pose.beat -lt 0) { return }
     $angle=$pose.angle*[math]::PI/180
-    $reach=9.5*[math]::Min($S,2.25)*$pose.stretch
+    $reach=9.5*2*$pose.stretch
     $point=[Windows.Point]::new(($pose.localX+[math]::Sin($angle)*$reach),($pose.localY-[math]::Cos($angle)*$reach))
     $blender.trail.Add($point)
     if ($blender.trail.Count -gt 8) { $blender.trail.RemoveAt(0) }
@@ -387,7 +389,7 @@ function Update-BlenderRibbon($pose,[bool]$releasing) {
     for ($pass=0; $pass -lt 2; $pass++) {
         for ($i=0; $i -lt $blender.trail.Count; $i++) {
             $j=if ($pass -eq 0) {$i} else {$blender.trail.Count-1-$i}
-            $p=$blender.trail[$j]; $prev=$blender.trail[[math]::Max(0,$j-1)]; $next=$blender.trail[[math]::Min($blender.trail.Count-1,$j+1)]
+            $p=$blender.trail[$j]; $prev=$blender.trail[[math]::Max(0.0,$j-1)]; $next=$blender.trail[[math]::Min($blender.trail.Count-1,$j+1)]
             $dx=$next.X-$prev.X; $dy=$next.Y-$prev.Y
             $length=[math]::Max(1,[math]::Sqrt($dx*$dx+$dy*$dy))
             $width=(1+7*[math]::Pow($j/($blender.trail.Count-1),1.4))*(1-2*$pass)*$gelResponse[$q.gelIntensity]
@@ -416,7 +418,7 @@ function Draw-BlenderMix($pose, [double]$elapsed, [bool]$releasing) {
         $blender.faceMove.X=$pose.contact.x; $blender.faceMove.Y=$pose.contact.y
         $blender.faceScale.ScaleX=.78+.22*$pose.hit
         $blender.faceScale.ScaleY=.75+.18*(1-$pose.hit)
-        $blender.impactFace.Opacity=Clamp (1-(Clamp (($pose.since-.07)/.08) 0 1)) 0 1
+        $blender.impactFace.Opacity=[FX]::Clamp(1-([FX]::Clamp(($pose.since-.07)/.08, 0, 1)), 0, 1)
     } else { $blender.impactFace.Opacity=0 }
     $blender.backSwirl.Opacity = $pose.amount*$motion*.8
     $blender.swirl.Opacity = $pose.amount*$motion*.85
@@ -434,7 +436,7 @@ function Draw-BlenderMix($pose, [double]$elapsed, [bool]$releasing) {
     $pen.LineTo([Windows.Point]::new(19,154),$false,$false)
     $pen.Close(); $surface.Freeze()
     $blender.liquid.Data = $surface
-    $blender.liquid.Opacity = [math]::Min(1,$pose.amount*4)
+    $blender.liquid.Opacity = [math]::Min(1.0,$pose.amount*4)
     $foam = [Windows.Media.StreamGeometry]::new()
     $pen = $foam.Open()
     $pen.BeginFigure([Windows.Point]::new(18,$level+$rise-1),$false,$false)
@@ -444,8 +446,8 @@ function Draw-BlenderMix($pose, [double]$elapsed, [bool]$releasing) {
     $pen.Close(); $foam.Freeze()
     $blender.foam.Data = $foam
     $blender.foam.Opacity = [math]::Min(.92,$pose.amount*2)
-    $blender.grip.Opacity=if (-not $releasing -and $elapsed -lt .25) {1-(Clamp (($elapsed-.17)/.08) 0 1)} else {0}
-    $blender.eyes.Opacity=if (-not $releasing -and $pose.peak) {Clamp (($pose.since+.02)*7) 0 .95} else {0}
+    $blender.grip.Opacity=if (-not $releasing -and $elapsed -lt .25) {1-([FX]::Clamp(($elapsed-.17)/.08, 0, 1))} else {0}
+    $blender.eyes.Opacity=if (-not $releasing -and $pose.peak) {[FX]::Clamp(($pose.since+.02)*7, 0, .95)} else {0}
     $blender.pupils.Opacity=$blender.eyes.Opacity
     $blender.mouth.Opacity=$blender.eyes.Opacity
     if ($blender.eyes.Opacity -gt 0) {
@@ -479,9 +481,9 @@ function Update-BlenderBodyClip {
         if ($img.Clip) { $img.Clip = $null }
         return
     }
-    $offsetX = $q.blenderX - 72 + $blender.frontMotion.X - [Windows.Controls.Canvas]::GetLeft($img)
-    $offsetY = $gy0 - 198 - [Windows.Controls.Canvas]::GetTop($img)
-    $transform = [Windows.Media.Matrix]::new(1,0,0,1,$offsetX,$offsetY)
+    $offsetX = $q.blenderX - 72 + $blender.frontMotion.X*$ou - [Windows.Controls.Canvas]::GetLeft($img)
+    $offsetY = $floorY - 198 - [Windows.Controls.Canvas]::GetTop($img)
+    $transform = [Windows.Media.Matrix]::new($ou,0,0,$ou,72*(1-$ou)+$offsetX,198*(1-$ou)+$offsetY)
     $inverse = $img.RenderTransform.Value
     $inverse.Invert()
     $transform.Append($inverse)
@@ -493,13 +495,13 @@ function Update-BlenderBodyClip {
 }
 
 function Set-BlenderSpeechPosition {
-    [Windows.Controls.Canvas]::SetLeft($bubble, (Clamp ($q.blenderX - $bubble.ActualWidth / 2) 0 ([math]::Max(0,$sw - $bubble.ActualWidth))))
-    [Windows.Controls.Canvas]::SetTop($bubble, [math]::Max(0, $gy0 - 204 - $bubble.ActualHeight))
+    [Windows.Controls.Canvas]::SetLeft($bubble, ([FX]::Clamp($q.blenderX - $bubble.ActualWidth / 2, 0, [math]::Max(0.0,$sw - $bubble.ActualWidth))))
+    [Windows.Controls.Canvas]::SetTop($bubble, [math]::Max(0.0, $floorY - 204*$ou - $bubble.ActualHeight))
 }
 
 function Get-BlenderExitX {
-    $direction = if ($q.blenderX + 90 -le $maxX) { 1 } else { -1 }
-    Clamp ($q.blenderX + $direction*90) $minX $maxX
+    $direction = if ($q.blenderX + 90*$ou -le $floorMaxX) { 1 } else { -1 }
+    [FX]::Clamp($q.blenderX + $direction*90*$ou, $floorMinX, $floorMaxX)
 }
 
 function Finish-Blending([switch]$immediate) {
@@ -519,19 +521,19 @@ function Finish-Blending([switch]$immediate) {
         $q.blendSeed=$rnd.Next()
         Request-BlenderAudio $false
     }
-    if (-not $immediate) { Say 'Ufa! Voltei ao normal.' 110 }
+    if (-not $immediate) { Say 'Forma normal restaurada.' 110 }
 }
 
 function Test-BlenderFear {
     $q.blenderOpen -and $q.blenderFear -and $q.st -in 'idle','hop','wave','stretch' -and
-        $q.h -lt 8 -and [math]::Abs($q.x - $q.blenderX) -lt 108
+        $q.h -lt 8 -and [math]::Abs($q.x - $q.blenderX) -lt 108*$ou
 }
 
 function Start-BlenderEscape {
-    $q.dir = if ($q.x -lt $q.blenderX -and $q.blenderX - $minX -gt 155) { -1 } else { 1 }
-    $q.fleeTarget = Clamp ($q.blenderX + $q.dir * 175) $minX $maxX
+    $q.dir = if ($q.x -lt $q.blenderX -and $q.blenderX - $floorMinX -gt 155*$ou) { -1 } else { 1 }
+    $q.fleeTarget = [FX]::Clamp($q.blenderX + $q.dir * 175*$ou, $floorMinX, $floorMaxX)
     Set-State 'flee'
-    Say 'Vou ficar longe daqui!' 100
+    Say 'Vou manter distância daqui.' 100
 }
 
 function Reset-ShakeGesture {
@@ -562,7 +564,7 @@ function Start-FruitFall([double]$y) {
     $q.fruitAngle = 0
     $q.fruitFalling = $true
     if ($q.reducedMotion) {
-        $q.fy = $gy0 - 14
+        $q.fy = $floorY - 14
         $q.fruitFalling = $false
     }
 }
@@ -572,8 +574,8 @@ function Update-FruitFall {
     $q.fruitVy = [math]::Min(30, $q.fruitVy + .7)
     $q.fy += $q.fruitVy
     $q.fruitAngle += $q.fruitVy * .6
-    if ($q.fy -ge $gy0 - 14) {
-        $q.fy = $gy0 - 14
+    if ($q.fy -ge $floorY - 14) {
+        $q.fy = $floorY - 14
         $q.fruitAngle = 0
         $q.fruitFalling = $false
         $fsc.ScaleX = 1.18
@@ -582,9 +584,9 @@ function Update-FruitFall {
 }
 
 $slimeMeals=@(
-    @{bites=@(19,30,40); finish=57; crumbs='#F4778B'; text='Croc! Adorei a maçã.'; note=540},
-    @{bites=@(22,35,48); finish=64; crumbs='#FFC167'; text='Que laranja suculenta!'; note=460},
-    @{bites=@(17,26,35); finish=53; crumbs='#AE83DF'; text='Uma uva de cada vez!'; note=710},
+    @{bites=@(19,30,40); finish=57; crumbs='#F4778B'; text='Maçã. Aceitável.'; note=540},
+    @{bites=@(22,35,48); finish=64; crumbs='#FFC167'; text='Laranja. Até que é fresca.'; note=460},
+    @{bites=@(17,26,35); finish=53; crumbs='#AE83DF'; text='Uva. Sem pressa.'; note=710},
     @{bites=@(25,39,50); finish=67; crumbs='#B1D86E'; text='Essa pera estava bem macia.'; note=400}
 )
 
@@ -604,7 +606,7 @@ function Complete-SlimeMeal([int]$fruit) {
 function Get-SlimeSleepSpot {
     if ($q.fixed -or $q.reducedMotion) { return $q.x }
     $spot=if ($q.x -lt $sw/2) { $sw*.14 } else { $sw*.86 }
-    Clamp ($q.x + (Clamp ($spot-$q.x) (-90*$S) (90*$S))) $minX $maxX
+    [FX]::Clamp($q.x + ([FX]::Clamp($spot-$q.x, -90*$S, 90*$S)), $minX, $maxX)
 }
 
 function Get-SlimeFocusStatus([DateTime]$now = [DateTime]::Now) {
@@ -612,11 +614,11 @@ function Get-SlimeFocusStatus([DateTime]$now = [DateTime]::Now) {
     $kind=if ($q.pomo -eq 'paused') {$q.pPrevious} else {$q.pomo}
     $duration=if ($kind -eq 'break') {$q.pBreak*60} else {$q.pWorkMinutes*60}
     $remaining=if ($q.pomo -eq 'paused') {[TimeSpan]::FromTicks($q.pRemaining).TotalSeconds} else {($q.pEnd-$now).TotalSeconds}
-    $seconds=[math]::Max(0,[math]::Ceiling($remaining))
+    $seconds=[math]::Max(0.0,[math]::Ceiling($remaining))
     @{
         mode=$q.pomo; title=$(switch ($q.pomo) {'work' {'Foco'} 'break' {'Pausa'} default {'Pausado'}})
         time=('{0:00}:{1:00}' -f [math]::Floor($seconds/60),($seconds%60))
-        progress=(Clamp (1-$seconds/[math]::Max(1,$duration)) 0 1)
+        progress=([FX]::Clamp(1-$seconds/[math]::Max(1,$duration), 0, 1))
     }
 }
 
@@ -641,13 +643,13 @@ function Update-SlimeFocusBadge {
         $focusBadge.bar.Value=$status.progress
         $focusBadge.bar.Foreground=if ($status.mode -eq 'break') {Brush '#4E9270'} else {Brush '#9071B1'}
     }
-    Vis $focusBadge.card ($null -ne $status -and $q.st -ne 'blend')
+    [FX]::Vis($focusBadge.card, $null -ne $status -and $q.st -ne 'blend')
 }
 
 function Get-SlimeAirPose([double]$vertical, [double]$horizontal, [double]$height, [bool]$happy) {
     $speed = [math]::Abs($vertical)
-    $stretch = Clamp ($speed*.040) 0 .60
-    $rotation = Clamp ($horizontal*0.9) -16 16
+    $stretch = [FX]::Clamp($speed*.040, 0, .60)
+    $rotation = [FX]::Clamp($horizontal*0.9, -16, 16)
     if ($q.reducedMotion) { $rotation=0; $stretch*=.48 }
     $eye = if ($vertical -lt -8) { 3 } elseif ($happy) { 1 } else { 0 }
     $mouth = if ($vertical -lt -8) { 10 } elseif ($happy -and $speed -lt 7) { 3 } elseif ($speed -gt 6) { 1 } else { 0 }
@@ -664,7 +666,7 @@ function Start-SlimeLanding([double]$speed, [switch]$jump) {
     $tangent=$q.vx
     $intensity = if ($speed -lt 7) { 0 } elseif ($speed -lt 15 -or $jump) { 1 } else { 2 }
     $compression = Get-GelCompression (@(0.76,0.51,0.24)[$intensity])
-    $slide=if ($jump -or $q.reducedMotion) {0} else {Clamp ($tangent*2.8) (-60*$S) (60*$S)}
+    $slide=if ($jump -or $q.reducedMotion) {0} else {[FX]::Clamp($tangent*2.8, -60*$S, 60*$S)}
     $q.landing = @{intensity=$intensity; compression=$compression; length=@(13,30,66)[$intensity]; origin=$q.x; slide=$slide}
     $q.h=0; $q.vh=0; $q.vx=0; $q.spin=0; $q.sy=$compression; $q.sv=0
     $q.wob = if ($q.reducedMotion) { 0 } else { @(0.22,0.58,1.25)[$intensity] }
@@ -679,7 +681,7 @@ function Start-SlimeLanding([double]$speed, [switch]$jump) {
     }
     if (-not $q.reducedMotion -and $intensity -gt 0) {
         $count = if ($intensity -eq 2) { [math]::Min(12,[int](9*$gelResponse[$q.gelIntensity])) } else { 3 }
-        Droplets $count $q.x ($gy0 - 4*$S) ($splashBrush.Clone()) ($intensity -eq 2) $false (Clamp ($tangent*.26) -4 4)
+        Droplets $count $q.x ($gy0 - 4*$S) ($splashBrush.Clone()) ($intensity -eq 2) $false ([FX]::Clamp($tangent*.26, -4, 4))
         Ring $q.x ($gy0 - 2) $splashLight ((37 + 34*$intensity)*$S) .18
     }
     if ($intensity -eq 2) { Mood (-6) }
@@ -689,35 +691,35 @@ function Get-SlimeLandingPose([int]$frame) {
     $landing = $q.landing
     $intensity = $landing.intensity
     $pause = @(2,5,12)[$intensity]
-    $progress = Clamp (($frame-$pause)/($landing.length-$pause)) 0 1
+    $progress = [FX]::Clamp(($frame-$pause)/($landing.length-$pause), 0, 1)
     $ease = $progress*$progress*(3-2*$progress)
     $bounce = if ($q.reducedMotion) { 0 } else { [math]::Sin($progress*4*[math]::PI)*(1-$progress)*@(0.11,0.29,0.43)[$intensity] }
     if ($intensity -eq 2 -and $progress -lt .45 -and -not $q.reducedMotion) {
         $bounce+=.4*[math]::Sin([math]::PI*($progress/.45))
     }
     @{
-        stretch=(Clamp ($landing.compression + (1-$landing.compression)*$ease + $bounce) .14 1.36)
+        stretch=([FX]::Clamp($landing.compression + (1-$landing.compression)*$ease + $bounce, .14, 1.36))
         eye=$(if ($progress -lt .16 -and $intensity -eq 2) { 4 } elseif ($progress -lt .28) { 2 } else { 0 })
         mouth=$(if ($progress -lt .35) { 2 } elseif ($intensity -eq 2 -and $progress -lt .75) { 1 } else { 0 })
         gaze=$(if ($progress -lt .35) { .7 } else { 0 })
-        slideProgress=(1-[math]::Pow(1-(Clamp ($frame/20) 0 1),3))
+        slideProgress=(1-[math]::Pow(1-([FX]::Clamp($frame/20, 0, 1)),3))
     }
 }
 
 $slimeMorphs = @(
-    @{change=15; end=34; coil=.68; reveal=1.15; color='#D9FFF2'; sound=460; text='Puff! De volta ao normal'},
-    @{change=23; end=58; coil=.60; reveal=1.20; color='#B58CFF'; sound=590; text='Abracadabra!'},
-    @{change=19; end=62; coil=.78; reveal=1.12; color='#A9F5D5'; sound=780; text='Brilha, brilha~'},
-    @{change=27; end=61; coil=1.12; reveal=1.38; color='#FF9B59'; sound=195; text='Roooar!'},
-    @{change=18; end=57; coil=.60; reveal=1.34; color='#FFC6EC'; sound=670; text='Pônei mágico!'},
-    @{change=25; end=65; coil=.94; reveal=1.07; color='#BDE8FF'; sound=310; text='Buuu!'},
-    @{change=31; end=61; coil=.42; reveal=1.31; color='#FFD699'; sound=395; text='Cogumelo encantado!'}
+    @{change=15; end=34; coil=.68; reveal=1.15; color='#D9FFF2'; sound=460; text='De volta ao normal.'},
+    @{change=23; end=58; coil=.60; reveal=1.20; color='#B58CFF'; sound=590; text='Mágica barata.'},
+    @{change=19; end=62; coil=.78; reveal=1.12; color='#A9F5D5'; sound=780; text='Brilho excessivo, eu sei.'},
+    @{change=27; end=61; coil=1.12; reveal=1.38; color='#FF9B59'; sound=195; text='Rugido. Satisfeito?'},
+    @{change=18; end=57; coil=.60; reveal=1.34; color='#FFC6EC'; sound=670; text='Sim, um unicórnio. Prossiga.'},
+    @{change=25; end=65; coil=.94; reveal=1.07; color='#BDE8FF'; sound=310; text='Buu. Assustador, não?'},
+    @{change=31; end=61; coil=.42; reveal=1.31; color='#FFD699'; sound=395; text='Virei cogumelo. Segue o dia.'}
 )
 
 function Get-SlimeMorphPose([int]$form, [int]$frame) {
     $profile = $slimeMorphs[$form]
     $before = $frame -lt $profile.change
-    $progress = if ($before) { $frame/$profile.change } else { Clamp (($frame-$profile.change)/($profile.end-$profile.change)) 0 1 }
+    $progress = if ($before) { $frame/$profile.change } else { [FX]::Clamp(($frame-$profile.change)/($profile.end-$profile.change), 0, 1) }
     $ease = $progress*$progress*(3-2*$progress)
     $stretch = if ($before) { 1+($profile.coil-1)*$ease } else { 1+($profile.reveal-1)*(1-$ease) }
     $lift = 0; $spin = 0; $arm = 0; $opacity = 1
@@ -752,13 +754,13 @@ function Show-SlimeMorphReveal([int]$form, [double]$x, [double]$ground) {
             $rise = [math]::Sin($angle)
             $color = $cols[$i % $cols.Count]
             switch ($form) {
-                1 { Part ($x+10*$S) ($y-6*$S) (2.8*$fan) (2.8*$rise) 31 5 $color .035 $true }
-                2 { Part ($x+($i%2*2-1)*6*$S) $y (2.2*$fan) (-1.6-[math]::Abs($rise)*2) 38 4 $color .018 ($i%3 -eq 0) }
-                3 { Part $x $y (3.7*$fan) (-1.4+1.6*$rise) 28 6 $color .052 $false }
-                4 { Part ($x+8*$S*$fan) ($y-5*$S) (3.0*$fan) (-2.1+[math]::Abs($rise)) 36 5 $color .026 $true }
-                5 { Part ($x+11*$S*$fan) ($ground-6*$S) ($fan*.7) (-1.1-[math]::Abs($rise)) 39 6 $color -.012 $false }
-                6 { Part ($x+9*$S*$fan) $y ($fan*.8) (-.8-[math]::Abs($rise)*1.8) 50 4 $color .009 ($i%4 -eq 0) }
-                default { Part $x $y (2.4*$fan) (2.2*$rise) 26 4 $color .035 $false }
+                1 { $motes.Add($x+10*$S, $y-6*$S, 2.8*$fan, 2.8*$rise, 31, 5, $color, .035, $true) }
+                2 { $motes.Add($x+($i%2*2-1)*6*$S, $y, 2.2*$fan, -1.6-[math]::Abs($rise)*2, 38, 4, $color, .018, $i%3 -eq 0) }
+                3 { $motes.Add($x, $y, 3.7*$fan, -1.4+1.6*$rise, 28, 6, $color, .052, $false) }
+                4 { $motes.Add($x+8*$S*$fan, $y-5*$S, 3.0*$fan, -2.1+[math]::Abs($rise), 36, 5, $color, .026, $true) }
+                5 { $motes.Add($x+11*$S*$fan, $ground-6*$S, $fan*.7, -1.1-[math]::Abs($rise), 39, 6, $color, -.012, $false) }
+                6 { $motes.Add($x+9*$S*$fan, $y, $fan*.8, -.8-[math]::Abs($rise)*1.8, 50, 4, $color, .009, $i%4 -eq 0) }
+                default { $motes.Add($x, $y, 2.4*$fan, 2.2*$rise, 26, 4, $color, .035, $false) }
             }
         }
         Ring $x ($ground-2) $profile.color (30*$S) .19
@@ -790,7 +792,7 @@ function Add-WallDrop([double]$x, [double]$y, [double]$vx, [double]$vy) {
     $drop.IsHitTestVisible = $false
     $drop.RenderTransformOrigin=[Windows.Point]::new(.5,.5)
     $turn=[Windows.Media.RotateTransform]::new(); $drop.RenderTransform=$turn
-    $x = Clamp ($x - $drop.Width/2) 0 ($sw - $drop.Width)
+    $x = [FX]::Clamp($x - $drop.Width/2, 0, $sw - $drop.Width)
     [Windows.Controls.Canvas]::SetLeft($drop,$x)
     [Windows.Controls.Canvas]::SetTop($drop,$y)
     [void]$cv.Children.Add($drop)
@@ -802,7 +804,7 @@ function Add-CeilingDrip([double]$x, [double]$y) {
     $drop=[Windows.Shapes.Ellipse]::new()
     $drop.Width=2.5*$S; $drop.Height=3.7*$S
     $drop.Fill=$splashBrush.Clone(); $drop.IsHitTestVisible=$false
-    $left=Clamp ($x-$drop.Width/2) 0 ($sw-$drop.Width)
+    $left=[FX]::Clamp($x-$drop.Width/2, 0, $sw-$drop.Width)
     [Windows.Controls.Canvas]::SetLeft($drop,$left)
     [Windows.Controls.Canvas]::SetTop($drop,$y)
     [void]$cv.Children.Add($drop)
@@ -817,7 +819,7 @@ function Update-WallGel([double]$bodyX, [double]$bodyY) {
         $impact.top = [math]::Min($impact.top,$bodyY)
         $impact.bottom = [math]::Max($impact.bottom,$bodyY)
         $offset=if ($impact.side -lt 0) {$bodyX} else {$sw-$bodyX}
-        $point=[Windows.Point]::new((Clamp ($offset*.28) 0 (10*$S)),$bodyY)
+        $point=[Windows.Point]::new(([FX]::Clamp($offset*.28, 0, 10*$S)),$bodyY)
         $trace=$impact.trace
         if (-not $trace.Count -or ($point-$trace[$trace.Count-1]).Length -ge 2.5*$S) {
             if ($trace.Count -ge 64) {
@@ -837,12 +839,12 @@ function Update-WallGel([double]$bodyX, [double]$bodyY) {
         [math]::Abs($impact.drawnBottom - $impact.bottom) -ge 1 -or $impact.drawnScale -ne $S -or
         $impact.drawnTraceCount -ne $impact.traceCount) {
         $anchor=if ($impact.contactY) {$impact.contactY} else {$impact.top}
-        $top = [math]::Max(0,$anchor - (6 + $impact.strength*3)*$S)
+        $top = [math]::Max(0.0,$anchor - (6 + $impact.strength*3)*$S)
         $bottom = [math]::Min($gy0,$anchor + (6+$impact.strength*3)*$S)
         $length = $bottom - $top
         $width = $impact.width*$S*$gelResponse[$q.gelIntensity]
         $lip = $top + $length*0.25
-        $middle = Clamp ($top + $length*0.56 + $impact.skew*.22) $lip ($bottom-$length*.17)
+        $middle = [FX]::Clamp($top + $length*0.56 + $impact.skew*.22, $lip, $bottom-$length*.17)
         $shape = [Windows.Media.StreamGeometry]::new()
         $pen = $shape.Open()
         $pen.BeginFigure([Windows.Point]::new(0,$top),$true,$true)
@@ -862,7 +864,7 @@ function Update-WallGel([double]$bodyX, [double]$bodyY) {
                     $p=$impact.trace[$j]
                     $radius=$width*(.18+.47*$j/[math]::Max(1,$last))
                     $radius*=.82+.18*[math]::Sin($j*1.6)
-                    $x=if ($pass -eq 0) {[math]::Max(0,$p.X-$radius*.40)} else {$p.X+$radius}
+                    $x=if ($pass -eq 0) {[math]::Max(0.0,$p.X-$radius*.40)} else {$p.X+$radius}
                     $outline.Add([Windows.Point]::new($x,$p.Y))
                 }
             }
@@ -901,9 +903,9 @@ function Update-WallGel([double]$bodyX, [double]$bodyY) {
     $stretch = if ($q.st -eq 'peel') { $q.t / 20 } elseif ($q.st -eq 'wall' -and $q.drag) { $impact.pull / (20*$S) } else { 0 }
     if ($stretch -le 0.04 -or $stretch -ge 0.91) { return }
     $edge = if ($impact.side -lt 0) { 0.5 } else { $sw - 0.5 }
-    $start = Clamp $impact.threadStart 0 $gy0
-    $bodyX = Clamp $bodyX 0 $sw
-    $bodyY = Clamp $bodyY 0 $gy0
+    $start = [FX]::Clamp($impact.threadStart, 0, $gy0)
+    $bodyX = [FX]::Clamp($bodyX, 0, $sw)
+    $bodyY = [FX]::Clamp($bodyY, 0, $gy0)
     $neck = (1 - $stretch) * 2.8*$S
     $tether = [Windows.Media.StreamGeometry]::new()
     $pen = $tether.Open()

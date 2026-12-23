@@ -1,0 +1,244 @@
+﻿# Testes da mente, sem janela: compila slime-mind.cs, simula dias com semente e confere arquivos e falas.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+if (-not (Test-Path (Join-Path $root 'slime-mind.cs'))) { $root = $PSScriptRoot }   # cópia plana feita por Test-Slime.ps1
+$fail = @()
+function Check($name, $ok, $detail = '') { if ($ok) { "  ok   $name $detail" } else { "  FALHA $name $detail"; $script:fail += $name } }
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -Path (Join-Path $root 'slime-mind.cs'), (Join-Path $root 'slime-senses.cs')
+
+# Simula $hours horas com a mesma ordem de chamadas do app: uma decisão a cada fim de ato ou de pausa.
+function Invoke-Day([int]$seed, [int]$hours, [string]$care) {
+    $m = [SlimeMind]::new($seed)
+    $r = @{ mind=$m; rest=0.0; total=0.0; count=@{}; acts=0 }
+    $dur = @{ sneeze=1.6 }; foreach ($a in [SlimeMind]::Acts) { $dur[$a.Name] = $a.Dur }
+    $careAt = 600.0
+    while ($r.total -lt 3600*$hours) {
+        $act = $m.Decide()
+        if ($act -eq 'rest') { $d = $m.RestSeconds; $r.rest += $d } else { $d = $dur[$act]; $r.count[$act]++; $r.acts++ }
+        $r.total += $d
+        $m.Step($d, 9 + ($r.total/3600.0) % 9, $false, $false, 0.2)
+        if ($r.total -ge $careAt) {
+            $careAt += 600
+            if ($care -eq 'bem') { $m.Event('pet', 4); $m.MoodDelta(6) }
+            if ($care -eq 'mal') { $m.Event('throw', 4); $m.MoodDelta(-8) }
+        }
+    }
+    $r
+}
+
+$well = @{ dance=0; acts=0 }; $ill = @{ dance=0; acts=0 }; $restLow = 1.0; $restHigh = 0.0; $top = 0.0; $topName = ''
+foreach ($seed in 1..6) {
+    foreach ($care in 'bem','mal','neutro') {
+        $r = Invoke-Day $seed 8 $care
+        $share = $r.rest/$r.total
+        $restLow = [math]::Min($restLow, $share); $restHigh = [math]::Max($restHigh, $share)
+        foreach ($k in $r.count.Keys) { $f = $r.count[$k]/$r.acts; if ($f -gt $top) { $top = $f; $topName = "$k (semente $seed, $care)" } }
+        if ($care -eq 'bem') { $well.dance += [int]$r.count['dance']; $well.acts += $r.acts }
+        if ($care -eq 'mal') { $ill.dance += [int]$r.count['dance']; $ill.acts += $r.acts }
+    }
+}
+Check 'repouso entre 60% e 80% do tempo' ($restLow -ge 0.60 -and $restHigh -le 0.80) ('{0:P0} a {1:P0}' -f $restLow, $restHigh)
+Check 'nenhum ato acima de 35%' ($top -le 0.35) ('maior {0:P0} {1}' -f $top, $topName)
+Check 'bem tratado dança ao menos 2x mais' ($well.dance -ge 2*[math]::Max(1, $ill.dance)) "bem=$($well.dance)/$($well.acts) mal=$($ill.dance)/$($ill.acts)"
+
+$a = Invoke-Day 3 2 'bem'; $b = Invoke-Day 3 2 'bem'
+Check 'mesma semente, mesma vida' ($a.mind.Save() -ceq $b.mind.Save())
+[Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::new('pt-BR')
+$text = $a.mind.Save()
+$back = [SlimeMind]::Parse($text)
+Check 'salvar e ler é idêntico' ($back -and $back.Save() -ceq $text)
+Check 'arquivo corrompido é recusado' ($null -eq [SlimeMind]::Parse('lixo') -and $null -eq [SlimeMind]::Parse($text.Substring(0, 120)) -and $null -eq [SlimeMind]::Parse($text.Replace('mood=', 'mood=x')))
+
+$m = $a.mind
+$m.Step(1e7, 3, $true, $true, 0)
+Check 'suspensão longa não estoura' ((@($m.X) + $m.S + $m.Mood | Where-Object { [double]::IsNaN($_) -or $_ -lt -1 -or $_ -gt 1 }).Count -eq 0)
+$m.Step(20000, 23, $false, $false, 0); $awake = $m.Sleeping; $m.Step(1, 23, $true, $false, 0); $slept = $m.Sleeping; $m.Step(1, 23, $false, $false, 0)
+Check 'dorme só ausente e acorda na volta' (-not $awake -and $slept -and -not $m.Sleeping)
+
+$m = [SlimeMind]::new(11)
+Check 'fundador mantém o visual' ($null -eq $m.Skin($false) -and $null -eq $m.Skin($true))
+$m.L[3] = 0.8; $m.Event('split', 0)
+$skin = $m.Skin($true)
+Check 'filho tem cor própria e herda lugares' ($skin.Length -eq 4 -and $m.Child.L[3] -eq 0.4 -and ($m.Child.G.B -join ',') -ne ($m.Genome.B -join ','))
+$m.Event('join', 0)
+Check 'fusão encerra o filho' ($null -eq $m.Child -and $m.Gen -eq 1)
+
+# ---- fase 2: semanas simuladas
+$o = [SlimeMind]
+function Step-Mind($m, [double]$hour, [bool]$typing, [bool]$away, [string]$ctx, [bool]$weekend = $false, [double]$dt = 60) {
+    $m.Sense($dt, $hour, $weekend, $typing, $false, $away, $ctx, $false, $false)
+    $m.Step($dt, $hour, $away, $false, 0.2)
+}
+
+# valor por situação: dançar é premiado sem janela especial e punido em reunião
+$m = [SlimeMind]::new(5)
+$dance = 4
+foreach ($i in 1..6000) {
+    $meet = [math]::Floor($i/50) % 2 -eq 1
+    Step-Mind $m 10 $false $false $(if ($meet) {'meet'} else {''})
+    if ($m.Decide() -eq 'dance') { $m.Event($(if ($meet) {'interrupt'} else {'pet'}), 4) }
+}
+$picked = @{ livre=0; reuniao=0 }; $value = @{}
+foreach ($case in 'livre','reuniao') {
+    $copy = [SlimeMind]::Parse($m.Save())
+    foreach ($i in 1..600) { Step-Mind $copy 10 $false $false $(if ($case -eq 'reuniao') {'meet'} else {''}); if ($copy.Decide() -eq 'dance') { $picked[$case]++ } }
+    $value[$case] = $copy.Value($dance)
+}
+Check 'aprende o que funciona em cada situação' ($value.livre - $value.reuniao -gt 0.3 -and $picked.livre -gt 1.5*$picked.reuniao) ('dançar: valor {0:N2}/{1:N2}, escolhas {2}/{3}' -f $value.livre, $value.reuniao, $picked.livre, $picked.reuniao)
+
+# rotina: duas semanas presente 9-12 e 14-18 nos dias úteis, digitando das 9 às 11
+$m = [SlimeMind]::new(6)
+foreach ($day in 0..13) {
+    for ($min = 0; $min -lt 1440; $min++) {
+        $h = $min/60.0; $here = $day % 7 -lt 5 -and (($h -ge 9 -and $h -lt 12) -or ($h -ge 14 -and $h -lt 18))
+        Step-Mind $m $h ($here -and $h -lt 11) (-not $here) '' ($day % 7 -ge 5)
+    }
+}
+$routine = $m.Save()
+Check 'aprende a rotina' ($m.Usual(18) -and -not $m.Usual(6) -and -not $m.Usual(48+18))
+Step-Mind $m 10.1 $false $false ''
+Check 'fica quieto na hora concentrada' ($m.Concentrated -and -not $m.MaySpeak())
+$m.Sleeping = $true; Step-Mind $m 8.8 $false $true ''
+Check 'acorda antes de você chegar' (-not $m.Sleeping -and $m.Waking)
+$m.Sleeping = $true; $m.Waking = $false; Step-Mind $m 8.8 $false $true '' $true
+Check 'no fim de semana continua dormindo' ($m.Sleeping -and -not $m.Waking)
+
+# antecipação: depois de reunião vem carinho; depois deixa de vir
+$m = [SlimeMind]::new(8)
+function Invoke-Meeting($m, [bool]$pet) {
+    Step-Mind $m 10 $false $false 'meet'; Step-Mind $m 10 $false $false ''
+    $queued = $m.Pending
+    Step-Mind $m 10 $false $false ''
+    if ($pet) { $m.Event('pet', 4) }
+    foreach ($i in 1..15) { Step-Mind $m 10 $false $false '' }
+    $queued
+}
+$first = Invoke-Meeting $m $true
+foreach ($i in 1..4) { [void](Invoke-Meeting $m $true) }
+Step-Mind $m 10 $false $false 'meet'; Step-Mind $m 10 $false $false ''
+$act = $m.Decide()
+Check 'antecipa o que costuma vir' ($first -lt 0 -and $m.Firm(0, $o::OPET) -and $act -eq 'wave' -and $m.Why -match 'reunião') "$act, $($m.Why)"
+foreach ($i in 1..8) { [void](Invoke-Meeting $m $false) }
+Check 'desaprende quando para de acontecer' (-not $m.Firm(0, $o::OPET) -and (Invoke-Meeting $m $false) -lt 0)
+
+# fala: bem recebida aumenta, silêncio e arremesso diminuem
+$spoken = @{}; $talk = @{}
+foreach ($case in 'bem','silencio','arremesso') {
+    $m = [SlimeMind]::new(9); $spoken[$case] = 0
+    foreach ($i in 1..2880) {
+        Step-Mind $m 10 $false $false ''
+        if ($m.MaySpeak()) {
+            $spoken[$case]++
+            if ($case -eq 'bem') { $m.Event('command', 4) } elseif ($case -eq 'arremesso') { $m.Event('throw', 4) }
+        }
+    }
+    $talk[$case] = $m.Talk
+}
+Check 'aprende quando falar' ($talk.bem -gt 0.8 -and $talk.silencio -lt 0.3 -and $talk.arremesso -lt 0.3 -and $spoken.bem -gt 2*$spoken.silencio) "falas em 2 dias: bem=$($spoken.bem) silêncio=$($spoken.silencio) arremesso=$($spoken.arremesso)"
+
+$m = [SlimeMind]::new(10)
+$fear = @(foreach ($i in 1..50) { $m.X[6] = 0; $m.Event('startle', 4); $m.X[6] })
+$bad = @(foreach ($i in 1..3) { $m.X[6] = 0; $m.Event('throw', 4); $m.X[6] })
+Check 'habitua ao susto e sensibiliza aos maus-tratos' ($fear[49] -lt 0.3*$fear[0] -and $bad[2] -gt 1.5*$bad[0]) ('susto {0:N2}->{1:N2}, arremesso {2:N2}->{3:N2}' -f $fear[0], $fear[49], $bad[0], $bad[2])
+
+# evolução: 6 semanas de 6 h por dia
+$life = @{}
+foreach ($care in 'pet','throw') {
+    $m = [SlimeMind]::new(12); $stages = @($m.Stage)
+    foreach ($i in 1..(42*180)) {
+        Step-Mind $m (9 + ($i % 180)/20.0) $false $false $(if ($i % 60 -eq 0) {'meet'} else {''}) $false 120
+        if ($m.MaySpeak() -and $care -eq 'pet') { $m.Event('command', 4) }
+        if ($m.Decide() -ne 'rest' -and $i % 5 -eq 0) { $m.Event($care, 4); $m.MoodDelta($(if ($care -eq 'pet') {5} else {-5})) }
+        if ($m.Stage -ne $stages[-1]) { $stages += $m.Stage }
+    }
+    $life[$care] = @{ mind=$m; stages=$stages }
+}
+$m = $life.pet.mind
+Check 'evolui por estágios sem regredir' (($life.pet.stages -join ',') -eq '0,1,2,3' -and $m.Learned -ge 5 -and $m.Learned -le 6) "estágios $($life.pet.stages -join ','), hábitos $($m.Learned)"
+Check 'temperamento deriva com o vivido' ($m.Temperament - $life.throw.mind.Temperament -gt 0.2) ('{0:N2} x {1:N2}' -f $m.Temperament, $life.throw.mind.Temperament)
+$text = $m.Save()
+Check 'aprendizado sobrevive a salvar e ler' ([SlimeMind]::Parse($text).Save() -ceq $text)
+$genes = $m.Genome.B -join ','; $m.Unlearn()
+Check 'esquecer limpa hábitos, não a fase nem o genoma' ($m.Learned -eq 0 -and $m.Stage -eq 3 -and ($m.Genome.B -join ',') -eq $genes)
+
+# vida.txt da fase 1 (formato gravado pela versão anterior)
+$old = @'
+version=1
+seed=797346984
+genome=983ABFC2206C996C87BD44384E69B58B
+founder=983ABF
+gen=2
+t=5000
+mood=0.4
+resp=0.7
+s=0.5
+x=0,0.1,0.5,0.2,0.3,0.4,0
+q=0.6,0,-0.4,0,0,0,0,0,0,0
+last=10,-1000000000,-1000000000,-1000000000,-1000000000,-1000000000,-1000000000,-1000000000,-1000000000,-1000000000
+count=3,0,0,0,0,0,0,0,0,0
+l=0,0,0.7,0,0,0,0,0,0,0,0,0,0,0,0,0
+f=0,0,0.2,0,0,0,0,0,0,0,0,0,0,0,0,0
+pos=2
+pets=4
+throws=1
+day=2026-12-23
+'@
+$m = [SlimeMind]::Parse($old)
+Check 'vida.txt antigo carrega sem perder nada' ($m -and $m.Q[0] -eq 0.6 -and $m.Q[2] -eq -0.4 -and $m.L[2] -eq 0.7 -and $m.Gen -eq 2 -and $m.Pets -eq 4 -and $m.Mood -eq 0.4 -and $m.Day -eq '2026-12-23' -and $m.Talk -eq 0.5 -and $m.Stage -eq 0)
+
+# ---- camada PowerShell, com o mínimo que slime.ps1 oferece
+$env:MASCOTE_TEST = $null; $env:MASCOTE_FORCE = $null
+$work = Join-Path ([IO.Path]::GetTempPath()) ('slime-mind-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory $work | Out-Null
+try {
+    Copy-Item (Join-Path $root 'slime-mind.ps1'), (Join-Path $root 'slime-diary.ps1'), (Join-Path $root 'slime-data.ps1') $work
+    Add-Type 'public static class FX { public static double Clamp(double v,double a,double b) { return v<a?a:(v>b?b:v); } }'
+    . (Join-Path $work 'slime-data.ps1')
+    $said = [Collections.ArrayList]::new(); $states = [Collections.ArrayList]::new()
+    function Say($t, $f, $p = 0) { if (Test-SlimeSpeech $t $p) { [void]$said.Add($t) } }
+    function Set-State($s) { $old = $q.st; $q.st = $s; [void]$states.Add($s); Send-SlimeState $old $s }
+    function Fantasy { Set-State 'potion' }
+    function Log-Err($w, $e) { throw "$w $e" }
+    $q = @{ mood=60.0; hunger=0.0; fr=100000; lastKey=-9999; st='idle'; quiet=$false; pomo=''; commandSpeech=$false; baseHue=0; personality='curioso'; x=500.0; dir=1; left=0; lastInput=100000; ctx=''; fixed=$false; observeTyping=$true; observeWindow=$true; tasks=@() }
+    $sw = 1600.0; $twin = $null
+    . (Join-Path $work 'slime-mind.ps1')
+    Initialize-SlimeMind
+    Check 'cria vida.txt e diario.txt' ((Test-Path "$work\vida.txt") -and (Test-Path "$work\diario.txt"))
+    foreach ($i in 1..60) { [void](Invoke-SlimeWill) }
+    Check 'vontade usa estados do corpo' (@($states | Where-Object { $_ -notin 'idle','hop','look','wave','kiss','dance','excited','boing','stretch','inflate','yawn','sneeze','potion' }).Count -eq 0 -and $states.Count -eq 60)
+    Update-SlimeMind
+    Send-SlimeMood -20; $q.mood -= 20; $before = $q.mood; Update-SlimeMind
+    Check 'humor segue o que slime.ps1 altera' ([math]::Abs($q.mood - $before) -lt 1) "$before -> $($q.mood)"
+
+    Check 'espontânea: uma, depois silêncio' ((Test-SlimeSpeech 'a' 0) -and -not (Test-SlimeSpeech 'b' 0))
+    Check 'aviso sempre passa' (Test-SlimeSpeech 'c' 1)
+    Send-SlimeEvent 'poke'
+    Check 'toque: uma reação a cada 20 s' ((Test-SlimeSpeech 'd' 0) -and -not (Test-SlimeSpeech 'e' 0))
+    $q.fr += 1300; $q.lastKey = $q.fr
+    Check 'nada durante digitação' (-not (Test-SlimeSpeech 'f' 0))
+
+    $q.lastKey = -9999; $q.commandSpeech = $true
+    Check 'por que responde' ((Invoke-SlimeMindCommand ' por que ') -and $said.Count -eq 1) "$said"
+    Check 'texto da mente' ((Get-SlimeMindText) -match 'IMPULSOS')
+    $twin = @{}; Update-SlimeMind
+    $skin = Get-SlimeSkin 1
+    Check 'gêmeo detectado, com cor' ($skin.Count -eq 4 -and $null -eq (Get-SlimeSkin 0))
+    $twin = $null; Update-SlimeMind
+    Check 'fusão no diário' ((Get-SlimeDiaryText) -match 'Voltamos')
+    $v = Get-SlimeVitals
+    Check 'sinais para o corpo trazem fase e hábitos' ($v.stage -eq 0 -and $v.learned -eq 0)
+    $mind = [SlimeMind]::Parse($routine); $mind.Q[4] = 0.6; $mind.Wt[45] = -0.5
+    $text = Get-SlimeLearnedText
+    Check 'o que aprendeu descreve em português' ($text -match 'dançar: costuma agradar' -and $text -match 'dá errado durante reunião' -and $text -match 'Dias úteis, você costuma estar aqui: 09:00-12:00') "`n$text"
+    Check 'mente e o que aprendeu juntos' ((Get-SlimeMindText) -match 'fase: (jovem|adulto|veterano)')
+    Check 'esquecer apaga o aprendido' ((Invoke-SlimeMindCommand 'esquecer') -and (Get-SlimeLearnedText) -match 'nada firme')
+    Send-SlimeState 'idle' 'startle'; Send-SlimeState 'idle' 'eat'
+    Check 'memorias limpar segue para o comando original' (-not (Invoke-SlimeMindCommand 'memorias limpar') -and -not (Test-Path "$work\vida.txt") -and -not (Test-Path "$work\diario.txt"))
+    [IO.File]::WriteAllText("$work\vida.txt", 'quebrado')
+    Initialize-SlimeMind
+    Check 'corrompido é renomeado e recriado' (@(Get-ChildItem $work -Filter 'vida.corrompida-*').Count -eq 1 -and [SlimeMind]::Parse([IO.File]::ReadAllText("$work\vida.txt")))
+}
+finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+
+if ($fail.Count) { "$($fail.Count) falha(s): $($fail -join ', ')"; exit 1 } else { 'Mente: tudo certo.'; exit 0 }

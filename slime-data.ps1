@@ -68,7 +68,7 @@ function Save-SlimeReminders([string]$path, $items) {
 }
 
 function Get-SlimePending($items) {
-    $items | Where-Object { $_.status -eq 'pending' } | Sort-Object due
+    $items | Where-Object { $_.status -eq 'pending' } | Sort-Object { $_.due }
 }
 
 function Update-SlimeReminders($items, [DateTime]$now, [string]$path) {

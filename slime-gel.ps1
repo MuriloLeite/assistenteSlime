@@ -5,7 +5,7 @@ $slimeToyNames=@{press='Prensa de gelatina'; pinball='Pinball de mesa'; trampoli
 function Get-GelCompression([double]$target) {
     $intensity=@(.65,1.0,1.12)[$q.gelIntensity]
     if ($q.reducedMotion) { $intensity*=.65 }
-    Clamp (1-(1-$target)*$intensity) .14 1.0
+    [FX]::Clamp(1-(1-$target)*$intensity, .14, 1.0)
 }
 
 function New-GelEffects {
@@ -48,7 +48,7 @@ function Update-GelSurface {
     $splash=$gel.splash
     if (-not $splash) { return }
     if ($q.st -eq 'toy' -and $q.toy.kind -eq 'trampoline' -and $splash.kind -eq 'floor') {
-        $splash.y=$gy0-58+$q.toy.move.Y
+        $splash.y=$floorY-($ou*(58-$q.toy.move.Y))
     }
     $age=$q.fr-$splash.frame
     if ($age -ge $splash.life) {
@@ -56,16 +56,16 @@ function Update-GelSurface {
         return
     }
     $strength=$splash.force
-    $spread=Clamp ($age/$(if ($q.reducedMotion) {4} else {7})) 0 1
+    $spread=[FX]::Clamp($age/$(if ($q.reducedMotion) {4} else {7}), 0, 1)
     $spread=1-[math]::Pow(1-$spread,3)
-    $retract=Clamp (($age-$(if ($strength -eq 2) {13} else {5}))/[math]::Max(1,$splash.life-13)) 0 1
+    $retract=[FX]::Clamp(($age-$(if ($strength -eq 2) {13} else {5}))/[math]::Max(1,$splash.life-13), 0, 1)
     $taper=1-.67*$retract*$retract
     $gain=$gelResponse[$q.gelIntensity]
     if ($q.reducedMotion) { $gain*=.70 }
     $half=(11+(11+8*$strength)*$spread)*$S*$gain*$taper*$splash.size
     $height=(2.0+(2.4+$strength*1.4)*$spread)*$S
     $height*=(1-.50*$retract)*[math]::Sqrt($splash.size)
-    $slide=Clamp ($splash.tangent*.55*$spread) (-18*$S) (18*$S)
+    $slide=[FX]::Clamp($splash.tangent*.55*$spread, -18*$S, 18*$S)
     if ($splash.kind -eq 'floor' -and $q.st -in 'land','splat') { $slide+=($q.x-$splash.x)*.5 }
     $left=$slide-$half; $right=$slide+$half
     $span=$right-$left
@@ -118,13 +118,13 @@ function Update-GelDeformation {
     $mx=1.0; $my=1.0; $cross=0.0
     if ($speed -gt 1.1 -and -not $q.reducedMotion) {
         $dx=$gel.vx/$speed; $dy=$gel.vy/$speed
-        $push=1+(Clamp (($speed-1.1)*.018*$gelResponse[$q.gelIntensity]) 0 .53)
+        $push=1+([FX]::Clamp(($speed-1.1)*.018*$gelResponse[$q.gelIntensity], 0, .53))
         $squeeze=1/[math]::Sqrt($push); $delta=$push-$squeeze
         $mx=$squeeze+$delta*$dx*$dx; $my=$squeeze+$delta*$dy*$dy; $cross=$delta*$dx*$dy
     }
     $gel.a+=($mx-$gel.a)*.39; $gel.b+=($cross-$gel.b)*.39; $gel.d+=($my-$gel.d)*.39
-    $gel.faceX+=((Clamp (-$vx*.09) -2 2)-$gel.faceX)*.19
-    $gel.faceY+=((Clamp (-$vy*.07) -1.5 1.5)-$gel.faceY)*.24
+    $gel.faceX+=(([FX]::Clamp(-$vx*.09, -2, 2))-$gel.faceX)*.19
+    $gel.faceY+=(([FX]::Clamp(-$vy*.07, -1.5, 1.5))-$gel.faceY)*.24
     $toyContact=$q.st -eq 'toy' -and ($q.toy.reverse -gt 0 -or $q.toy.kind -eq 'press')
     if ($q.st -in 'wall','ceil','peel','blend','splat','land','portal','morph' -or $toyContact -or $q.reducedMotion) {
         if (-not $gel.transform.Matrix.IsIdentity) { $gel.transform.Matrix=[Windows.Media.Matrix]::Identity }
@@ -136,8 +136,8 @@ function Update-GelDeformation {
     }
     $pivotX=$q.cxs*$S; $pivotY=41*$S
     if ($q.drag -and $q.st -eq 'drag') {
-        $pivotX+=Clamp $q.dox (-14*$S) (14*$S)
-        $pivotY=Clamp (45*$S+$q.doy) (15*$S) (44*$S)
+        $pivotX+=[FX]::Clamp($q.dox, -14*$S, 14*$S)
+        $pivotY=[FX]::Clamp(45*$S+$q.doy, 15*$S, 44*$S)
     }
     $gel.transform.Matrix=[Windows.Media.Matrix]::new(
         $gel.a,$gel.b,$gel.b,$gel.d,$pivotX*(1-$gel.a)-$pivotY*$gel.b,$pivotY*(1-$gel.d)-$pivotX*$gel.b)
@@ -145,7 +145,7 @@ function Update-GelDeformation {
 
 function Invoke-GelDistress([int]$force, [string]$place) {
     if ($q.fr-$gel.lastImpulse -gt 70) { $gel.strain=0 }
-    $gel.strain=Clamp ($gel.strain+$force*.22*$gelResponse[$q.gelIntensity]) 0 1
+    $gel.strain=[FX]::Clamp($gel.strain+$force*.22*$gelResponse[$q.gelIntensity], 0, 1)
     $gel.lastImpulse=$q.fr
     $gel.flash=@(10,17,23)[$force]
     $gel.facePhase=($gel.facePhase+1)%3
@@ -158,12 +158,12 @@ function Invoke-GelDistress([int]$force, [string]$place) {
     Play-GelVoice $voice $toyImpact
     if ($force -eq 2 -or $gel.strain -gt .53) {
         $phrases=switch ($place) {
-            'press' { 'Ai, minhas bochechas!'; 'Para de apertar!' }
-            'pinball' { 'De novo, não!'; 'Ai, o outro lado!' }
-            'trampoline' { 'Aaaai, minha barriga!'; 'Não quero subir de novo!' }
-            'shake' { 'Ai! Tudo girando!'; 'Me põe no chão!' }
-            'poke' { 'Outra vez?!'; 'Eu vi esse dedo!' }
-            default { 'Aaaah!'; 'Ai, minha geleia!'; 'Essa doeu!' }
+            'press' { 'Isso aperta.'; 'Já deu de apertar.' }
+            'pinball' { 'De novo não.'; 'Eu não fui feito para isso.' }
+            'trampoline' { 'Subir é fácil. O resto, nem tanto.'; 'Mais uma vez? Sério?' }
+            'shake' { 'Tudo girando. Obrigado por nada.'; 'Me põe no chão.' }
+            'poke' { 'Eu vi esse dedo.'; 'Você tem um hobby, pelo menos?'; 'Para.' }
+            default { 'Doeu.'; 'Isso foi desnecessário.'; 'Anotei. Vou lembrar.' }
         }
         Say $phrases[$gel.facePhase%$phrases.Count] 55 2
     }
@@ -194,9 +194,9 @@ function Update-GelRibbon {
     if ($flying) {
         # Seed the ribbon immediately, including throws too short for two sampled frames.
         if ($gel.trail.Count -eq 0) {
-            $gel.trail.Add([Windows.Point]::new((Clamp ($q.x-$q.vx) 0 $sw),(Clamp ($gy0-$q.h+$q.vh-8*$S) 0 $gy0)))
+            $gel.trail.Add([Windows.Point]::new(([FX]::Clamp($q.x-$q.vx, 0, $sw)),([FX]::Clamp($gy0-$q.h+$q.vh-8*$S, 0, $gy0))))
         }
-        $gel.trail.Add([Windows.Point]::new((Clamp $q.x 0 $sw),(Clamp ($gy0-$q.h-8*$S) 0 $gy0)))
+        $gel.trail.Add([Windows.Point]::new(([FX]::Clamp($q.x, 0, $sw)),([FX]::Clamp($gy0-$q.h-8*$S, 0, $gy0))))
         if ($gel.trail.Count -gt 11) { $gel.trail.RemoveAt(0) }
     } else { $gel.trail.RemoveAt(0) }
     if ($gel.trail.Count -lt 2) { $gel.ribbon.Data=$null; return }
@@ -207,12 +207,12 @@ function Update-GelRibbon {
         for ($i=0; $i -lt $gel.trail.Count; $i++) {
             $j=if ($pass -eq 0) {$i} else {$gel.trail.Count-1-$i}
             $p=$gel.trail[$j]
-            $previous=$gel.trail[[math]::Max(0,$j-1)]
+            $previous=$gel.trail[[math]::Max(0.0,$j-1)]
             $next=$gel.trail[[math]::Min($gel.trail.Count-1,$j+1)]
             $dx=$next.X-$previous.X; $dy=$next.Y-$previous.Y
             $length=[math]::Max(1,[math]::Sqrt($dx*$dx+$dy*$dy))
             $width=(.28+5*[math]::Pow($j/($gel.trail.Count-1),1.5))*$S*$gelResponse[$q.gelIntensity]*(1-2*$pass)
-            $v=[Windows.Point]::new((Clamp ($p.X-$dy*$width/$length) 0 $sw),(Clamp ($p.Y+$dx*$width/$length) 0 $gy0))
+            $v=[Windows.Point]::new(([FX]::Clamp($p.X-$dy*$width/$length, 0, $sw)),([FX]::Clamp($p.Y+$dx*$width/$length, 0, $gy0)))
             $outline.Add($v)
         }
     }
@@ -237,11 +237,11 @@ function Add-GelContact([double]$x,[double]$y,[int]$force,[double]$tangent,[stri
     $layer=[Windows.Controls.Canvas]::new()
     $layer.IsHitTestVisible=$false
     $angle=switch ($surface) {'left' {90} 'right' {-90} 'ceil' {180} default {0}}
-    $drift=Clamp ($tangent*.64) (-12*$S) (12*$S)
+    $drift=[FX]::Clamp($tangent*.64, -12*$S, 12*$S)
     $width=(10+9*$force)*$S*$gelResponse[$q.gelIntensity]*$size
     $depth=(3+2.5*$force)*$S*[math]::Sqrt($size)
     $root=[Windows.Controls.Canvas]::new(); $root.IsHitTestVisible=$false
-    [Windows.Controls.Canvas]::SetLeft($root,(Clamp $x 0 $sw)); [Windows.Controls.Canvas]::SetTop($root,(Clamp $y 0 $gy0))
+    [Windows.Controls.Canvas]::SetLeft($root,([FX]::Clamp($x, 0, $sw))); [Windows.Controls.Canvas]::SetTop($root,([FX]::Clamp($y, 0, $gy0)))
     $transform=[Windows.Media.ScaleTransform]::new(1,1)
     $layer.RenderTransform=$transform
     $root.RenderTransform=[Windows.Media.RotateTransform]::new($angle)
@@ -284,11 +284,11 @@ function Update-GelContacts {
     for ($i=$gel.marks.Count-1; $i -ge 0; $i--) {
         $mark=$gel.marks[$i]; $mark.age++
         if ($mark.age -ge $mark.life) { $cv.Children.Remove($mark.root); $gel.marks.RemoveAt($i); continue }
-        $mark.shine.Opacity=1-(Clamp ($mark.age/46) 0 1)
+        $mark.shine.Opacity=1-([FX]::Clamp($mark.age/46, 0, 1))
         $mark.root.Opacity=.72*(1-[math]::Pow($mark.age/$mark.life,1.65))
         if ($mark.floor -and -not $q.reducedMotion) {
-            $mark.transform.ScaleX=1-.42*(Clamp (($mark.age-10)/36) 0 1)
-            $mark.transform.ScaleY=1-.25*(Clamp (($mark.age-10)/36) 0 1)
+            $mark.transform.ScaleX=1-.42*([FX]::Clamp(($mark.age-10)/36, 0, 1))
+            $mark.transform.ScaleY=1-.25*([FX]::Clamp(($mark.age-10)/36, 0, 1))
         }
     }
 }
@@ -358,19 +358,19 @@ function Update-ToyBodyContact {
     $toy=$q.toy
     if ($toy.phase -ne 'play') { return }
     if ($toy.kind -eq 'press') {
-        $q.sxv=[math]::Min($q.sxv,150/(24*$S))
-        $contact=100-19*$q.sy*$S
-        $toy.move.Y=[math]::Max(0,$contact*[math]::Min(1,$toy.pressure*4))
+        $q.sxv=[math]::Min($q.sxv,150*$ou/(24*$S))
+        $contact=(100*$ou-19*$q.sy*$S)/$ou
+        $toy.move.Y=[math]::Max(0.0,$contact*[math]::Min(1.0,$toy.pressure*4))
     } elseif ($toy.kind -eq 'pinball' -and $toy.reverse -gt 0) {
         $bumper=if ($toy.direction -lt 0) {$toy.bumperLeft} else {$toy.bumperRight}
-        $edge=104-42*$bumper.ScaleX
+        $edge=(104-42*$bumper.ScaleX)*$ou
         $q.x=$toy.x+$toy.direction*($edge-11.5*$q.sxv*$S)
-        $q.h=108-9.5*$S*$q.sy
+        $q.h=108*$ou-9.5*$S*$q.sy
     }
 }
 
 function Invoke-SlimeToyImpact([int]$force,[double]$x,[double]$y,[string]$surface,[double]$tangent,[double]$size) {
-    $force=[int](Clamp ($force+$(if ($q.gelIntensity -eq 2) {1} elseif ($q.gelIntensity -eq 0) {-1} else {0})) 0 2)
+    $force=[int]([FX]::Clamp($force+$(if ($q.gelIntensity -eq 2) {1} elseif ($q.gelIntensity -eq 0) {-1} else {0}), 0, 2))
     Start-GelSurface $surface $x $y $force $tangent $size
     Add-GelContact $x $y $force $tangent $surface ($size*.85)
     if (-not $q.reducedMotion) {
@@ -382,10 +382,11 @@ function Invoke-SlimeToyImpact([int]$force,[double]$x,[double]$y,[string]$surfac
 
 function Move-SlimeToy {
     if (-not $q.toy) { return }
-    $q.toy.x=Clamp ($sw*.42) 132 ($sw-132)
+    $q.toy.x=[FX]::Clamp($sw*.42, 132*$ou, $sw-132*$ou)
     foreach ($layer in $q.toy.back,$q.toy.front) {
         [Windows.Controls.Canvas]::SetLeft($layer,($q.toy.x-132))
-        [Windows.Controls.Canvas]::SetTop($layer,($gy0-196))
+        [Windows.Controls.Canvas]::SetTop($layer,($floorY-196))
+        $layer.RenderTransform=[Windows.Media.ScaleTransform]::new($ou,$ou,132,196)
     }
 }
 
@@ -411,14 +412,14 @@ function Toggle-SlimeToy([string]$kind) {
         $cv.Children.Remove($effect); $cv.Children.Insert($cv.Children.IndexOf($img),$effect)
     }
     $cv.Children.Insert($cv.Children.IndexOf($img)+1,$q.toy.front)
-    Say ('Arraste o Slime até '+$slimeToyNames[$kind].ToLowerInvariant()+'.') 160
+    Say ('Arraste o Slime até '+$slimeToyNames[$kind].ToLowerInvariant()+'. Por conta e risco.') 160
 }
 
 function Test-SlimeToyControl([double]$mx,[double]$my) {
     if (-not $q.toy) { return '' }
-    $x=$mx-$q.toy.x; $y=$gy0-$my
-    if ($x -ge 58 -and $x -le 124 -and $y -ge 2 -and $y -le 32) { return 'stop' }
-    if ($q.toy.active -and $q.toy.kind -eq 'press' -and [math]::Abs($x) -le 71 -and $y -ge 58 -and $y -le 177) { return 'press' }
+    $x=$mx-$q.toy.x; $y=$floorY-$my
+    if ($x -ge 58*$ou -and $x -le 124*$ou -and $y -ge 2*$ou -and $y -le 32*$ou) { return 'stop' }
+    if ($q.toy.active -and $q.toy.kind -eq 'press' -and [math]::Abs($x) -le 71*$ou -and $y -ge 58*$ou -and $y -le 177*$ou) { return 'press' }
     ''
 }
 
@@ -429,25 +430,25 @@ function Start-SlimeToy {
     $toy.active=$true; $toy.pressure=0; $toy.hits=0; $toy.reverse=0; $toy.releasing=$false
     $toy.entryX=$q.x; $toy.entryH=$q.h
     $toy.phase='entry'; $toy.phaseAt=0.0; $toy.lastTime=0.0
-    $toy.goalH=switch ($toy.kind) {'press' {26} 'pinball' {108-9.5*$S} default {[math]::Max(58,$q.h)}}
+    $toy.goalH=switch ($toy.kind) {'press' {26*$ou} 'pinball' {108*$ou-9.5*$S} default {[math]::Max(58*$ou,$q.h)}}
     $toy.elapsed=[Diagnostics.Stopwatch]::StartNew()
     $toy.button.Text='Soltar'
     $q.vx=0; $q.vh=0
     switch ($toy.kind) {
-        'press' { Say 'Ai… segure a placa para apertar!' 105 1 }
-        'pinball' { Say 'Ah não, os amortecedores!' 90 1 }
-        'trampoline' { Say 'Vou cair de barriga!' 90 1 }
+        'press' { Say 'Segure a placa para apertar. Se tiver coragem.' 105 1 }
+        'pinball' { Say 'Amortecedores. Excelente ideia.' 90 1 }
+        'trampoline' { Say 'Vou cair de barriga. Previsível.' 90 1 }
     }
     Set-State 'toy'
 }
 
 function Test-SlimeToyDrop([double]$x,[double]$y) {
-    $q.toy -and -not $q.toy.active -and [math]::Abs($x-$q.toy.x) -le 94 -and ($gy0-$y) -ge 37 -and ($gy0-$y) -le 175
+    $q.toy -and -not $q.toy.active -and [math]::Abs($x-$q.toy.x) -le 94*$ou -and ($floorY-$y) -ge 37*$ou -and ($floorY-$y) -le 175*$ou
 }
 
 function Test-SlimeToyLanding([double]$before,[double]$after,[double]$x) {
-    if (-not $q.toy -or $q.toy.active -or [math]::Abs($x-$q.toy.x) -gt 91) { return $false }
-    $rim=switch ($q.toy.kind) { 'press' {148} 'pinball' {173} default {57} }
+    if (-not $q.toy -or $q.toy.active -or [math]::Abs($x-$q.toy.x) -gt 91*$ou) { return $false }
+    $rim=switch ($q.toy.kind) { 'press' {148*$ou} 'pinball' {173*$ou} default {57*$ou} }
     $before -ge $rim -and $after -lt $rim
 }
 
@@ -465,7 +466,7 @@ function Complete-SlimeToy {
     if (-not $toy -or -not $toy.active -or $toy.phase -eq 'exit') { return }
     $toy.phase='exit'; $toy.phaseAt=$toy.elapsed.Elapsed.TotalSeconds
     $toy.exitX=$q.x; $toy.exitH=$q.h; $toy.exitSy=$q.sy
-    $toy.exitTo=Clamp ($toy.x+155) $minX $maxX
+    $toy.exitTo=[FX]::Clamp($toy.x+155*$ou, $floorMinX, $floorMaxX)
     $toy.button.Text='Soltando'
     $toy.pressing=$false
 }
@@ -474,11 +475,11 @@ function Update-SlimeToy([bool]$down) {
     $toy=$q.toy
     $time=$toy.elapsed.Elapsed.TotalSeconds
     $age=$time-$toy.phaseAt
-    $dt=Clamp ($time-$toy.lastTime) 0 .068
+    $dt=[FX]::Clamp($time-$toy.lastTime, 0, .068)
     $toy.lastTime=$time
     $pose=@{stretch=1.0; width=1.0; eye=3; mouth=10; brow=1; arm=.45; gel=0.0; flow=0.0; tilt=0.0; armAngle=1.23; volume=.0}
     if ($toy.phase -eq 'entry') {
-        $u=Clamp ($age/.34) 0 1
+        $u=[FX]::Clamp($age/.34, 0, 1)
         $ease=$u*$u*(3-2*$u)
         $q.x=$toy.entryX+($toy.x-$toy.entryX)*$ease
         $q.h=$toy.entryH+($toy.goalH-$toy.entryH)*$ease
@@ -488,23 +489,23 @@ function Update-SlimeToy([bool]$down) {
             $toy.travelFrom=$toy.x
             $toy.direction=1; $toy.flightFromH=$q.h
             $toy.flightHeight=0; $toy.flightTime=.46
-            if ($toy.kind -eq 'trampoline') { $toy.flightFromH=$toy.goalH; $toy.flightTime=Clamp ([math]::Sqrt(2*[math]::Max(12,$toy.goalH-58)/610)) .22 .85 }
+            if ($toy.kind -eq 'trampoline') { $toy.flightFromH=$toy.goalH; $toy.flightTime=[FX]::Clamp([math]::Sqrt(2*[math]::Max(12*$ou,$toy.goalH-58*$ou)/610), .22, .85) }
         }
         return $pose
     }
     if ($toy.phase -eq 'exit') {
-        $u=Clamp ($age/.74) 0 1
+        $u=[FX]::Clamp($age/.74, 0, 1)
         $ease=$u*$u*(3-2*$u)
         $q.x=$toy.exitX+($toy.exitTo-$toy.exitX)*$ease
         $q.h=$toy.exitH*(1-$ease)
-        if (-not $q.reducedMotion) { $q.h+=38*[math]::Sin([math]::PI*$u) }
+        if (-not $q.reducedMotion) { $q.h+=38*$ou*[math]::Sin([math]::PI*$u) }
         $pose.stretch=if ($u -lt .42) { $toy.exitSy+(1.34-$toy.exitSy)*[math]::Sin($u/.42*[math]::PI/2) } else {1.34-.73*($u-.42)/.58}
         $pose.eye=if ($u -lt .7) {4} else {8}; $pose.mouth=9; $pose.arm=.5; $pose.gel=(1-$u)*.65
         if ($toy.mat) { Set-ToyMat ($toy.move.Y*.62) } else { $toy.move.Y*=.62 }
         if ($u -ge 1) {
             $q.vh=0; $q.vx=0; $q.h=0
             Start-SlimeLanding 11
-            Say 'Ufa… minhas bochechas!' 72 2
+            Say 'Minhas bochechas não merecem isso.' 72 2
         }
         return $pose
     }
@@ -512,8 +513,8 @@ function Update-SlimeToy([bool]$down) {
         'press' {
             if (-not $down) { $toy.pressing=$false }
             $prior=$toy.pressure
-            $toy.pressure=Clamp ($prior+$dt*$(if ($toy.pressing) {1.65} else {-2.6})) 0 1
-            $q.h=26; $q.x=$toy.x; $q.vx=0; $q.vh=0
+            $toy.pressure=[FX]::Clamp($prior+$dt*$(if ($toy.pressing) {1.65} else {-2.6}), 0, 1)
+            $q.h=26*$ou; $q.x=$toy.x; $q.vx=0; $q.vh=0
             $load=[math]::Pow($toy.pressure,.76)
             $pose.stretch=Get-GelCompression (1-.86*$load)
             $pose.width=1+.13*$load
@@ -523,10 +524,10 @@ function Update-SlimeToy([bool]$down) {
             $pose.gel=$load; $pose.volume=$load; $pose.brow=-1
             $pose.armAngle=1.5-.5*$toy.pressure
             if ($prior -lt .26 -and $toy.pressure -ge .26) {
-                Invoke-SlimeToyImpact 0 $q.x ($gy0-26) 'floor' 0 ([math]::Min(.8,1.1/$S))
+                Invoke-SlimeToyImpact 0 $q.x ($floorY-26*$ou) 'floor' 0 ([math]::Min(.8,1.1/$S))
             } elseif ($prior -lt .72 -and $toy.pressure -ge .72) {
                 $q.sy=[math]::Min($q.sy,$pose.stretch); $q.sv=-.04
-                Invoke-SlimeToyImpact 2 $q.x ($gy0-26) 'floor' 0 ([math]::Min(1,1.65/$S))
+                Invoke-SlimeToyImpact 2 $q.x ($floorY-26*$ou) 'floor' 0 ([math]::Min(1.0,1.65/$S))
             } elseif ($toy.pressing -and $toy.pressure -ge .91 -and $q.fr-$gel.lastCry -ge 30) {
                 Invoke-GelDistress $(if ($q.gelIntensity -eq 0) {1} else {2}) 'press'
             }
@@ -534,10 +535,10 @@ function Update-SlimeToy([bool]$down) {
             if ($toy.releasing -and $toy.pressure -eq 0) { Complete-SlimeToy }
         }
         'pinball' {
-            $limit=62-12*$S
+            $limit=(62-24)*$ou
             $target=$toy.x+$toy.direction*$limit
             if ($toy.reverse -gt 0) {
-                $impact=Clamp ($age/.19) 0 1
+                $impact=[FX]::Clamp($age/.19, 0, 1)
                 $hold=1-$impact
                 $q.vx=0; $q.vh=0
                 $pose.stretch=1+(.72*$hold*$hold-.15*[math]::Sin(2*[math]::PI*$impact))*$gelResponse[$q.gelIntensity]
@@ -554,52 +555,52 @@ function Update-SlimeToy([bool]$down) {
                     if ($toy.hits -ge 8) { Complete-SlimeToy }
                 }
             } else {
-                $duration=if ($toy.hits -eq 0) {.32} else {Clamp (.39-.025*$toy.hits) .24 .39}
-                $u=Clamp ($age/$duration) 0 1
+                $duration=if ($toy.hits -eq 0) {.32} else {[FX]::Clamp(.39-.025*$toy.hits, .24, .39)}
+                $u=[FX]::Clamp($age/$duration, 0, 1)
                 $arc=[math]::Sin([math]::PI*$u)
                 $travel=1-[math]::Pow(1-$u,1.45)
                 $before=$q.x; $beforeH=$q.h
                 $q.x=$toy.travelFrom+($target-$toy.travelFrom)*$travel
-                $q.h=108-9.5*$S*$q.sy+$toy.direction*12*$arc
-                $q.vx=Clamp ($q.x-$before) -22 22
-                $q.vh=Clamp ($q.h-$beforeH) -16 16
+                $q.h=108*$ou-9.5*$S*$q.sy+$toy.direction*12*$ou*$arc
+                $q.vx=[FX]::Clamp($q.x-$before, -22, 22)
+                $q.vh=[FX]::Clamp($q.h-$beforeH, -16, 16)
                 $pose.stretch=.91-.24*$arc; $pose.width=1+.09*$arc; $pose.gel=.35+.45*$arc; $pose.flow=-$toy.direction*.75; $pose.arm=.72
                 $pose.eye=if ($u -gt .72) {8} else {3}; $pose.mouth=10
                 if ($u -ge 1) {
                     $toy.hits++; $toy.reverse=1; $toy.phaseAt=$time
                     $pose.stretch=1+.72*$gelResponse[$q.gelIntensity]; $pose.width=1-.25*$gelResponse[$q.gelIntensity]
                     $pose.eye=8; $pose.mouth=11; $pose.brow=-1; $pose.gel=1; $pose.volume=.6; $pose.flow=-$toy.direction
-                    $q.sy=if ($q.reducedMotion) {1.17} else {Clamp $pose.stretch 1.3 1.9}; $q.sv=0; $q.vx=0; $q.vh=0
+                    $q.sy=if ($q.reducedMotion) {1.17} else {[FX]::Clamp($pose.stretch, 1.3, 1.9)}; $q.sv=0; $q.vx=0; $q.vh=0
                     $bumper=if ($toy.direction -lt 0) {$toy.bumperLeft} else {$toy.bumperRight}
                     $bumper.ScaleX=1-.29*$gelResponse[$q.gelIntensity]
-                    $edge=104-42*$bumper.ScaleX
-                    Invoke-SlimeToyImpact $(if ($toy.hits -gt 2) {2} else {1}) ($toy.x+$toy.direction*$edge) ($gy0-108) $(if ($toy.direction -lt 0) {'left'} else {'right'}) (6*$toy.direction) ([math]::Min(.65,.85/$S))
+                    $edge=(104-42*$bumper.ScaleX)*$ou
+                    Invoke-SlimeToyImpact $(if ($toy.hits -gt 2) {2} else {1}) ($toy.x+$toy.direction*$edge) ($floorY-108*$ou) $(if ($toy.direction -lt 0) {'left'} else {'right'}) (6*$toy.direction) ([math]::Min(.65,.85/$S))
                 }
             }
         }
         'trampoline' {
             if ($toy.reverse -gt 0) {
-                $u=Clamp ($age/.25) 0 1
+                $u=[FX]::Clamp($age/.25, 0, 1)
                 $hold=1-$u
                 $compression=Get-GelCompression $(if ($toy.hits -ge 3) {.17} else {.30})
                 $pose.stretch=$compression+(1.55-$compression)*[math]::Pow($u,2.1)
                 $pose.width=1+.1*$hold; $pose.gel=$hold; $pose.volume=$hold*.9; $pose.eye=8; $pose.mouth=11; $pose.brow=-1
                 $dip=if ($q.reducedMotion) {3*$hold} else {(11+3*$toy.hits)*[math]::Pow($hold,.8)*$gelResponse[$q.gelIntensity]}
                 Set-ToyMat $dip
-                $q.h=58-$dip; $q.vh=0; $q.vx=0
+                $q.h=(58-$dip)*$ou; $q.vh=0; $q.vx=0
                 $toy.reverse=$hold
                 if ($u -ge 1) {
-                    Set-ToyMat 0; $q.h=58; $toy.flightFromH=58; $toy.flightHeight=84+36*$toy.hits
+                    Set-ToyMat 0; $q.h=58*$ou; $toy.flightFromH=58*$ou; $toy.flightHeight=(84+36*$toy.hits)*$ou
                     $toy.flightTime=.86+.1*$toy.hits; $toy.phaseAt=$time
                     if ($toy.hits -ge 3) {Complete-SlimeToy}
                 }
             } else {
-                $u=Clamp ($age/$toy.flightTime) 0 1
+                $u=[FX]::Clamp($age/$toy.flightTime, 0, 1)
                 $before=$q.h; $beforeX=$q.x
-                $q.h=$toy.flightFromH+(58-$toy.flightFromH)*$u*$u+4*$toy.flightHeight*$u*(1-$u)
-                $q.vh=Clamp ($q.h-$before) -24 24
-                $q.x=$toy.x+17*[math]::Sin([math]::PI*$u)*$(if ($toy.hits%2) {-1} else {1})
-                $q.vx=Clamp ($q.x-$beforeX) -24 24
+                $q.h=$toy.flightFromH+(58*$ou-$toy.flightFromH)*$u*$u+4*$toy.flightHeight*$u*(1-$u)
+                $q.vh=[FX]::Clamp($q.h-$before, -24, 24)
+                $q.x=$toy.x+17*$ou*[math]::Sin([math]::PI*$u)*$(if ($toy.hits%2) {-1} else {1})
+                $q.vx=[FX]::Clamp($q.x-$beforeX, -24, 24)
                 $pose.stretch=1+.56*[math]::Abs(1-2*$u); $pose.gel=.55; $pose.arm=.95
                 $pose.tilt=17*[math]::Sin($u*2*[math]::PI); $pose.eye=if ($u -gt .72) {8} else {3}
                 if ($u -ge 1) {
@@ -607,8 +608,8 @@ function Update-SlimeToy([bool]$down) {
                     $pose.stretch=Get-GelCompression $(if ($toy.hits -ge 3) {.17} else {.30}); $pose.width=1.1; $pose.eye=8; $pose.mouth=11; $pose.gel=1; $pose.volume=.9; $pose.tilt=0
                     $q.sy=$pose.stretch; $q.sv=0; $q.vh=0; $q.vx=0
                     $dip=if ($q.reducedMotion) {3} else {(11+3*$toy.hits)*$gelResponse[$q.gelIntensity]}
-                    Set-ToyMat $dip; $q.h=58-$dip
-                    Invoke-SlimeToyImpact $(if ($toy.hits -ge 3) {2} else {1}) $q.x ($gy0-$q.h) 'floor' 2 ([math]::Min(.86,1.4/$S))
+                    Set-ToyMat $dip; $q.h=(58-$dip)*$ou
+                    Invoke-SlimeToyImpact $(if ($toy.hits -ge 3) {2} else {1}) $q.x ($floorY-$q.h) 'floor' 2 ([math]::Min(.86,1.4/$S))
                 }
             }
         }

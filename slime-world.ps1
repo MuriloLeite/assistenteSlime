@@ -30,7 +30,7 @@ function Add-WorldFocus([int]$minutes) {
     $q.world.totalFocusMinutes += $minutes
 }
 
-$slimeFormNames = @('Normal','Mago','Fada','Dragãozinho','Unicórnio','Fantasma','Cogumelo')
+$slimeFormNames = @('Normal','Mago','Fada','Dragão','Unicórnio','Fantasma','Cogumelo')
 $slimeFormXP = @(0,20,60,130,250,400,600)
 $slimeFruitNames = @('Maçã','Laranja','Uva','Pera')
 
@@ -289,7 +289,7 @@ function Refresh-World {
     $focus=if ($q.world.focusDay -eq $today) { $q.world.focusMinutes } else {0}
     $total=[int]$q.world.totalFocusMinutes
     $stage=if ($total -ge 120) {3} elseif ($total -ge 60) {2} elseif ($total -ge 25) {1} else {0}
-    for ($i=0; $i -lt $ui.garden.stages.Count; $i++) { Vis $ui.garden.stages[$i] ($i -eq $stage) }
+    for ($i=0; $i -lt $ui.garden.stages.Count; $i++) { [FX]::Vis($ui.garden.stages[$i], $i -eq $stage) }
     $ui.gardenTitle.Text=@('Semente','Brotando','Em flor','Jardim em plena floração')[$stage]
     $next=@(25,60,120,120)[$stage]
     $ui.gardenText.Text="$focus min de foco hoje · $total min no total"
@@ -312,10 +312,10 @@ function Refresh-World {
 function Open-World {
     if ($q.worldWindow) { [void]$q.worldWindow.Activate(); return }
     $window=[Windows.Window]::new()
-    $window.Title='Cantinho Mágico'; $window.Width=535; $window.Height=455
+    $window.Title='Refúgio'; $window.Width=535; $window.Height=455
     $window.MinWidth=410; $window.MinHeight=330; $window.Background=Brush '#F5F0FA'; $window.WindowStartupLocation='CenterScreen'
     $panel=[Windows.Controls.DockPanel]::new(); $panel.Margin=[Windows.Thickness]::new(16)
-    $heading=New-SlimeLabel 'Cantinho Mágico' 24 '#312044' $true
+    $heading=New-SlimeLabel 'Refúgio' 24 '#312044' $true
     $heading.Margin=[Windows.Thickness]::new(0,0,0,12)
     [Windows.Controls.DockPanel]::SetDock($heading,'Top'); [void]$panel.Children.Add($heading)
     $game=New-SlimeButton 'Colher estrelas'
@@ -382,8 +382,8 @@ function Move-StarTarget {
         $x=12+$width*(1-($oldX-12)/$width); $y=12+$height*(1-($oldY-12)/$height)
         if ([math]::Abs($x-$oldX) -lt 58) { $x=if ($oldX -gt 12+$width/2) {12} else {12+$width} }
     }
-    [Windows.Controls.Canvas]::SetLeft($ui.target,(Clamp $x 12 (12+$width)))
-    [Windows.Controls.Canvas]::SetTop($ui.target,(Clamp $y 12 (12+$height)))
+    [Windows.Controls.Canvas]::SetLeft($ui.target,([FX]::Clamp($x, 12, 12+$width)))
+    [Windows.Controls.Canvas]::SetTop($ui.target,([FX]::Clamp($y, 12, 12+$height)))
 }
 
 function Update-StarHUD {
@@ -392,7 +392,7 @@ function Update-StarHUD {
     $ui.score.Text="Estrelas $($ui.points)"
     $ui.record.Text=if ($ui.mode.SelectedIndex -eq 2) {'Sem recorde'} else {"Recorde $record"}
     $ui.clock.Text=if ($ui.mode.SelectedIndex -eq 2) {'Sem tempo'} elseif ($ui.running) {
-        "$([math]::Max(0,[math]::Ceiling(15-$ui.elapsed.Elapsed.TotalSeconds))) s"
+        "$([math]::Max(0.0,[math]::Ceiling(15-$ui.elapsed.Elapsed.TotalSeconds))) s"
     } else {'15 s'}
 }
 

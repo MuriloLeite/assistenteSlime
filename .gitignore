@@ -3,3 +3,8 @@ notas.txt
 lembretes.txt
 slime.lock
 slime-preview.png
+vida.txt
+diario.txt
+cerebro/dados/
+cerebro/.venv/
+__pycache__/

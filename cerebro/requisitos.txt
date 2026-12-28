@@ -1,2 +1,8 @@
 anthropic==2.25.0
 keyring==25.7.0
+mcp==2.4.1
+vosk==0.3.45
+sounddevice==0.5.3
+onnxruntime==1.32.0
+tokenizers==0.23.0
+numpy==2.5.5

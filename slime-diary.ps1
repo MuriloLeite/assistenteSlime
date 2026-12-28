@@ -13,7 +13,7 @@ function Update-SlimeDiaryDay {
     if ($mind.Day -and ($mind.Pets -or $mind.Throws)) {
         Add-SlimeDiary ('Em ' + [DateTime]::ParseExact($mind.Day, 'yyyy-MM-dd', $null).ToString('dd/MM') + ": carinhos $($mind.Pets), arremessos $($mind.Throws).")
     }
-    $mind.Day = $today; $mind.Pets = 0; $mind.Throws = 0
+    $mind.Day = $today; $mind.Pets = 0; $mind.Throws = 0; $mind.Hesitations = 0
 }
 function Get-SlimeDiaryText {
     if (-not [IO.File]::Exists($diaryFile)) { return 'Nada registrado ainda.' }

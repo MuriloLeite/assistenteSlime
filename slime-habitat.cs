@@ -46,6 +46,45 @@ public static class Terrain {
   return IsWindowVisible(h) && !IsIconic(h) && !Cloaked(h) && Bounds(h, out r);
  }
 
+ public sealed class Point {
+  private IntPtr target;
+  private RC origin;
+  private double elapsed, lastCheck;
+  public double X, Y, Strength;
+  public bool Active { get { return target != IntPtr.Zero; } }
+
+  public bool Start(IntPtr window) {
+   Stop();
+   if (window==IntPtr.Zero || !Frame(window,out origin)) return false;
+   target=window;
+   elapsed=lastCheck=0;
+   return true;
+  }
+  public void Stop() { target=IntPtr.Zero; }
+
+  public void Tick(double dt, double ox, double oy, double scale, double x, double y, double size,
+                   double mouseX, double mouseY, bool blocked) {
+   elapsed+=dt;
+   if (blocked || elapsed>=2.6 || scale<=0) Stop();
+   if (Active && elapsed-lastCheck>=.08) {
+    lastCheck=elapsed;
+    RC current;
+    if (!Frame(target,out current) || current.L!=origin.L || current.R!=origin.R ||
+        current.T!=origin.T || current.B!=origin.B) Stop();
+   }
+   if (Active) {
+    double left=ox+origin.L*scale, right=ox+origin.R*scale;
+    double top=oy+origin.T*scale, bottom=oy+origin.B*scale;
+    double dx=Math.Max(left,Math.Min(right,x))-x, dy=Math.Max(top,Math.Min(bottom,y))-y;
+    double length=Math.Sqrt(dx*dx+dy*dy);
+    if (length<24*size || (Math.Abs(mouseX-x)<48*size && Math.Abs(mouseY-y)<40*size)) Stop();
+    else { X=dx/length; Y=dy/length; }
+   }
+   Strength=Math.Max(0,Math.Min(1,Strength+dt*(Active ? 5 : -6)));
+   if (blocked) Strength=0;
+  }
+ }
+
  // Bordas em DIP do canvas: dip = origem + físico * k. Janelas em ordem de cima para baixo.
  public static List<Ledge> Scan(double ox, double oy, double k, double width, double floor, double minW, double headroom) {
   List<Win> list;

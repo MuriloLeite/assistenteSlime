@@ -1,8 +1,8 @@
-﻿function Write-SlimeFile([string]$path, [string]$content) {
+﻿function Write-SlimeFile([string]$path, [string]$content, [bool]$bom=$true) {
     $path = [IO.Path]::GetFullPath($path)
     $temporary = $path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
     try {
-        [IO.File]::WriteAllText($temporary, $content, [Text.UTF8Encoding]::new($true))
+        [IO.File]::WriteAllText($temporary, $content, [Text.UTF8Encoding]::new($bom))
         if ([IO.File]::Exists($path)) {
             [IO.File]::Replace($temporary, $path, [NullString]::Value)
         } else {
@@ -30,6 +30,11 @@ function New-SlimeReminder([DateTime]$due, [string]$text, [string]$status, [stri
         id = [guid]::NewGuid().ToString('N')
         due = $due
         originalDue = $due
+        minutes = 30
+        preparedAt = 0
+        lastMeeting = 0
+        meetingName = ''
+        meetingAt = 0
         text = $text
         status = $status
         recurrence = $recurrence
@@ -49,6 +54,11 @@ function ConvertFrom-SlimeReminders([string]$content) {
         $item = New-SlimeReminder $due $record.text $record.status $record.recurrence
         $item.id = [string]$record.id
         $item.originalDue = [DateTime]::new([long]$record.originalDue)
+        if ($record.minutes -ge 1 -and $record.minutes -le 1440) { $item.minutes = [int]$record.minutes }
+        $item.preparedAt = [long]$record.preparedAt
+        $item.lastMeeting = [long]$record.lastMeeting
+        $item.meetingName = [string]$record.meetingName
+        $item.meetingAt = [long]$record.meetingAt
         $item
     }
 }
@@ -59,6 +69,11 @@ function Save-SlimeReminders([string]$path, $items) {
             id = $item.id
             due = $item.due.Ticks
             originalDue = $item.originalDue.Ticks
+            minutes = $item.minutes
+            preparedAt = $item.preparedAt
+            lastMeeting = $item.lastMeeting
+            meetingName = $item.meetingName
+            meetingAt = $item.meetingAt
             text = $item.text
             status = $item.status
             recurrence = $item.recurrence
@@ -93,6 +108,7 @@ function Set-SlimeReminderStatus($items, [string]$id, [string]$status, [DateTime
     if ($status -eq 'completed' -and $item.recurrence -ne 'none') {
         $now = [DateTime]::Now
         $date = $item.originalDue
+        $item.lastMeeting = $date.Ticks
         if ($item.recurrence -eq 'weekly') {
             $weeks = [math]::Max(1, [math]::Floor(($now - $date).TotalDays / 7) + 1)
             $date = $date.AddDays(7 * $weeks)

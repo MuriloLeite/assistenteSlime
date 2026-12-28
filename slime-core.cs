@@ -186,6 +186,10 @@ public class Blob {
   int[] b = new int[W*H];
   public int stage, orbit; public int[] skin;                                  // pele herdada: base, luz, sombra, contorno (0xRRGGBB)
   public double breath, beat, coreX, coreY, coreR, night, heat;    // camadas de vida (slime-life.cs)
+  public double dreamStretch, dreamGlow;
+  public int dreamTint;
+  public bool Expression;
+  public double Open, Curve, Glow, Hesitation;
   const int CoreMid=55, Halo=56;                      // 56-58: brilho sobre os três tons do corpo
   const int Ink=25, Violet=26, Lilac=27, Bronze=28, Gold=29, Shine=30, Berry=31, Rose=32, Pearl=33,
     Ember=34, Flame=35, Peach=36, WoolShadow=37, Wool=38, Ivory=39, Ocean=40, Mint=41, Ice=42,
@@ -252,7 +256,9 @@ public class Blob {
     if(coreR<=.05||Hs<8) return;
     double kx=Cl(.45)+coreX, ky=BY-Hs*.42+coreY, r=coreR*(1+.18*beat)*(1+.08*stage), far=r*2.3, fl=Math.Min(1,Hs/16);
     for(int y=(int)(ky-far*fl-1);y<=(int)(ky+far*fl+1);y++) for(int x=(int)(kx-far*1.12-1);x<=(int)(kx+far*1.12+1);x++){
-      int c=At(x,y); if(c<1||c>3) continue; double dx=(x+.5-kx)/1.12, dy=(y+.5-ky)/fl, d=Math.Sqrt(dx*dx+dy*dy);
+      int c=At(x,y); if(c<1||c>3) continue; double dx=(x+.5-kx)/1.12, dy=(y+.5-ky)/fl;
+      if(dreamStretch>0) { dx /= 1+dreamStretch; dy *= 1+dreamStretch; }
+      double d=Math.Sqrt(dx*dx+dy*dy);
       if(d<r) Px(x,y,CoreMid); else if(d<r*1.5) Px(x,y,((x+y)&1)==0?CoreMid:Halo+c-1); else if(d<r*1.9) Px(x,y,Halo+c-1); else if(d<far&&((x+y)&1)==0) Px(x,y,Halo+c-1); }
     for(int i=0;i<orbit;i++){ double a=(t/4)*.14+i*2*Math.PI/orbit; int ox=(int)(kx+Math.Cos(a)*r*2.7), oy=(int)(ky+Math.Sin(a)*r*1.7*fl);
       int c=At(ox,oy); if(c>=1&&c<=3) Px(ox,oy,CoreMid); } }
@@ -328,6 +334,7 @@ public class Blob {
       return;
     }
     int eh=(int)Math.Max(2,Math.Min(5,Math.Round(3.6*Math.Min(1.15,sy)))); if(Hs<8) eh=2;
+    if(Expression && eye==0) eh=Math.Max(2,Math.Min(5,(int)Math.Round(2+3*Open)));
     int my=(int)Math.Max(ey+eh+1,Math.Round(BY-Hs*0.33));
     Eye(eye,ecx-exs-1,ey,eh); Eye(wink>0?1:eye,ecx+exs-1,ey,eh);
     if(Hs>=15 && brow!=0 && glasses==0) {
@@ -337,7 +344,15 @@ public class Blob {
     }
     if(eye==7){ Px(ecx-exs-2,ey,6); Px(ecx-exs,ey-1,6); Px(ecx-exs+1,ey-2,6);
       Px(ecx+exs-1,ey-2,6); Px(ecx+exs,ey-1,6); Px(ecx+exs+2,ey,6); }
-    mX=ecx; mY=my; if(mouth>=0) Mouth(mouth,ecx,my);
+    mX=ecx; mY=my;
+    if(Expression && Hesitation>.15) {
+      int width=Hesitation>.65 ? 3 : 2;
+      Rect(ecx-1,my,width,Hesitation>.45 ? 2 : 1,6);
+      if(Hesitation>.8) Px(ecx,my+1,7);
+    } else if(Expression && (mouth==0||mouth==2||mouth==7)) {
+      for(int dx=-2;dx<=2;dx++) Px(ecx+dx,my+(int)Math.Round(Curve*(1-dx*dx*.25)),6);
+      if(Math.Abs(Curve)>.7) Px(ecx,my+(Curve>0 ? 2 : -2),6);
+    } else if(mouth>=0) Mouth(mouth,ecx,my);
     if(blush>0){ Rect(ecx-exs-3,my-1,3,2,8); Rect(ecx+exs+1,my-1,3,2,8); } }
 
   void Laptop(){
@@ -633,7 +648,8 @@ public class Blob {
     if(skin!=null&&skin.Length==4&&hue==0&&form==0) for(int i=0;i<4;i++) pl[1+i]=skin[i];
     if(heat>0){ pl[1]=Lerp(pl[1],0xFFE2C4,.22*heat); pl[2]=Lerp(pl[2],0xE7A07A,.14*heat); }
     if(night>0) for(int i=1;i<=4;i++) pl[i]=Lerp(pl[i],0x0E1733,.26*night);     // madrugada: o corpo escurece e o núcleo aparece
-    if(coreR>0){ double glow=.34+.22*beat+.22*night; int light=Lerp(0xFFF2B8,0xFFFFFF,.25*beat);
+    if(coreR>0){ double glow=.34+.22*beat+.22*night+(Expression ? .14*Glow : 0); int light=Lerp(0xFFF2B8,0xFFFFFF,.25*beat);
+      if(dreamTint!=0){ light=Lerp(dreamTint,0xFFFFFF,dreamGlow); glow=Math.Min(1,glow+dreamGlow*.4); }
       pl[CoreMid]=Lerp(pl[1],light,Math.Min(1,glow+.2)); for(int i=0;i<3;i++) pl[Halo+i]=Lerp(pl[1+i],light,Math.Min(.8,glow*.55)); }
     Array.Clear(b,0,b.Length); Ws=W0*sx; Hs=H0*sy; Ws=Math.Min(Ws,56);
     if(form==2) Wings(1); else if(form==3) Wings(2);

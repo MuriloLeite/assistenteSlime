@@ -6,6 +6,11 @@ public class Life {
  public double V = .2, A = .3, Energy = 1, Heat, Night, Dir;
  public bool Asleep, Still;                               // dormindo; movimento reduzido
  public double Fuel = 1; public bool Thinking;   // energia para pensar e se está pensando agora
+ public double[] Dream;
+ public double Confidence = .5, Openness = .7, Curve, Tilt, Glow;
+ public bool Hesitating;
+ public double HesitationPhase, PointX, PointY, PointStrength;
+ public int Emotion;
  public double AimX = double.NaN, AimY, BodyVx, BodyVy;   // alvo do olhar (NaN = livre) e velocidade do corpo
  public double Breath, BreathHz = .3, BreathDepth = 1, Beat, CoreX, CoreY, GazeX, GazeY, Lid, Lean;
  public int Blinks, Saccades;
@@ -28,6 +33,14 @@ public class Life {
 
  void Step(double h) {
   v += (V - v) * h / .35; a += (Math.Min(1, A + .25 * Heat) - a) * h / .22;
+  double blend = Math.Min(1, h*6);
+  double certainty = Math.Max(0,Math.Min(1,Confidence));
+  double face = Emotion==1 ? .35 : Emotion==2 ? -.35 : Emotion==3 ? .18 : Emotion==4 ? -.26 : 0;
+  double interest = Emotion==1 ? .12 : Emotion==2 ? -.16 : Emotion==3 ? -.09 : 0;
+  Openness += (Math.Max(.25,Math.Min(1,.45+.4*a+.15*certainty+interest))-Openness)*blend;
+  Curve += (Math.Max(-1,Math.Min(1,v+.35*(certainty-.5)+face))-Curve)*blend;
+  Tilt += (.12*(certainty-.5)+.08*v+.09*(a-.5)+face*.18-Tilt)*blend;
+  Glow += (Math.Max(0,Math.Min(1,.4*a+.5*certainty+.1*v+face*.2))-Glow)*blend;
   // respiração: inspira 38%, solta 52%, pausa 10%; cada ciclo sorteia ritmo e fundo
   pB += h * BreathHz;
   if (pB >= 1) {
@@ -95,10 +108,30 @@ public class Life {
   if (gaze && (eyeDx != 0 || eyeDy != 0)) { AimX = eyeDx; AimY = eyeDy; }
   else if (gaze || Asleep) AimX = double.NaN;
   else { AimX = eyeDx; AimY = eyeDy; }          // o núcleo continua olhando para onde os olhos vão
+  if (PointStrength>0 && !Still && !Asleep) { AimX=PointX*2.2; AimY=PointY*1.3; }
   Advance(dt);
   if (gaze) { b.eyeDx = GazeX; b.eyeDy = GazeY; }
   if (b.eye == 0 && b.lid == 0) b.lid = Lid > .7 ? 2 : Lid > .25 ? 1 : 0;
   Show(b);
+  b.Expression = !Still && !Asleep && !b.impactBare && (state=="idle" || state=="look" || state=="wave" ||
+      state=="stretch" || state=="pet" || state=="dance" || state=="kiss" || state=="excited" || state=="giggle");
+  b.Hesitation = 0;
+  if (b.Expression) {
+   double face = b.mouth==3 || b.mouth==4 || b.mouth==8 ? .35 : b.mouth==7 ? -.3 : 0;
+   b.Open = Math.Max(.2,Math.Min(1,Openness+(b.eye==1 ? -.2 : b.eye==3 ? .25 : 0)));
+   b.Curve = Math.Max(-1,Math.Min(1,Curve+face));
+   b.lean += Tilt; b.Glow = Glow;
+   if (Hesitating) {
+     b.Hesitation = Math.Sin(Math.PI*Math.Max(0,Math.Min(1,HesitationPhase)));
+     b.mouth = 0;
+   }
+   if (PointStrength>0) {
+     b.eyeDx=2.2*PointX*PointStrength; b.eyeDy=1.2*PointY*PointStrength;
+     double angle=Math.Atan2(-PointY,Math.Abs(PointX));
+     if (PointX>=0) { b.armR=PointStrength; b.armRA=angle; }
+     else { b.armL=PointStrength; b.armLA=angle; }
+   }
+  }
  }
 
  // Luz, respiração e clima. Quantizados para o desenho só mudar quando dá para ver.
@@ -108,6 +141,16 @@ public class Life {
   b.coreX = Math.Round(CoreX); b.coreY = Math.Round(CoreY);
   b.coreR = (2.0 + .5 * Energy) * (Asleep ? .86 : 1) * (Fuel < .25 ? .6 : 1);   // pouca energia: núcleo quase some
   if (Thinking && !Still) { double t = clock.Elapsed.TotalSeconds * 7; b.coreX = Math.Round(2.5 * Math.Cos(t)); b.coreY = Math.Round(1.8 * Math.Sin(t)); }
+  b.dreamStretch = b.dreamGlow = 0; b.dreamTint = 0;
+  double[] frame = Dream;
+  if (Asleep && !Still && frame != null) {
+   b.coreX = Math.Round(3*frame[0]); b.coreY = Math.Round(2*frame[1]);
+   b.dreamGlow = Math.Min(1, Math.Max(0,frame[2])*3);
+   b.coreR += 1.5*b.dreamGlow;
+   bool imagined = frame.Length > 3 && frame[3] > 0;
+   b.dreamTint = imagined ? 0xC993FF : (frame[1] < 0 ? 0x7EE5FF : 0xFFCA80);
+   if (imagined) b.dreamStretch = .28 + .16*Math.Sin(clock.Elapsed.TotalSeconds*4);
+  }
   b.night = Night; b.heat = Math.Round(Heat * 8) / 8;
  }
 }

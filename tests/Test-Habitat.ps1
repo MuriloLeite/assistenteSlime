@@ -27,6 +27,25 @@ $perch = [Perch]::new()
 Check 'clique só depois de 250 ms parado' (-not $perch.Arm($true,20,1000) -and -not $perch.Arm($true,0,1100) -and $perch.Arm($true,0,1260) -and $perch.Arm($true,30,1300) -and -not $perch.Arm($false,0,1400))
 
 # --- camadas de vida (30 minutos simulados)
+$w=New-Win 100 100 500 450
+$w.H=[IntPtr]7
+[Terrain]::Fake=[Collections.Generic.List[Terrain+Win]]::new()
+[Terrain]::Fake.Add($w)
+$point=[Terrain+Point]::new()
+Check 'aponta para a janela, sem deslocar o corpo' ($point.Start($w.H))
+$point.Tick(.2,0,0,1,620,380,2,0,0,$false)
+Check 'aponta para esquerda' ($point.X -lt 0 -and $point.Strength -gt 0)
+$r=$w.R; $r.L+=40; $w.R=$r
+$point.Tick(.1,0,0,1,620,380,2,0,0,$false)
+Check 'janela movida interrompe' (-not $point.Active)
+[void]$point.Start($w.H)
+$point.Tick(.2,0,0,1,620,380,2,0,0,$true)
+Check 'digitação interrompe sem esperar' (-not $point.Active -and $point.Strength -eq 0)
+[void]$point.Start($w.H)
+[Terrain]::Fake.Clear()
+$point.Tick(.1,0,0,1,620,380,2,0,0,$false)
+Check 'janela fechada interrompe' (-not $point.Active)
+[Terrain]::Fake=$null
 foreach ($a in .1, .9) {
     $life = [Life]::new(3); $life.A = $a; $hz=@(); $blinks=@(); $fixes=@(); $seenB=0; $seenF=0.0; $durations=@()
     for ($i=0; $i -lt 36000; $i++) { $life.Advance(.05)

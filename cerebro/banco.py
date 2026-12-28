@@ -25,6 +25,18 @@ MIGRACOES = [[
 ], [
     'alter table fatos add column visto_em text',
     'create table estado(chave text primary key, valor text)',
+], [
+    'alter table opinioes add column criada_em text',
+    'alter table opinioes add column pedida integer not null default 1',
+    'alter table opinioes add column lembrada_em text',
+    'create index opinioes_dia on opinioes(pedida, criada_em)',
+    'create index opinioes_pendentes on opinioes(conferir_em) where resultado is null',
+], [
+    'alter table opinioes add column semana text',
+    'create unique index opinioes_semana on opinioes(semana)',
+], [
+    'alter table experimentos add column amostras_a integer not null default 0',
+    'alter table experimentos add column amostras_b integer not null default 0',
 ]]
 COPIAS = 7
 

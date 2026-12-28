@@ -5,14 +5,15 @@ import logging
 
 
 def _agora():
-    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
 
 
 class Portao:
     def __init__(self, banco):
         self.banco = banco
         self.acoes = {}
-        self.chaves = {'dormindo': False, 'claude': False, 'internet': False, 'escondido': False, 'privacidade': 'fechado'}
+        self.chaves = {'dormindo': False, 'claude': False, 'internet': False, 'escondido': False,
+                       'privacidade': 'fechado', 'opinioes': False, 'pesquisas': False, 'projetos': False}
 
     def acao(self, nome, nivel, chave=None, sai=False, desfazer=None):
         self.acoes[nome] = (nivel, chave, sai, desfazer)
@@ -39,25 +40,46 @@ class Portao:
             if nivel == 2:
                 return 'perguntar' if de_fora or self.chaves['escondido'] is not False else 'avisar'
             if nivel == 3:
+                if self.chaves['escondido'] is not False:
+                    return 'negar'
+                if de_fora or acao != 'mover':
+                    return 'perguntar'
                 concessao = self.banco.executar(
                     'select 1 from concessoes where acao=? and alvo=? and suspensa_em is null', (acao, alvo)).fetchone()
-                return 'livre' if concessao and not de_fora else 'perguntar'
+                return 'livre' if concessao else 'perguntar'
             return 'negar'
         except Exception:
             logging.exception('portão')
             return 'negar'
 
-    def registrar(self, nome, alvo, porque, autorizou, desfazer=None) -> int:
+    def registrar(self, nome, alvo, porque, autorizou, desfazer=None, resultado=None) -> int:
         nivel = self.acoes[nome][0]
         return self.banco.executar(
-            'insert into acoes(quando,nome,alvo,nivel,porque,autorizou,desfazer) values(?,?,?,?,?,?,?)',
-            (_agora(), nome, alvo, nivel, porque, autorizou, json.dumps(desfazer) if desfazer is not None else None)).lastrowid
+            'insert into acoes(quando,nome,alvo,nivel,porque,autorizou,desfazer,resultado) values(?,?,?,?,?,?,?,?)',
+            (_agora(), nome, alvo, nivel, porque, autorizou, json.dumps(desfazer) if desfazer is not None else None,
+             resultado)).lastrowid
+
+    def suspender(self, nome, alvo):
+        self.banco.executar('update concessoes set suspensa_em=? where acao=? and alvo=? and suspensa_em is null',
+                            (_agora(), nome, alvo))
+        if nome == 'mover':
+            self.banco.executar('delete from estado where chave=?', ('confianca:mover:'+alvo,))
 
     def desfazer(self, id=None) -> bool:
-        sql = 'select id,nome,desfazer from acoes where desfazer is not null and resultado is null'
+        sql = 'select id,nome,desfazer,alvo,quando,nivel from acoes where desfazer is not null and resultado is null'
         linha = self.banco.executar(sql + (' and id=?' if id else ' order by id desc'), (id,) if id else ()).fetchone()
         if not linha or not (funcao := self.acoes.get(linha[1], (0, 0, 0, None))[3]):
             return False
-        funcao(json.loads(linha[2]))
+        if linha[5] == 2 and datetime.datetime.fromisoformat(linha[4]) < datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7):
+            return False
+        self.suspender(linha[1], linha[3])
+        if linha[1] == 'mover':
+            self.banco.executar("update acoes set resultado='desfazendo' where id=?", (linha[0],))
+        try:
+            funcao(json.loads(linha[2]))
+        except (ValueError, OSError):
+            if linha[1] == 'mover':
+                self.banco.executar('update acoes set resultado=null where id=?', (linha[0],))
+            raise
         self.banco.executar("update acoes set resultado='desfeita' where id=?", (linha[0],))
         return True

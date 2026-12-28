@@ -2,6 +2,7 @@ import datetime
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import _caminho  # noqa: F401
 from banco import Banco
@@ -32,6 +33,48 @@ class TesteConversa(unittest.TestCase):
 
     def ditas(self):
         return [c['texto'] for t, c in self.enviados if t == 'intencao' and c['quer'] == 'responder']
+
+    def test_local_memoria_corrigida_e_sem_inventar(self):
+        c = self.conversa()
+        c.responder(1, 'Lembre que meu carro é azul', 'local', {})
+        with patch('local.conversar', return_value='{"ids":[1]}'):
+            c.responder(2, 'Qual a cor do meu veículo?', 'local', {})
+        self.assertEqual(self.ditas()[-1], 'meu carro é azul')
+        c.responder(3, 'Como você sabe?', 'local', {})
+        self.assertIn('Você me contou', self.ditas()[-1])
+        c.memoria('errado')
+        c.responder(4, 'meu carro é verde', 'local', {})
+        with patch('local.conversar', return_value='{"ids":[2]}'):
+            c.responder(5, 'Qual a cor do meu veículo?', 'local', {})
+        self.assertEqual(self.ditas()[-1], 'meu carro é verde')
+        with patch('local.conversar', return_value='{"ids":[0]}'):
+            c.responder(6, 'Qual meu telefone?', 'local', {})
+        self.assertIn('Não encontrei', self.ditas()[-1])
+        self.assertFalse(self.claude.pedidos)
+
+    def test_local_amanha_inclui_a_tarde(self):
+        c = self.conversa()
+        amanha = self.agora.astimezone().date() + datetime.timedelta(days=1)
+        dados = {'agenda': [{'dia': amanha.isoformat(), 'hora': '15:00', 'texto': 'Dentista'}]}
+        c.responder(1, 'O que tenho hoje?', 'local', dados)
+        c.responder(2, 'E amanhã?', 'local', dados)
+        self.assertIn('Dentista', self.ditas()[-1])
+        c.responder(3, 'E amanhã de manhã?', 'local', dados)
+        self.assertNotIn('Dentista', self.ditas()[-1])
+
+    def test_local_contexto_em_memoria_e_sem_modelo(self):
+        c = self.conversa()
+        c.local.modelo = lambda msgs: str(len(msgs))
+        c.responder(1, 'Oi', 'local', {})
+        c.responder(2, 'Continue', 'local', {})
+        self.assertEqual(self.ditas(), ['2', '4'])
+        self.agora += datetime.timedelta(minutes=31)
+        c.responder(3, 'Outra conversa', 'local', {})
+        self.assertEqual(self.ditas()[-1], '2')
+        c.local.modelo = lambda msgs: None
+        c.responder(4, 'Oi', 'local', {})
+        self.assertIn('indisponível', self.ditas()[-1])
+        self.assertFalse(self.claude.pedidos)
 
     def test_responde_e_liga_pensando_so_durante(self):
         self.conversa(texto('Depende.')).responder(1, 'vai dar certo?', 'conversa')

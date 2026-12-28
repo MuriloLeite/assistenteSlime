@@ -11,6 +11,12 @@ function Check($name, $ok, $detail = '') { if ($ok) { "  ok   $name" } else { " 
 function New-SlimeCopy([string]$name) {
     $dir = Join-Path $work $name; New-Item -ItemType Directory $dir | Out-Null
     Copy-Item (Join-Path $root 'slime*.ps1'), (Join-Path $root 'slime*.cs') $dir
+    if ($name -eq 'Test-Train') { Copy-Item (Join-Path $PSScriptRoot 'SlimeTrainChecks.cs') $dir }
+    if ($name -eq 'Test-Lives') { Copy-Item (Join-Path $PSScriptRoot 'SlimeLives.cs') $dir }
+    if ($name -eq 'Test-Soul') {
+        [void][IO.Directory]::CreateDirectory("$dir\cerebro")
+        Copy-Item "$root\cerebro\alma.py","$root\cerebro\banco.py" "$dir\cerebro"
+    }
     $dir
 }
 # Inicia sem esperar. $done recebe a pasta do caso e diz se ele já mostrou o que precisava.
@@ -45,6 +51,7 @@ function Test-NoErrors($case) { $errs = @(Read-Log $case 'slime-err.log' | Selec
 $groups = [ordered]@{
     corpo      = 'idle,hop,excited,boing,wave,stretch,pet,fall,splat,sneeze,giggle'
     cerebro    = 'idle,cmddorme,idle,cmdacorda,idle'
+    movimento  = 'movementtest,movementstop,idle'
     esconder   = 'idle,cmddividir,hide,hidetyping,idle'
     formas     = 'inflate,float,sleep,form1,form2,form3,form4,alertwater,alertcheer'
     comandos   = 'cmdnivel,cmd15_teste,cmdtarefas,cmdtamanho_grande,cmdmovimento_reduzido,cmdtamanho_pequeno,cmdtom_acido,cmdresumo,cmdtom_normal,cmdtamanho_normal,fall,splat'
@@ -97,6 +104,10 @@ try {
             Check "${name}: vai até o fim" ($case.reached -and -not $case.exited) "$(if ($case.exited) { "saiu com código $($case.process.ExitCode)  $($case.stderr.Result)" } else { "parou em: $(Read-Log $case 'slime-force.log' | Select-Object -Last 1)" })"
             Test-NoErrors $case
             $log = (Read-Log $case 'slime-force.log') -join "`n"
+            if ($name -eq 'movimento') {
+                Check 'movimento: corpo executa e reflexo interrompe' ($log -match 'movement:started=True' -and
+                    $log -match '(?m)^\d+ movement x=' -and $log -match 'movement:interrupted=True')
+            }
             foreach ($s in 'fall','splat') { if ($groups[$name] -match "\b$s\b") { Check "${name}: passa por $s" ($log -match "(?m)^\d+ $s ") } }
             if ($groups[$name] -match 'cmddividir') { Check "${name}: os dois se separam" ($log -match 'twin:split') }
             if ($groups[$name] -match '\bhide\b') { Check "${name}: some, avisa lembrete e volta" ($log -match 'hide:escondeu=True,avisou=True,voltou=True,falando=True') ($log -split "`n" -match 'hide:') }

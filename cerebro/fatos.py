@@ -42,7 +42,7 @@ class Fatos:
             sql += " and origem='disse'"
         return [Fato(*l) for l in self.banco.executar(sql + ' order by id').fetchall()]
 
-    def buscar(self, pergunta, limite=8, so_dito=False):
+    def buscar(self, pergunta, limite=8, so_dito=False, significado=None):
         palavras = [p for p in re.findall(r'\w+', pergunta) if len(p) > 2][:30]
         if not palavras:
             return []
@@ -52,12 +52,16 @@ class Fatos:
                 acertos[id] = acertos.get(id, 0) + 1
         hoje = self.hoje()
         notas = []
-        for f in self.listar(so_dito):
-            if f.id not in acertos:
+        candidatos = self.listar(so_dito)
+        sentidos = significado.comparar(pergunta, candidatos) if significado and candidatos else {}
+        for f in candidatos:
+            if f.id not in acertos and f.id not in sentidos:
                 continue
             visto, usado = self.banco.executar('select visto_em,usado_em from fatos where id=?', (f.id,)).fetchone()
             dias = max(0, (hoje - datetime.date.fromisoformat(visto or hoje.isoformat())).days)
-            nota = 0.5 * acertos[f.id] / len(palavras) + 0.2 * 0.5 ** (dias / 30) + 0.2 * f.certeza + 0.1 * bool(usado)
+            palavra = acertos.get(f.id, 0) / len(palavras)
+            nota = 0.3 * palavra + 0.3 * sentidos[f.id] if f.id in sentidos else 0.5 * palavra
+            nota += 0.2 * 0.5 ** (dias / 30) + 0.2 * f.certeza + 0.1 * bool(usado)
             notas.append((nota, f))
         return [f for _, f in sorted(notas, key=lambda n: -n[0])[:limite]]
 

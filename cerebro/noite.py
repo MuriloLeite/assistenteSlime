@@ -20,6 +20,7 @@ ESQUEMA = _objeto(
 class Noite:
     def __init__(self, claude, fatos, banco, enviar, privacidade):
         self.claude, self.fatos, self.banco, self.enviar, self.privacidade = claude, fatos, banco, enviar, privacidade
+        self.projetos = None
 
     def _ler(self, chave):
         linha = self.banco.executar('select valor from estado where chave=?', (chave,)).fetchone()
@@ -55,11 +56,17 @@ class Noite:
                 return
             propostos = [(p['texto'].strip(), p['assunto']) for p in dados['propostos']]
             perguntas = [c['pergunta'] for c in dados['contradicoes']]
+            abertas = dados.get('perguntas', [])
         except (KeyError, TypeError, AttributeError):
             return   # resultado torto não mexe na memória
         for texto, assunto in propostos[:10]:
             if texto:
                 self.fatos.anotar(texto, assunto, 'deduzi')
+        if isinstance(abertas, list) and abertas:
+            if self.projetos:
+                self.projetos.propor(abertas)
+            if isinstance(abertas[0], str) and len(abertas[0]) <= 200:
+                self._gravar('pesquisa:pergunta', abertas[0])
         if perguntas:
             self.enviar('intencao', id='n1', quer='comentar', texto=perguntas[0], urgencia=0.3, validade=43200,
                         porque='achei duas coisas que não batem')

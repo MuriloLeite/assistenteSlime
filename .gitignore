@@ -1,4 +1,7 @@
 estado.txt
+.alma-*
+.lab-*/
+*.alma
 notas.txt
 lembretes.txt
 slime.lock
@@ -6,5 +9,8 @@ slime-preview.png
 vida.txt
 diario.txt
 cerebro/dados/
+client_secret*.json
+google-oauth*.json
 cerebro/.venv/
 __pycache__/
+tests/cerebro/casos/

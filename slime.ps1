@@ -114,12 +114,19 @@ $rnd = [Random]::new()
 $keys = [int[]](@(8,9,13) + (32..90) + (96..111) + (186..226))
 
 . (Join-Path $PSScriptRoot 'slime-data.ps1')
+. (Join-Path $PSScriptRoot 'slime-soul.ps1')
+. (Join-Path $PSScriptRoot 'slime-voice.ps1')
+. (Join-Path $PSScriptRoot 'slime-health.ps1')
 . (Join-Path $PSScriptRoot 'slime-world.ps1')
 . (Join-Path $PSScriptRoot 'slime-play.ps1')
 . (Join-Path $PSScriptRoot 'slime-gel.ps1')
 . (Join-Path $PSScriptRoot 'slime-twin.ps1')
 . (Join-Path $PSScriptRoot 'slime-audio.ps1')
 . (Join-Path $PSScriptRoot 'slime-when.ps1')
+. (Join-Path $PSScriptRoot 'slime-tasks.ps1')
+. (Join-Path $PSScriptRoot 'slime-meetings.ps1')
+. (Join-Path $PSScriptRoot 'slime-files.ps1')
+Enable-SlimeFileDrop
 . (Join-Path $PSScriptRoot 'slime-body.ps1')
 . (Join-Path $PSScriptRoot 'slime-brain.ps1')
 . (Join-Path $PSScriptRoot 'slime-caixa.ps1')
@@ -137,6 +144,7 @@ try {
     $activateEvent.Dispose()
     return
 }
+[SlimeSoul]::Recover($PSScriptRoot)
 $blender=New-BlenderArt
 $cv.Children.Insert($cv.Children.IndexOf($img),$blender.back)
 $cv.Children.Insert($cv.Children.IndexOf($img)+1,$blender.front)
@@ -151,6 +159,13 @@ foreach ($item in @(Read-SlimeData $remFile ${function:ConvertFrom-SlimeReminder
 $stateFile = Join-Path $PSScriptRoot 'estado.txt'
 function Get-Lvl { $n = 1; foreach ($th in 20,60,130,250,400,600) { if ($q.xp -ge $th) { $n++ } }; $n }
 function Save-State {
+    if ($q.refuge) { $q.world.refuge=$q.refuge.Save() }
+    if ($q.routine) { $q.world.routine=$q.routine.Save() }
+    if ($q.refuge) {
+        $q.world.goals=$q.refuge.Goals.Save()
+        $q.world.stories=$q.refuge.Goals.Stories.Save()
+    }
+    $linesOrder = 'taskManual=' + [int]$q.taskManual
     $lines = @('version=1', ('xp=' + $q.xp.ToString([Globalization.CultureInfo]::InvariantCulture)), ('fed=' + $q.fedAt.Ticks),
         ('bday=' + $q.bday), ('weather=' + [int]$q.weather), ('last=' + $q.lastDay), ('mood=' + $q.mood.ToString([Globalization.CultureInfo]::InvariantCulture)),
         ('waterMin=' + $q.waterMin), ('postMin=' + $q.postMin), ('manualQuiet=' + [int]$q.manualQuiet), ('dormindo=' + [int]$q.dormindo), ('claude=' + [int]$q.claude), ('internet=' + [int]$q.internet), ('privacidade=' + $q.privacidade), ('contrato=' + [int]$q.contract),
@@ -158,6 +173,7 @@ function Save-State {
         ('observeDownloads=' + [int]$q.observeDownloads), ('name=' + $q.name), ('personality=' + $q.personality), ('baseHue=' + $q.baseHue),
         ('announcedLevel=' + $q.announcedLevel), ('pomo=' + $q.pomo), ('pEnd=' + $q.pEnd.Ticks), ('pBreak=' + $q.pBreak),
         ('pRemaining=' + $q.pRemaining), ('pPrevious=' + $q.pPrevious), ('fontSize=' + $q.fontSize), ('reducedMotion=' + [int]$q.reducedMotion),
+        ('taskFocusId=' + $q.taskFocusId), ('taskFocusSince=' + $q.taskFocusSince),
         ('tasks=' + (ConvertTo-Json -InputObject @($q.tasks) -Compress -Depth 4)), ('accessory=' + $q.accessory),
         ('world=' + (ConvertTo-Json $q.world -Compress -Depth 4)), ('pWorkMinutes=' + $q.pWorkMinutes),
         ('focusDefaultMinutes=' + $q.focusDefaultMinutes), ('gelIntensity=' + $q.gelIntensity), ('tone=' + $q.tone),
@@ -167,7 +183,7 @@ function Save-State {
         ('blendVoiceVolume=' + $q.blendVoiceVolume), ('blendEffectsVolume=' + $q.blendEffectsVolume),
         ('fruitMemory=' + ($q.fruitMemory -join ',')), ('playMemory=' + ($q.playMemory -join ',')),
         ('cycleCount=' + $q.cycleCount), ('cycleLeft=' + $q.cycleLeft), ('hatChoice=' + $q.hatChoice), ('blenderFear=' + [int]$q.blenderFear))
-    Write-SlimeFile $stateFile ($lines -join [Environment]::NewLine)
+    Write-SlimeFile $stateFile (($lines + $linesOrder) -join [Environment]::NewLine)
 }
 $sv = Read-SlimeData $stateFile ${function:ConvertFrom-SlimeState}
 if (-not $sv) { $sv = @{} }
@@ -201,6 +217,13 @@ if ($sv.pBreak) { $q.pBreak = [int]$sv.pBreak }
 $q.fontSize = if ($sv.fontSize -match '^(12|16|20)$') { [int]$sv.fontSize } else { 12 }
 $q.reducedMotion = $sv.reducedMotion -eq '1'
 $q.world = Restore-SlimeWorld $sv.world
+$q.refuge = [SlimeRefuge]::Load($q.world.refuge,[datetime]::UtcNow)
+$q.refuge.Goals.Stories.Load($q.world.stories,$q.refuge.Goals.Now)
+$q.routine = [SlimeRoutine]::Load($q.refuge,$q.world.routine)
+$q.refuge.Goals.Load($q.world.goals)
+$q.refuge.Goals.Enabled=$q.world.investigate -eq $true
+$q.hunger = $q.routine.Hunger(([datetime]::Now-$q.fedAt).TotalMinutes)
+$q.nestSite = -1
 $q.pWorkMinutes = if ($sv.pWorkMinutes -match '^\d+$') { [int]$sv.pWorkMinutes } else { 25 }
 $q.focusDefaultMinutes = if ($sv.focusDefaultMinutes -match '^\d{1,4}$' -and [int]$sv.focusDefaultMinutes -in 1..1440) { [int]$sv.focusDefaultMinutes } else {25}
 $q.gelIntensity=if ($sv.gelIntensity -in '0','1','2') { [int]$sv.gelIntensity } else {1}
@@ -218,9 +241,18 @@ $q.blendEffectsVolume = if ($sv.blendEffectsVolume -in '0','25','50','75','100')
 $q.fruitMemory = if ($sv.fruitMemory -match '^\d+,\d+,\d+,\d+$') { @($sv.fruitMemory -split ',' | ForEach-Object {[int]$_}) } else { @(0,0,0,0) }
 $q.playMemory = if ($sv.playMemory -match '^\d+,\d+$') { @($sv.playMemory -split ',' | ForEach-Object {[int]$_}) } else { @(0,0) }
 $q.tasks = [Collections.ArrayList]::new()
+$q.taskManual = $sv.taskManual -eq '1'
+$null = Get-SlimeUndo
 if ($sv.tasks) {
     $parsedTasks = ConvertFrom-Json $sv.tasks -ErrorAction Stop
-    foreach ($task in $parsedTasks) { if ($task) { [void]$q.tasks.Add($task) } }
+    foreach ($task in $parsedTasks) { if ($task) { Initialize-SlimeTask $task; [void]$q.tasks.Add($task) } }
+}
+$q.taskFocusId=[string]$sv.taskFocusId; $q.taskFocusSince=[long]$sv.taskFocusSince
+if ($q.taskFocusId) {
+    $linked=Get-SlimeTaskById $q.taskFocusId
+    if (-not $linked -or $linked.completed -or $q.pomo -notin 'work','break','paused') {
+        $q.taskFocusId=''; $q.taskFocusSince=0
+    } else { Sync-SlimeTaskTime }
 }
 $bt.FontSize = $q.fontSize
 $q.preferredScale = if ($sv.scale -in '1.5','2','2.5','3') {[double]$sv.scale} else {2}
@@ -266,8 +298,25 @@ function Say($text, $frames, $priority = 0) {
     if ($q.commandSpeech) { $priority = 3 }
     if ($q.quiet -and -not $q.commandSpeech) { return }
     if ($q.fr -le $q.sayUntil -and $priority -lt $q.speechPriority) { return }
-    if ($priority -lt 1 -and $q.tone -ne 1 -and $text -is [string] -and $text.Length -lt 70 -and $text.EndsWith('.') -and $rnd.Next(4) -eq 0) {
-        $text = $text + ' ' + (@(@('Sem pressão.','Tudo bem.','Seguimos.'),@(),@('Enfim.','Que surpresa.','Genial.'))[$q.tone] | Get-Random)
+    if ($mind) { $mind.TellJoke(-1) }
+    if ($priority -lt 1 -and $q.tone -ne 1 -and $text -is [string] -and $text.Length -lt 70 -and $text.EndsWith('.')) {
+        $chance=if ($mind) { [int]($mind.Character[3]/2) } else { 25 }
+        if ($rnd.Next(100) -lt $chance) {
+            $lines=@('Sem pressão.','Seguimos.','Que surpresa.','Genial.')
+            $choices=if ($q.tone -eq 0) { 0,1 } else { 2,3 }
+            $available=@($choices | Where-Object { -not $mind -or $mind.CanJoke($_) })
+            if ($available.Count) {
+                $joke=$available[$rnd.Next($available.Count)]
+                $text += ' ' + $lines[$joke]
+                if ($mind) { $mind.TellJoke($joke) }
+            }
+        }
+    }
+    if ($priority -eq 0 -and $brain.experiment -and -not $brain.trial -and -not $q.dormindo -and -not $q.quiet) {
+        $trial = $brain.experiment
+        if ($trial.lado -eq 'a') { $frames = [math]::Max(40,[int]($frames/2)) }
+        $curious = $brain.novelty -ge .05 -and ([DateTime]::Now-$brain.noveltyAt).TotalMinutes -lt 10
+        $brain.trial = @{id=$trial.id;lado=$trial.lado;amostra=$trial.amostra;curious=$curious;until=[DateTime]::Now.AddSeconds(60)}
     }
     $bt.Text = $text; $q.sayUntil = $q.fr + $frames*$q.speechDuration; $q.speechPriority = $priority; [FX]::Vis($bubble, $true)
     $senses.Mark('fala'); $script:momentSpoke = $true
@@ -309,6 +358,7 @@ function Move-SlimeMonitor([string]$deviceName) {
         $rect.Left -eq $bounds.Left -and $rect.Top -eq $bounds.Top -and
         $rect.Right -eq $bounds.Right -and $rect.Bottom -eq $bounds.Bottom
     if ($q.monitorGeometry -eq $geometry -and $nativeMatches) { return }
+    if ($q.routine -and $q.routine.Site -ge 0) { $q.routine.Cancel(); $q.hops=1 }
     $ratio=if ($q.monitorGeometry) {$q.x/[math]::Max($sw,1)} else {$q.position}
     if (-not $nativeMatches) {
         if (-not [W]::SetWindowPos($q.hwnd,[IntPtr]::Zero,$bounds.X,$bounds.Y,$bounds.Width,$bounds.Height,0x14)) { return }
@@ -400,6 +450,7 @@ function Droplets($n, $px, $py, $color, $ret, $full, [double]$drift=0) {
     [void]$drops.Add(@{ el=$e; x=$px; y=$py; vx=[math]::Cos($a)*$sp*1.4+$drift; vy=[math]::Sin($a)*$sp; life=60; ret=$ret; on=$false; gelWidth=$e.Width; gelTurn=$turn; flat=$false }) } }
 function Set-State($new) {
   $old = $q.st
+  if ($old -eq 'movement' -and $new -ne 'movement') { Stop-SlimeMovement }
   if ($q.st -eq 'blend' -and $new -ne 'blend') {
     if (-not $q.blendExitAllowed) { return }
     Reset-BlenderVisual
@@ -410,6 +461,11 @@ function Set-State($new) {
     Start-FruitFall ([FX]::Clamp($q.fy, 12, $floorY-14))
   }
   if ($q.st -eq 'toy' -and $new -ne 'toy') { Reset-SlimeToyRound }
+  if ($old -eq 'sleep' -and $new -ne 'sleep' -and $mind -and $q.refuge.Finish($mind.S)) {
+      $q.world.refuge=$q.refuge.Save()
+      $q.nextSave=[datetime]::Now
+  }
+  if ($old -eq 'hop' -and $q.routine) { $q.routine.Cancel() }
   $q.st = $new; $q.t = 0; $q.sub = 0; $q.subT = 0; $q.happy = $false
   if ($new -notin 'inflate','float') { $q.ball = 0.0; $q.bv = 0.0 }; $q.bub = 0.0
   if ($new -ne 'portal') { $q.scl = 1.0; $q.spin = 0.0; $q.pAt = 0.0; $q.pBt = 0.0 }; if ($new -ne 'potion') { $q.bottle = 0 }; if ($new -ne 'cast') { $q.mct = 0.0 }
@@ -434,8 +490,16 @@ function Set-State($new) {
     'kiss'    { $q.left = 100 }
     'dance'   { $q.left = 260 }
     'yawn'    { Say (@('Sono. Normal.','Bocejo. Não leve para o lado pessoal.')[$rnd.Next(2)]) 60 }
-    'nest'    { $q.nestFrom=$q.x; $q.nestTo=Get-SlimeSleepSpot }
-    'eat'     { $q.fruitFalling=$false; $q.fruitAngle=0; Set-SlimeFruitBite $(if ($q.twinBite) {1} else {0}); $q.twinBite=$false }
+    'nest'    {
+        $q.nestFrom=$q.x; $q.nestTo=Get-SlimeSleepSpot
+        $q.nestFrames=[math]::Max(58,[math]::Ceiling([math]::Abs($q.nestTo-$q.nestFrom)/(3*$S)))
+    }
+    'sleep'   {
+        if ($old -eq 'nest' -and $mind -and $q.nestSite -ge 0 -and -not $q.fixed -and -not $q.reducedMotion) {
+            $q.refuge.Begin($q.nestSite,$mind.S)
+        }
+    }
+    'eat'     { $q.fruitFalling=$false; $q.fruitAngle=0; Set-SlimeFruitBite $(if ($q.twinBite) {1} else {0}) }
     'float'   { $q.fh = 140 + $rnd.Next([int][math]::Max(60, [math]::Min(300, $gy0 - 330))); $q.left = 330 + $rnd.Next(220); $q.vh = 0.5; if ($rnd.Next(2)) { $q.dir = -$q.dir }; Say 'Subindo. Sem motivo especial.' 60 }
     'morph'   { $q.morphFrom = [int]$q.form }
     'type'    { $q.cxs = 22.0 }
@@ -529,14 +593,17 @@ function Queue-Alert($text, $kind) {
     if (-not $q.quiet -and $q.alerts.Count -lt 20) { [void]$q.alerts.Add(@{ t=$text; k=$kind }) }
 }
 function Save-Rem { Save-SlimeReminders $remFile $rem }
-function Add-Rem($due, $text, $recurrence = 'none') {
+function Add-Rem($due, $text, $recurrence = 'none', [int]$minutes=30) {
     $item = New-SlimeReminder $due $text 'scheduled' $recurrence
+    $item.minutes=$minutes
+    $undo = Save-SlimeUndo criar_lembrete $item.id (Get-SlimeReminderVersion $item)
     [void]$rem.Add($item)
-    try { Save-Rem } catch { $rem.Remove($item); throw }
+    try { Save-Rem } catch { $rem.Remove($item); [IO.File]::Delete($undo); throw }
     Refresh-Agenda
 }
 function Refresh-Agenda {
     if (-not $q.agendaList) { return }
+    $findings=Get-SlimeMeetingFindings $rem
     $selected = $q.agendaList.SelectedItem
     $q.agendaList.Items.Clear()
     $active=@($rem | Where-Object { $_.status -notin 'completed','cancelled' } | Sort-Object { $_.due })
@@ -557,10 +624,17 @@ function Refresh-Agenda {
         $repeat=switch ($item.recurrence) {'daily' {' · Diário'} 'weekly' {' · Semanal'} 'weekdays' {' · Dias úteis'} default {''}}
         [void]$text.Children.Add((New-SlimeLabel $item.text 15 '#322143' $true))
         [void]$text.Children.Add((New-SlimeLabel ($item.due.ToString('dd/MM/yyyy · HH:mm')+$repeat) 12 '#5E4E70'))
+        $finding=$findings[$item.id]
+        if (Test-SlimeMeeting $item.text) {
+            $occ=Get-SlimeMeetingOccurrence $item
+            $range='Reunião · '+$occ.start.ToString('HH:mm')+'–'+$occ.end.ToString('HH:mm')+" · $($occ.minutes) min"
+            [void]$text.Children.Add((New-SlimeLabel $range 12 '#275842' $true))
+            if ($finding) { [void]$text.Children.Add((New-SlimeLabel $finding 12 '#943E25' $true)) }
+        }
         [void]$body.Children.Add($text)
         $row=[Windows.Controls.ListBoxItem]::new()
         $row.Content=$body; $row.Tag=$item.id
-        [Windows.Automation.AutomationProperties]::SetName($row,("$($item.text). $($state.label). " + $item.due.ToString('dd/MM/yyyy HH:mm') + $repeat))
+        [Windows.Automation.AutomationProperties]::SetName($row,("$($item.text). $($state.label). " + $item.due.ToString('dd/MM/yyyy HH:mm') + $repeat + " $finding"))
         [void]$q.agendaList.Items.Add($row)
         if ($selected -and $selected.Tag -eq $item.id) { $q.agendaList.SelectedItem=$row }
     }
@@ -582,6 +656,12 @@ function Edit-AgendaReminder($id) {
     foreach ($label in 'Uma vez','Diário','Semanal','Dias úteis') { [void]$repeat.Items.Add($label) }
     $recurrences = @('none','daily','weekly','weekdays')
     $repeat.SelectedIndex = if ($item) {[array]::IndexOf($recurrences,$item.recurrence)} else {0}
+    $length=[Windows.Controls.TextBox]::new(); $length.MinHeight=28; $length.MaxLength=4
+    $length.Text=if ($item) { [string]$item.minutes } else { '30' }
+    $lengthLabel=New-SlimeLabel 'Duração da reunião (minutos)' 13 '#392856' $true
+    $lengthLabel.Margin=[Windows.Thickness]::new(0,10,0,4)
+    [Windows.Automation.AutomationProperties]::SetName($length,$lengthLabel.Text)
+    $description.ToolTip='Reunião, call, daily ou 1:1 habilitam a duração e o preparo.'
     foreach ($field in @(@{title='Descrição';control=$description},@{title='Quando (15h, amanhã 9h, daqui a 2 horas ou dd/mm/aaaa hh:mm)';control=$dueText},@{title='Repetição';control=$repeat})) {
         $label=New-SlimeLabel $field.title 13 '#392856' $true
         $label.Margin=[Windows.Thickness]::new(0,10,0,4)
@@ -589,13 +669,22 @@ function Edit-AgendaReminder($id) {
         [Windows.Automation.AutomationProperties]::SetName($field.control,$field.title)
         [void]$panel.Children.Add($label); [void]$panel.Children.Add($field.control)
     }
+    [void]$panel.Children.Add($lengthLabel); [void]$panel.Children.Add($length)
+    $toggleDuration={
+        $display=if (Test-SlimeMeeting $description.Text) { 'Visible' } else { 'Collapsed' }
+        $lengthLabel.Visibility=$display; $length.Visibility=$display
+    }.GetNewClosure()
+    $description.Add_TextChanged($toggleDuration); & $toggleDuration
     $errorLabel=New-SlimeLabel '' 13 '#8B2C50'
     $errorLabel.Margin=[Windows.Thickness]::new(0,9,0,0); [void]$panel.Children.Add($errorLabel)
     $save=New-SlimeButton 'Salvar'; $save.IsDefault=$true
     $back=New-SlimeButton 'Voltar'; $back.IsCancel=$true; $back.Margin=[Windows.Thickness]::new(0,0,8,0)
     $save.Add_Click({
         $date = Resolve-DueText $dueText.Text
-        if (-not $description.Text.Trim() -or $null -eq $date) {
+        if ($length.Visibility -eq 'Visible' -and ($length.Text -notmatch '^[0-9]{1,4}$' -or [int]$length.Text -notin 1..1440)) {
+            $errorLabel.Text='Use uma duração de 1 a 1440 minutos.'; return
+        }
+        if (-not $description.Text.Trim() -or $null -eq $date -or $date -le [datetime]::Now) {
             $errorLabel.Text='Preencha a descrição e um horário válido que ainda não passou.'; return
         }
         if ($repeat.SelectedIndex -eq 3 -and $date.DayOfWeek -in 'Saturday','Sunday') {
@@ -609,13 +698,16 @@ function Edit-AgendaReminder($id) {
     [void]$panel.Children.Add($dialogActions); $dialog.Content=New-SlimeCard $panel
     if ($dialog.ShowDialog() -ne $true) { return }
     $date = Resolve-DueText $dueText.Text
+    $minutes=if ($length.Visibility -eq 'Visible') { [int]$length.Text } else { 30 }
     try {
         if ($item) {
             $previous = $item.Clone()
+            if ($item.originalDue -ne $date) { $item.preparedAt=0 }
+            $item.minutes=$minutes
             $item.text = $description.Text.Trim(); $item.due = $date; $item.originalDue = $date
             $item.status = 'scheduled'; $item.announced = $false; $item.recurrence = $recurrences[$repeat.SelectedIndex]
             try { Save-Rem } catch { foreach ($key in $previous.Keys) { $item[$key] = $previous[$key] }; throw }
-        } else { Add-Rem $date $description.Text.Trim() $recurrences[$repeat.SelectedIndex] }
+        } else { Add-Rem $date $description.Text.Trim() $recurrences[$repeat.SelectedIndex] $minutes }
         Refresh-Agenda
     } catch { [void][Windows.MessageBox]::Show('Não foi possível salvar. Tente novamente.') }
 }
@@ -630,6 +722,11 @@ function Open-Agenda {
     $new.VerticalAlignment='Center'; $new.ToolTip='Ctrl+N'
     $new.Add_Click({Edit-AgendaReminder})
     [Windows.Controls.DockPanel]::SetDock($new,'Right'); [void]$header.Children.Add($new)
+    $google=New-SlimeButton 'Google Agenda'
+    $google.VerticalAlignment='Center'; $google.Margin=[Windows.Thickness]::new(0,0,8,0)
+    $google.ToolTip='Próximos sete dias · Somente leitura'
+    $google.Add_Click({Invoke-SlimeGoogleAgenda 'ler'})
+    [Windows.Controls.DockPanel]::SetDock($google,'Right'); [void]$header.Children.Add($google)
     $intro=[Windows.Controls.StackPanel]::new()
     [void]$intro.Children.Add((New-SlimeLabel 'Agenda' 24 '#312044' $true))
     $q.agendaSummary=New-SlimeLabel '' 13 '#60516F'
@@ -983,57 +1080,6 @@ function Open-Preferences {
     $d.Content=$tabs; $q.preferences=$d
     Update-WardrobePreview; $d.Show(); $q.wardrobeUI.timer.Start()
 }
-function Refresh-Tasks {
-    if (-not $q.taskList) { return }
-    $q.taskList.Items.Clear()
-    foreach ($task in @($q.tasks | Sort-Object completed, @{Expression={switch ($_.priority) {'Alta' {0} 'Normal' {1} default {2}}}})) {
-        $row = [Windows.Controls.ListBoxItem]::new()
-        $row.Content = $(if ($task.completed) {'✓'} else {'○'}) + ' · ' + $task.priority + ' · ' + $task.text
-        $row.Tag = $task.id; [void]$q.taskList.Items.Add($row)
-    }
-}
-function Open-Tasks {
-    if ($q.taskWindow) { [void]$q.taskWindow.Activate(); return }
-    $d = [Windows.Window]::new(); $d.Title = 'Tarefas do dia'; $d.Width = 490; $d.Height = 410; $d.WindowStartupLocation = 'CenterScreen'
-    $panel = [Windows.Controls.DockPanel]::new(); $panel.Margin = [Windows.Thickness]::new(14)
-    $top = [Windows.Controls.StackPanel]::new(); [Windows.Controls.DockPanel]::SetDock($top,'Top')
-    $description = [Windows.Controls.TextBox]::new(); $description.ToolTip = 'Nova tarefa'; $description.Margin = [Windows.Thickness]::new(0,0,0,6)
-    $priority = [Windows.Controls.ComboBox]::new(); foreach ($label in 'Alta','Normal','Baixa') { [void]$priority.Items.Add($label) }; $priority.SelectedIndex = 1
-    $add = [Windows.Controls.Button]::new(); $add.Content = 'Adicionar tarefa'; $add.Margin = [Windows.Thickness]::new(0,6,0,6)
-    $q.taskDescription = $description; $q.taskPriority = $priority
-    $add.Add_Click({
-        $text = $q.taskDescription.Text.Trim()
-        if (-not $text) { return }
-        $task = [pscustomobject]@{id=[guid]::NewGuid().ToString('N');text=$text;priority=[string]$q.taskPriority.SelectedItem;completed=$false;rewarded=$false;completedDay=''}
-        [void]$q.tasks.Add($task)
-        try { Save-State; $q.taskDescription.Clear(); Refresh-Tasks }
-        catch { $q.tasks.Remove($task); [void][Windows.MessageBox]::Show('Não foi possível salvar a tarefa.') }
-    })
-    foreach ($control in @($description,$priority,$add)) { [void]$top.Children.Add($control) }
-    [void]$panel.Children.Add($top)
-    $toggle = [Windows.Controls.Button]::new(); $toggle.Content = 'Concluir / desfazer'; $toggle.Margin = [Windows.Thickness]::new(0,8,0,0)
-    [Windows.Controls.DockPanel]::SetDock($toggle,'Bottom'); [void]$panel.Children.Add($toggle)
-    $toggle.Add_Click({
-        $selected = $q.taskList.SelectedItem
-        if (-not $selected) { return }
-        $task = $q.tasks | Where-Object {$_.id -eq $selected.Tag} | Select-Object -First 1
-        $previous = @{completed=$task.completed; rewarded=$task.rewarded; completedDay=$task.completedDay; xp=$q.xp; level=$q.lvl}
-        try {
-            $task.completed = -not $task.completed
-            $task.completedDay = if ($task.completed) {[DateTime]::Today.ToString('yyyyMMdd')} else {''}
-            if ($task.completed -and -not $task.rewarded) { $task.rewarded = $true; $q.xp += 5; $q.lvl = Get-Lvl }
-            Save-State
-            if ($task.completed) { Say (@('Tarefa concluída. Uma a menos.','Feito. Não foi tão difícil, foi?','Concluída. Próxima.')[$rnd.Next(3)]) 180 1 }
-            Refresh-Tasks
-        } catch {
-            $task.completed=$previous.completed; $task.rewarded=$previous.rewarded; $task.completedDay=$previous.completedDay; $q.xp=$previous.xp; $q.lvl=$previous.level
-            [void][Windows.MessageBox]::Show('Não foi possível salvar a tarefa.')
-        }
-    })
-    $list = [Windows.Controls.ListBox]::new(); $q.taskList = $list; [void]$panel.Children.Add($list)
-    $d.Add_Closed({ $q.taskWindow=$null; $q.taskList=$null; $q.taskDescription=$null; $q.taskPriority=$null })
-    $d.Content = $panel; $q.taskWindow = $d; Refresh-Tasks; $d.Show()
-}
 function Open-Notes {
     if ($q.notesWindow) { [void]$q.notesWindow.Activate(); return }
     $d = [Windows.Window]::new(); $d.Title = 'Caderno do Slime'; $d.Width = 620; $d.Height = 510; $d.WindowStartupLocation = 'CenterScreen'
@@ -1076,7 +1122,10 @@ function Invoke-SlimeCommand([string]$text) {
     finally { $q.commandSpeech = $false }
 }
 function Run-Cmd($t) {
+  if ($t -match '^voz( teste| off)?$') { Invoke-SlimeVoiceCommand $t; return }
+  if ($t -match '^alma\s+(importar|exportar)$' -and (Invoke-SlimeSoulCommand $t)) { return }
   if (Invoke-SlimeMindCommand $t) { return }
+  if (Invoke-SlimeMovementCommand $t.Trim()) { return }
   if (Invoke-SlimeBrainCommand $t) { return }
 
   $t = $t.Trim(); if (-not $t) { return }
@@ -1126,13 +1175,14 @@ function Run-Cmd($t) {
     Say ("Hoje: $up min ligado, +$([int]($q.xp - $q.xp0)) xp, nível $($q.lvl), $done tarefa(s), $focus min de foco, humor $([int]$q.mood).") 420 3
   }
   elseif ($t -match '^resumo\s+(on|off)$') { $q.world.summaryEnabled = $Matches[1] -eq 'on'; Save-State; Say 'Preferência do resumo salva.' 180 }
+  elseif ($t -match '^revis[aã]o\s+(on|off)$') { $q.world.weeklyReview = $Matches[1] -eq 'on'; Save-State; Say 'Preferência da revisão semanal salva.' 180 }
   elseif ($t -match '^expediente\s+(\d{1,2})$') { $hour=[int]$Matches[1]; if ($hour -gt 23) { Say 'Escolha uma hora de 0 a 23.' 160; return }; $q.world.endHour=$hour; Save-State; Say 'Horário atualizado.' 180 }
   elseif ($t -match '^(lembretes|agenda)$') { Open-Agenda }
-  elseif ($t -match '^(pomodoro|foco)(?:\s+(.+))?$') { $m = $(if ($Matches[2]) { Parse-Minutes $Matches[2] } else { $q.focusDefaultMinutes }); if ($null -eq $m) { Say 'Não entendi a duração. Exemplos: foco 45, foco 1h30, foco meia hora.' 220; return }; if ($m -lt 1 -or $m -gt 1440) { Say 'Escolha de 1 a 1440 minutos.' 200; return }; $q.pomo = 'work'; $q.pWorkMinutes = [int]$m; $q.cycleLeft=$q.cycleCount; $q.pEnd = [DateTime]::Now.AddMinutes($m); Update-Silence; Set-State 'focus'; Save-State; Say ('Foco por ' + $m + ' min. Fico quieto.') 200 }
-  elseif ($t -match '^(parar|cancelar)$') { $q.pomo = ''; Update-Silence; Save-State; Say 'Ok, parei o pomodoro.' 120 }
+  elseif ($t -match '^(pomodoro|foco)(?:\s+(.+))?$') { $m = $(if ($Matches[2]) { Parse-Minutes $Matches[2] } else { $q.focusDefaultMinutes }); if ($null -eq $m) { Say 'Não entendi a duração. Exemplos: foco 45, foco 1h30, foco meia hora.' 220; return }; if ($m -lt 1 -or $m -gt 1440) { Say 'Escolha de 1 a 1440 minutos.' 200; return }; Start-SlimeFocus $m; Say ('Foco por ' + $m + ' min. Fico quieto.') 200 }
+  elseif ($t -match '^(parar|cancelar)$') { Set-SlimeTaskLink ''; $q.pomo = ''; Update-Silence; Save-State; Refresh-Tasks; Say 'Ok, parei o pomodoro.' 120 }
   elseif ($t -match '^foco por meia hora$') { Run-Cmd 'foco 30' }
-  elseif ($t -match '^pausar$' -and $q.pomo -in 'work','break') { $q.pRemaining = [math]::Max([long]0,($q.pEnd-[DateTime]::Now).Ticks); $q.pPrevious = $q.pomo; $q.pomo = 'paused'; Update-Silence; Save-State; Say 'Pausado.' 180 }
-  elseif ($t -match '^retomar$' -and $q.pomo -eq 'paused') { $q.pomo = $q.pPrevious; $q.pEnd = [DateTime]::Now.AddTicks($q.pRemaining); Update-Silence; Save-State; Say 'Retomando. Sem enrolar.' 180 }
+  elseif ($t -match '^pausar$' -and $q.pomo -in 'work','break') { $pauseAt=[DateTime]::Now; Sync-SlimeTaskTime $pauseAt; $q.pRemaining = [math]::Max([long]0,($q.pEnd-$pauseAt).Ticks); $q.pPrevious = $q.pomo; $q.pomo = 'paused'; Update-Silence; Save-State; Refresh-Tasks; Say 'Pausado.' 180 }
+  elseif ($t -match '^retomar$' -and $q.pomo -eq 'paused') { $q.pomo = $q.pPrevious; $resumeAt=[DateTime]::Now; $q.pEnd = $resumeAt.AddTicks($q.pRemaining); if ($q.taskFocusId) { $q.taskFocusSince=$resumeAt.Ticks }; Update-Silence; Save-State; Refresh-Tasks; Say 'Retomando. Sem enrolar.' 180 }
   elseif ($t -match '^tempo$') { $focus=Get-SlimeFocusStatus; Say $(if ($focus) {"$($focus.title) · $($focus.time) restantes"} else {'Nenhuma sessão de foco em andamento.'}) 250 }
   elseif ($t -match '^pausa\s+(.+)$') { $minutes = Parse-Minutes $Matches[1]; if ($null -eq $minutes) { Say 'Não entendi a duração da pausa. Exemplo: pausa 10.' 200; return }; if ($minutes -lt 1 -or $minutes -gt 1440) { Say 'Escolha de 1 a 1440 minutos.' 160; return }; $q.pBreak = [int]$minutes; Save-State; Say 'Duração da pausa salva.' 160 }
   elseif ($t -match '^ciclos\s+([1-8])$') { $q.cycleCount=[int]$Matches[1]; Save-State; Say 'Quantidade de ciclos salva.' 160 }
@@ -1162,8 +1212,14 @@ function Run-Cmd($t) {
   elseif ($t -match '^balao\s+(1|2|3)$') { $q.speechDuration=[double]$Matches[1]; Save-State; Say 'Duração atualizada.' 180 }
   elseif ($t -match '^som\s+(\d{1,3})$') { if ([int]$Matches[1] -gt 100) { Say 'Escolha de 0 a 100.' 160; return }; $q.soundVolume=[int]$Matches[1]; Save-State; Play-SlimeSound 660; Say 'Volume atualizado.' 180 }
   elseif ($t -match '^fixar\s+(on|off)$') { $q.fixed=$Matches[1] -eq 'on'; Save-State; Say 'Posição atualizada.' 180 }
-  elseif ($t -match '^memorias\s+limpar(\s+agora)?$') { $q.fruitMemory=@(0,0,0,0); $q.playMemory=@(0,0); $q.blenderFear=$false; Save-State; Say 'Memórias de preferências limpas.' 180 }
-  elseif ($t -match '^memorias$') { $fruit=@('maçã','laranja','uva','pera')[[array]::IndexOf($q.fruitMemory,[int]($q.fruitMemory | Measure-Object -Maximum).Maximum)]; $n=($q.fruitMemory | Measure-Object -Sum).Sum; $games=($q.playMemory | Measure-Object -Sum).Sum; $play=if ($q.playMemory[0] -ge $q.playMemory[1]) {'pular'} else {'carinho'}; Say ("Fruta favorita: $(if ($n) {$fruit} else {'a descobrir'}). Brincadeira: $(if ($games) {$play} else {'a descobrir'}).") 280 }
+  elseif ($t -match '^memorias\s+limpar(\s+agora)?$') { Reset-SlimeRoutine; $q.playMemory=@(0,0); $q.blenderFear=$false; Save-State; Say 'Memórias de preferências limpas.' 180 }
+  elseif ($t -match '^memorias$') {
+    $favorite=$q.routine.Favorite($mind.X[1])
+    $fruit=if ($favorite -ge 0) { @('maçã','laranja','uva','pera')[$favorite] } else { 'a descobrir' }
+    $games=($q.playMemory | Measure-Object -Sum).Sum
+    $play=if ($q.playMemory[0] -ge $q.playMemory[1]) {'pular'} else {'carinho'}
+    Say ("Fruta favorita: $fruit. Brincadeira: $(if ($games) {$play} else {'a descobrir'}).") 280
+  }
   elseif ($t -match '^monitor\s+(\d+)$') { $screens=[Windows.Forms.Screen]::AllScreens; $index=[int]$Matches[1]-1; if ($index -lt 0 -or $index -ge $screens.Count) { Say 'Monitor indisponível.' 180; return }; Move-SlimeMonitor $screens[$index].DeviceName; Save-State }
   elseif ($t -match '^acessorio\s+(nenhum|laco|coroa)$') { $q.accessory = @{nenhum=0;laco=1;coroa=2}[$Matches[1]]; Save-State; Say 'Visual aceito.' 160 }
   elseif ($t -match '^chapeu\s+(automatico|nenhum|sono|natal|abobora|festa|palha|inverno|flores|folha)$') { $q.hatChoice=@{automatico=-1;nenhum=0;sono=1;natal=2;abobora=3;festa=4;palha=5;inverno=6;flores=7;folha=8}[$Matches[1]]; Update-WardrobePreview; Save-State; Say 'Chapéu trocado.' 160 }
@@ -1175,10 +1231,23 @@ function Run-Cmd($t) {
   }
   elseif ($t -match '^grimorio$') { $forms = @('Mago (20 XP)','Fada (60 XP)','Dragão (130 XP)','Unicórnio (250 XP)','Fantasma (400 XP)','Cogumelo (600 XP)'); $lines = for ($i=0; $i -lt $forms.Count; $i++) { $(if ($q.lvl -ge ($i+2)) {'✓ '} else {'🔒 '}) + $forms[$i] }; Say ($lines -join "`n") 600 }
   elseif ($t -match '^xp\s+(\d+)$') { $q.xp = [double]$Matches[1]; $q.lvl = Get-Lvl; Save-State; Say ('Nível ' + $q.lvl + '.') 120 }
-  elseif ($t -match '^clima\s+(on|off)$') { $q.weather = ($Matches[1] -eq 'on'); Save-State; Say 'Certo.' 100 }
+  elseif ($t -match '^clima\s+cidade\s+(.+)$') {
+    $city = $Matches[1].Trim()
+    if ($city -eq 'off') { $city = '' }
+    elseif ($city.Length -gt 80 -or $city -notmatch "^[\p{L}]+(?:[ .’'-][\p{L}]+)*$") { Say 'Digite só o nome da cidade.' 180; return }
+    $q.world.city = $city
+    Reset-SlimeWeather
+    Save-State
+    if (-not $city) { Say 'Clima por cidade desligado.' 180 }
+    elseif (-not $q.internet) { Say 'Cidade salva. Use internet on para consultar o Open-Meteo.' 240 }
+    elseif (-not $q.weather) { Say 'Cidade salva. Use clima on para mostrar os efeitos.' 220 }
+    else { Say 'Vou consultar o clima no Open-Meteo.' 180 }
+  }
+  elseif ($t -match '^clima\s+(on|off)$') { $q.weather = ($Matches[1] -eq 'on'); Reset-SlimeWeather; Save-State; Say 'Certo.' 100 }
+  elseif ($t -match '^manh[aã]\s+(on|off)$') { $q.world.morning = ($Matches[1] -eq 'on'); Save-State; Say 'Preferência da manhã salva.' 180 }
   elseif ($t -match '^(nivel|n.vel|status)$') { Say ('Nível ' + $q.lvl + ' (' + [int]$q.xp + ' xp) | humor ' + [int]$q.mood + ' | fome ' + [int]$q.hunger) 300 }
   elseif (Add-NaturalRem $t) { }
-  elseif ($q.claude) { Send-SlimeTalk $t }
+  elseif ($q.claude -or $brain.channel) { Send-SlimeTalk $t }
   else { Say ('N'+[char]0xE3+'o entendi. Tente: 15 reuni'+[char]0xE3+'o | reuni'+[char]0xE3+'o '+[char]0xE0+'s 15h | daqui a 2 horas ligar | anota pão | pomodoro | notas | lembretes | agua 30 | postura 60') 400 } }
 function Open-Ask {
   if ($q.asking) { return }; $q.asking = $true
@@ -1210,11 +1279,24 @@ function Check-Window {
   elseif ($pn -in 'code','devenv','idea64','pycharm64','windowsterminal','wt','cmd') { $ctx = 'code' }
   elseif ($pn -eq 'winword') { $ctx = 'doc' }
   elseif ($pn -in 'discord','slack','telegram','whatsapp','whatsapp.root' -or $title -match 'WhatsApp|Telegram|Discord|Slack \|') { $ctx = 'chat' }
-  if ($cls -eq '#32770' -and $title -match 'erro|error|falha|failed' -and $h -ne $q.lastErrWin) { $q.lastErrWin = $h; Say (@('Apareceu um erro. Respire antes de clicar.','Esse erro não vai se resolver sozinho.','Erro. Previsível, mas ainda irritante.')[$rnd.Next(3)]) 160; Mood (-1)
+  if ($cls -eq '#32770' -and $title -match 'erro|error|falha|failed' -and $h -ne $q.lastErrWin) {
+    if ($mind -and $pn) {
+        if ($q.errorProgram -eq $pn -and $q.fr-$q.lastErrorFrame -lt 36000) { $q.errorRepeats++ }
+        else { $q.errorRepeats=1 }
+        $q.errorProgram=$pn; $q.lastErrorFrame=$q.fr
+        if ($q.errorRepeats -ge 3) { $mind.Feel(4) }
+    }
+    $q.lastErrWin = $h; Say (@('Apareceu um erro. Respire antes de clicar.','Esse erro não vai se resolver sozinho.','Erro. Previsível, mas ainda irritante.')[$rnd.Next(3)]) 160; Mood (-1)
     if ($q.h -lt 2 -and $q.st -in 'idle','hop','wave','stretch','look','kiss','dance') { Set-State 'startle' } }
   if ($ctx -ne $q.ctx) { $q.ctx = $ctx; $q.glasses = [int]($ctx -eq 'sheet'); $q.snack = [int]($ctx -eq 'video'); $q.contextQuiet = ($ctx -in 'video','meet'); Update-Silence
+    $point.Stop()
     if ($ctx -and (-not $q.ctxAt.ContainsKey($ctx) -or ($q.fr - $q.ctxAt[$ctx]) -gt 10800)) { $q.ctxAt[$ctx] = $q.fr
-      Say (@{ sheet=@('Planilha. Que a fórmula esteja do seu lado.','Números. Tente não quebrar a coluna F.'); video=@('Filme? Eu fico quieto.','Intervalo merecido. Vou calar a boca.'); meet=@('Reunião. Vou fingir que não existo.','Reunião de novo? Fico mudo.'); code=@('Código. Quando der erro, a culpa é do cache.','Terminal aberto. Isso vai dar trabalho.'); doc=@('Documento novo. A página em branco olha de volta.','Escrevendo? Eu não revisaria isso às pressas.'); chat=@('Conversando? Eu não vi nada.','Mensagens. Cuidado com o que manda de cabeça quente.') }[$ctx][$rnd.Next(2)]) 160 } } }
+      $wasSpeaking=$q.sayUntil
+      Say (@{ sheet=@('Planilha. Que a fórmula esteja do seu lado.','Números. Tente não quebrar a coluna F.'); video=@('Filme? Eu fico quieto.','Intervalo merecido. Vou calar a boca.'); meet=@('Reunião. Vou fingir que não existo.','Reunião de novo? Fico mudo.'); code=@('Código. Quando der erro, a culpa é do cache.','Terminal aberto. Isso vai dar trabalho.'); doc=@('Documento novo. A página em branco olha de volta.','Escrevendo? Eu não revisaria isso às pressas.'); chat=@('Conversando? Eu não vi nada.','Mensagens. Cuidado com o que manda de cabeça quente.') }[$ctx][$rnd.Next(2)]) 160
+      if ($q.sayUntil -gt $wasSpeaking) { Start-SlimePoint $h }
+    }
+  }
+}
 function Check-Battery {
   $pw = [Windows.Forms.SystemInformation]::PowerStatus; if ([int]$pw.BatteryChargeStatus -band 128) { return }
   $pct = [int]($pw.BatteryLifePercent*100); $on = ($pw.PowerLineStatus -eq 'Online')
@@ -1243,18 +1325,22 @@ function Get-Special($n) { $md = $n.Month*100 + $n.Day
   return '' }
 function Spawn-Fruit {
     $q.fruit = $true; $q.fx = 80 + $rnd.NextDouble()*[math]::Max(0.0,($sw - 160)); $q.fy = $floorY - 14
-    $q.fruitColor = $rnd.Next(4); $q.twinBite = $false
-    $maximum = ($q.fruitMemory | Measure-Object -Maximum).Maximum
-    if ($maximum -ge 3 -and $rnd.Next(100) -lt 60) { $q.fruitColor = [array]::IndexOf($q.fruitMemory,[int]$maximum) }
+    $q.fruitColor = if ($mind -and $q.routine) { $q.routine.ChooseFood($mind.X[1]) } else { $rnd.Next(4) }
+    $q.twinBite = $false
     Set-SlimeFruitBite 0
     $fsc.ScaleX = 1.0; $fsc.ScaleY = 1.0; Start-FruitFall (-14)
     if ($q.reducedMotion) { $q.fy=$gy0-14; $q.fruitFalling=$false }
-    Say 'Tem comida aí. Arraste até mim.' 240
+    $why=if ($mind -and $q.routine) { $q.routine.FoodReason } else { 'Tem comida aí.' }
+    Say "$why Arraste até mim." 300
 }
 function Tick-Assistant {
+  try { Update-SlimeHealth } catch { Log-Err 'Estabilidade' $_ }
+  $q.refuge.Goals.Paused=[bool]($q.quiet -or $q.pomo -eq 'work' -or $mind.Focus -or $mind.Concentrated -or $q.ctx -in 'meet','video')
+  $q.refuge.Advance([datetime]::UtcNow)
   $now = [DateTime]::Now; $h = $now.Hour; $key = $now.ToString('yyyyMMdd')
   Move-SlimeMonitor $q.monitorName
   if ($q.observeWindow) { try { Check-Window } catch { Log-Err 'Check-Window' $_ } }
+  try { Update-SlimeMeetings $now } catch { Log-Err 'Update-SlimeMeetings' $_ }
   try { Check-Volume } catch { Log-Err 'Check-Volume' $_ }
   if ($activateEvent.WaitOne(0)) { if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Open-Agenda } }
   $before = @(Get-SlimePending $rem).Count
@@ -1279,6 +1365,7 @@ function Tick-Assistant {
   if (-not ($q.manualQuiet -or $q.contextQuiet -or $q.pomo -eq 'work')) {
     try {
       $told = Read-SlimeInbox ([DateTime]::UtcNow)
+      Receive-SlimeMcpReminder ([DateTime]::UtcNow)
       if ($told) {
         if ($cv.Visibility -eq 'Collapsed') { $tray.ShowBalloonTip(8000, 'Claude Code', $told, 'None') }
         else { $q.commandSpeech = $true; try { Say $told 500 } finally { $q.commandSpeech = $false } }
@@ -1299,25 +1386,26 @@ function Tick-Assistant {
   $q.cap = $(if ($sp -eq 'natal') { 2 } elseif ($sp -eq 'halloween') { 3 } elseif ($sp -in 'aniv','anonovo') { 4 } elseif ($h -ge 22 -or $h -lt 5) { 1 } elseif ($mo -in 12,1,2) { 5 } elseif ($mo -in 3,4,5) { 8 } elseif ($mo -in 6,7,8) { 6 } else { 7 })
   $q.amb = $(if (-not $q.weather) { '' } elseif ($sp -eq 'natal' -or $mo -in 6,7,8) { 'snow' } elseif ($mo -in 3,4,5) { 'leaf' } elseif ($mo -in 9,10,11) { 'petal' } else { '' })
   if ($sp -and -not $done.ContainsKey($sp + $now.Year)) { $done[$sp + $now.Year] = 1; Queue-Alert (@{ natal='Feliz Natal. Sim, eu também ganho presente.'; anonovo='Feliz Ano Novo. As metas de antes continuam valendo.'; halloween='Halloween. Doce ou travessura, escolha com cuidado.'; namorados='Dia dos Namorados. Eu estou bem sozinho.'; aniv='Parabéns. Mais um ano e a lista de tarefas só cresce.' }[$sp]) 'cheer' }
-  $q.hunger = [FX]::Clamp(($now - $q.fedAt).TotalMinutes/3, 0, 100)
-  $canAskForFood = -not $q.quiet -and $q.st -notin 'eat','nest','sleep','wake'
+  $q.hunger = $q.routine.Hunger(($now - $q.fedAt).TotalMinutes)
+  $canAskForFood = -not $q.refuge.Goals.Paused -and $q.st -notin 'eat','nest','sleep','wake','focus'
   if ($q.hunger -ge 60 -and $canAskForFood -and -not $q.fruit -and -not $q.fdrag) { Spawn-Fruit }
   if ($q.hunger -ge 60 -and $canAskForFood -and ($q.fr - $q.growlAt) -gt 18000) { $q.growlAt = $q.fr; Say (@('Minha fome já virou assunto.','Estou esperando comida. Sem pressão.','Tem uma fruta aí, ou vai ficar só olhando?')[$rnd.Next(3)]) 160; $q.shake = 10 }
   if ($q.hunger -ge 80) { $q.mood = [FX]::Clamp($q.mood - 0.1, 0, 100) }
   $dk = $now.ToString('yyyyMMdd'); if ($q.lastDay -ne $dk) { if ($q.lastDay) { Queue-Alert 'Novo dia. As pendências continuam onde você deixou.' 'cheer' }; $q.lastDay = $dk; Add-Experience 8; Save-State }
-  if ($now -ge $q.nextSave) { Save-State; $q.nextSave = $now.AddMinutes(1) }
+  if ($now -ge $q.nextSave) { if ($q.taskFocusId) { Sync-SlimeTaskTime $now; Refresh-Tasks }; Save-State; $q.nextSave = $now.AddMinutes(1) }
   if ($now -ge $q.waterAt) { $q.waterAt = $now.AddMinutes($(if ($q.quiet) { 5 } else { $q.waterMin })); if (-not $q.quiet) { Queue-Alert (@('Beba água. Você não é um cacto.','Água. Agora, de preferência.','Hidratação em atraso.')[$rnd.Next(3)]) 'water' } }
   if ($now -ge $q.postAt) { $q.postAt = $now.AddMinutes($(if ($q.quiet) { 5 } else { $q.postMin })); if (-not $q.quiet) { Queue-Alert (@('Endireite as costas. Sua coluna agradece.','Ombros. Estão na altura das orelhas.','Levante um minuto. A tela espera.')[$rnd.Next(3)]) 'stretch' } }
   if ($q.pomo -eq 'work' -and $now -ge $q.pEnd) {
+    Sync-SlimeTaskTime $now; $q.taskFocusSince=0
     $q.pomo='break'; $q.cycleLeft=[math]::Max(0.0,$q.cycleLeft-1); $q.pEnd=$now.AddMinutes($q.pBreak)
-    Add-WorldFocus $q.pWorkMinutes; Update-Silence; Save-State
+    Add-WorldFocus $q.pWorkMinutes; Update-Silence; Save-State; Refresh-Tasks
     if ($q.st -eq 'focus') { Set-State 'stretch' }
     Queue-Alert "Pausa de $($q.pBreak) min. Alongue as costas e beba água." 'stretch'
   }
   elseif ($q.pomo -eq 'break' -and $now -ge $q.pEnd) {
-    if ($q.cycleLeft -gt 0) { $q.pomo='work'; $q.pEnd=$now.AddMinutes($q.pWorkMinutes); Update-Silence; Set-State 'focus' }
-    else { $q.pomo=''; Update-Silence; Queue-Alert 'Pausa encerrada. De volta ao trabalho.' 'bell' }
-    Save-State
+    if ($q.cycleLeft -gt 0) { $q.pomo='work'; if ($q.taskFocusId) { $q.taskFocusSince=$now.Ticks }; $q.pEnd=$now.AddMinutes($q.pWorkMinutes); Update-Silence; Set-State 'focus' }
+    else { $q.pomo=''; Set-SlimeTaskLink ''; Update-Silence; Queue-Alert 'Pausa encerrada. De volta ao trabalho.' 'bell' }
+    Save-State; Refresh-Tasks
   }
   if ($q.observeCopy) { $cs = [W]::GetClipboardSequenceNumber(); if ($cs -ne $q.clipSeq) { if (-not $q.quiet -and $q.clipSeq -ne 0 -and ($q.fr - $q.clipAt) -gt 1200) { $q.clipAt = $q.fr; Say (@('Copiou algo. Não li, juro.','Copiado. Cole com moderação.','Área de transferência atualizada.')[$rnd.Next(3)]) 90; Emo ([string][char]0x2726) '#FFD84A' 60 }; $q.clipSeq = $cs } }
   if ($now -ge $q.nextBattery) { $q.nextBattery = $now.AddSeconds(10); try { Check-Battery } catch { Log-Err 'Check-Battery' $_ } }
@@ -1327,9 +1415,11 @@ function Tick-Assistant {
       try { Check-Downloads } catch { Log-Err 'Check-Downloads' $_ }
   }
   Update-SlimeFocusBadge
+  if ($q.soulWork) { Update-SlimeSoul; if ($q.soulRestored) { return } }
   try { Update-SlimeBody } catch { Log-Err 'Update-SlimeBody' $_ }
   try { Update-SlimeMind } catch { Log-Err 'Update-SlimeMind' $_ }
   try { Update-SlimeBrain } catch { Log-Err 'Update-SlimeBrain' $_ }
+  if ($q.world.morning) { try { Update-SlimeMorning $now } catch { Log-Err 'Update-SlimeMorning' $_ } }
   Refresh-World }
 function Next-State {
   if ($q.pomo -eq 'work') { Set-State 'focus'; return }
@@ -1343,7 +1433,10 @@ function Next-State {
   elseif ($r -lt 56) { Set-State 'kiss' } elseif ($r -lt 59) { Set-State 'sneeze' } elseif ($r -lt 67) { Set-State 'dance' }
   elseif ($r -lt 73) { Set-State 'inflate' } else { Fantasy } }
 . (Join-Path $PSScriptRoot 'slime-mind.ps1')
+. (Join-Path $PSScriptRoot 'slime-acts.ps1')
 Initialize-SlimeMind
+if ($mind) { Initialize-SlimeMovements }
+if ($mind.Child) { Split-Slime -Resume }
 Set-State 'fall'; $q.vh = -2.0
 
 # Ler $env: custa ~60 µs, caro demais para repetir a cada quadro.
@@ -1358,7 +1451,13 @@ $timer.Add_Tick({ try {
   $hideClick = $hideKey -and -not $q.phide; $q.phide = $hideKey
   if ($hideClick) { if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Hide-Slime } }
   $hkc=$hk -and -not $q.phk; $q.phk=$hk
-  if ($cv.Visibility -eq 'Collapsed') { if ($q.observeTyping -and [W]::AnyKeyDown($keys)) { $q.keySeen=$true }; if ($hkc) { Open-Ask }; return }
+  if ($cv.Visibility -eq 'Collapsed') {
+      if ($q.st -eq 'movement') { Set-State 'idle' }
+      if ($q.movementWindow) { $q.movementWindow.Close() }
+      if ($q.observeTyping -and [W]::AnyKeyDown($keys)) { $q.keySeen=$true }
+      if ($hkc) { Open-Ask }
+      return
+  }
   $q.fr++; $q.t++; $fr = $q.fr
   # --- entradas
   $pt=[W+PT]::new(); [void][W]::GetCursorPos([ref]$pt)
@@ -1416,7 +1515,14 @@ $timer.Add_Tick({ try {
   if ($q.fruitFalling) { Update-FruitFall }
   $blenderControl = $q.blenderOpen -and -not $menuOpen -and (Test-BlenderButton $mx $my)
   $toyControl=if ($q.toy -and -not $menuOpen) {Test-SlimeToyControl $mx $my} else {''}
-  $want = $hov -or $q.drag -or $fhov -or $q.fdrag -or $blenderControl -or [bool]$toyControl -or ($twin -and ($twin.drag -or (Test-TwinHover $mx $my)))
+  $bubbleControl = $false
+  if (-not $menuOpen -and -not $q.drag -and -not $q.fdrag -and $fr -le $q.sayUntil -and $bubble.IsVisible) {
+      $left = [Windows.Controls.Canvas]::GetLeft($bubble)
+      $top = [Windows.Controls.Canvas]::GetTop($bubble)
+      $bubbleControl = $mx -ge $left -and $mx -lt $left+$bubble.ActualWidth -and
+                       $my -ge $top -and $my -lt $top+$bubble.ActualHeight
+  }
+  $want = $hov -or $q.drag -or $fhov -or $q.fdrag -or $blenderControl -or $bubbleControl -or [bool]$toyControl -or ($twin -and ($twin.drag -or (Test-TwinHover $mx $my)))
   if ($want -ne $q.interactive) { $q.interactive = $want
     $ex = [W]::GetWindowLong($q.hwnd,-20); $ex = if ($want) { $ex -band (-bnot 0x20) } else { $ex -bor 0x20 }
     [void][W]::SetWindowLong($q.hwnd,-20,$ex); $win.Cursor = if ($want) { [Windows.Input.Cursors]::Hand } else { [Windows.Input.Cursors]::Arrow } }
@@ -1426,6 +1532,17 @@ $timer.Add_Tick({ try {
   if ($q.hue -ne $q.baseHue -and $fr -gt $q.hueUntil) { $q.hue = $q.baseHue; Poof $q.x ($gy0 - $q.h - 20*$S) @('#FFFFFF','#CFF3FF') 14; Say 'Efeito passou. De volta à cor normal.' 60 }
   if ($forceMode) { Invoke-ForcedStep }
   # --- transicoes globais
+  if ($q.st -eq 'movement' -and ($click -or $rclick -or $mclick -or $typing -or $menuOpen -or
+      $q.petT -gt 20 -or $q.fdrag -or $q.alerts.Count -gt 0 -or $q.fixed -or $q.reducedMotion)) {
+      Set-State 'idle'
+      $st0='idle'
+  }
+  if ($click -and $bubbleControl) {
+      $q.sayUntil = -1
+      [FX]::Vis($bubble,$false)
+      Send-SlimeEvent 'dismiss'
+      $click = $false
+  }
   if ($click -and $blenderControl -and -not $q.drag) { Press-BlenderButton }
   elseif ($click -and $toyControl -eq 'stop' -and -not $q.drag) {
     if ($st0 -eq 'toy') { Complete-SlimeToy } else { Close-SlimeToy }
@@ -1615,7 +1732,7 @@ $timer.Add_Tick({ try {
               if ($q.t % 55 -eq 1) { Emo ([string][char]$(if ($rnd.Next(2)) { 0x266A } else { 0x266B })) '#7FB8FF' 50 }
               if ($q.t -gt $q.left) { Next-State } }
     'nest' {
-        $u=[FX]::Clamp($q.t/58, 0, 1); $ease=$u*$u*(3-2*$u)
+        $u=[FX]::Clamp($q.t/$q.nestFrames, 0, 1); $ease=$u*$u*(3-2*$u)
         $q.x=$q.nestFrom+($q.nestTo-$q.nestFrom)*$ease
         $step=if ($q.reducedMotion -or $q.fixed) {0} else {[math]::Sin($q.t*.42)*(1-$u)}
         $syT=.91-.32*$ease+.045*$step; $eye=if ($u -lt .58) {0} else {2}
@@ -1624,6 +1741,7 @@ $timer.Add_Tick({ try {
         elseif ($u -ge 1) { Set-State 'sleep' }
     }
     'sleep' {
+        if ($night -and $night.Running -and ($fr-$q.lastInput) -lt 3) { $night.Wake(); $life.Dream=$null }
         $syT=.52+1.7*$air*($life.Breath-.5); $eye=2; $mouth=-1; $blush=1
         $zzz.Text=if ($q.reducedMotion) {'zZ'} else {@('z','zZ','zZz')[[int]([math]::Floor($q.t/47))%3]}
         $zzz.Opacity=if ($q.reducedMotion) {.5} else {.42+.22*[math]::Sin($q.t/27)}
@@ -1864,7 +1982,17 @@ $timer.Add_Tick({ try {
         $depth=if ($q.reducedMotion) {.22} elseif ($q.st -eq 'boing') {.48} else {.36}
         $syT=1-$depth*$u*$u; $eye=2; $mouth=2; $brow=-1
         if ($q.subT -ge $windup) {
-            if ($q.x+$q.dir*60 -gt $maxX -or $q.x+$q.dir*60 -lt $minX) { $q.dir=-$q.dir }
+            if ($q.st -eq 'hop' -and $q.routine.Site -ge 0 -and ($q.fixed -or $q.reducedMotion -or $q.quiet -or
+                $mind.Focus -or $mind.Concentrated -or $q.pomo -eq 'work' -or $perch.On)) {
+                $q.routine.Cancel()
+                Set-State 'idle'
+                break
+            }
+            if ($q.st -eq 'hop' -and $q.routine.Site -ge 0) {
+                $distance=$q.routine.Destination-$q.x
+                $q.dir=[math]::Sign($distance)
+                $q.hopVx=[math]::Min(5.0,[math]::Abs($distance)/(2*$q.hopV/.6+2))
+            } elseif ($q.x+$q.dir*60 -gt $maxX -or $q.x+$q.dir*60 -lt $minX) { $q.dir=-$q.dir }
             $q.vh=$q.hopV; $q.vx=$q.dir*$q.hopVx; $q.sub=1
             $syT=if ($q.reducedMotion) {1.13} else {1.41}
             $q.sy=$syT; $q.sv=0; $eye=3; $mouth=1; $brow=1
@@ -1881,6 +2009,11 @@ $timer.Add_Tick({ try {
         $eye=$pose.eye; $mouth=$pose.mouth; $brow=$pose.brow; $eyeDy=$pose.gaze
         $leanT=[FX]::Clamp($q.vx*.1, -.5, .5); $blush=[int]($q.happy -and $q.vh -ge -7)
         if ($q.h -le 0 -and $q.vh -lt 0) {
+            if ($q.st -eq 'hop' -and $q.routine.Site -ge 0) {
+                $arrived=$q.routine.Land($mind,$q.x,$q.hopV,$q.hunger,$sw)
+                $q.hunger=$q.routine.Hunger(([datetime]::Now-$q.fedAt).TotalMinutes)
+                if ($arrived -or $q.routine.Site -lt 0) { $q.hops=1; $q.nextSave=[datetime]::Now }
+            }
             Start-SlimeLanding (-$q.vh) -jump
             $syT=$q.landing.compression; $eye=2; $mouth=2; $tipT=0; $leanT=0
         }
@@ -1925,6 +2058,10 @@ $timer.Add_Tick({ try {
 
   # --- molas (squash & stretch)
   if ($q.st -in 'idle','wave','focus','sleep') { $syT *= 1 - .06*$life.Heat; $leanT += $life.Lean }
+  if ($q.weatherFlex -ne 1.0 -and $q.st -notin 'toy','blend','wall','peel','ceil') {
+      $syT = 1 + ($syT - 1)*$q.weatherFlex
+      $q.wob *= $q.weatherFlex*0.1 + 0.9
+  }
   $q.sv = ($q.sv + ($syT - $q.sy)*0.22)*0.82; $q.sy = [FX]::Clamp($q.sy + $q.sv, 0.12, 1.9)
   $q.lv = ($q.lv + ($leanT - $q.lean)*0.18)*0.8; $q.lean += $q.lv
   $q.tip += ($tipT-$q.tip)*0.15; $q.wob *= 0.96; $q.edge *= 0.975
@@ -1969,7 +2106,16 @@ $timer.Add_Tick({ try {
   # Keep the flattened silhouette and expression visible until the body recovers.
   $blob.impactBare=($q.st -in 'wall','peel','ceil' -or ($q.st -eq 'blend' -and $q.blendBeat -ge 0) -or ($q.st -in 'land','splat' -and $q.sy -lt .78) -or ($q.st -eq 'toy' -and ($q.toy.reverse -gt 0 -or $q.toy.pressure -ge .48)))
   $life.Fuel = $q.fuel; $life.Thinking = [bool]$q.thinking
+  $life.Hesitating = $q.hesitateUntil -gt $fr
+  $life.HesitationPhase = if ($life.Hesitating) { 1-($q.hesitateUntil-$fr)/24.0 } else { 0 }
+  if ($point.Active -or $point.Strength -gt 0) {
+      $blocked = $typing -or $q.quiet -or $q.reducedMotion -or $q.st -notin 'idle','look' -or $q.drag -or
+          $q.asking -or $q.dormindo -or $q.pomo -eq 'work' -or -not $q.observeWindow -or $menuOpen
+      $point.Tick($dt/60.0,$q.dipOrigin.X,$q.dipOrigin.Y,$q.dipScale,$q.x,($gy0-$q.h-10*$S),$S,$mx,$my,$blocked)
+      $life.PointX=$point.X; $life.PointY=$point.Y; $life.PointStrength=$point.Strength
+  }
   $life.Run($blob, $q.st, $q.x, $q.h, $eyeDx, $eyeDy, $q.dir, $q.reducedMotion)
+  if ($q.st -eq 'movement') { $visualLift=Update-SlimeMovement $blob }
   if ($blob.Paint($wb) -and $blob.SplashChanged()) { Update-SplashPalette }
 
   # --- posicao e overlays
@@ -2034,7 +2180,14 @@ $timer.Add_Tick({ try {
     if (-not $q.fruitFalling -and $q.st -ne 'eat') { $fsc.ScaleX+=(1-$fsc.ScaleX)*.2; $fsc.ScaleY+=(1-$fsc.ScaleY)*.2 }
     [Windows.Controls.Canvas]::SetLeft($fruitEl,$q.fx-12); [Windows.Controls.Canvas]::SetTop($fruitEl,$q.fy-12+$bob)
   } else { [FX]::Vis($fruitEl, $false) }
-  if ($q.amb -and $fr % 4800 -lt 1500 -and $fr % 20 -eq 0) {
+  if ($q.amb -eq 'rain' -and $fr % 4 -eq 0 -and -not $q.reducedMotion) {
+    $dropX = $q.x + ($rnd.NextDouble()-.5)*54*$S
+    $motes.Add($dropX, $baseY-65*$S, -.35, 4.4, [int](15*$S), 3, '#A6DFFF', 0, $false)
+    if ([math]::Abs($dropX-$q.x) -lt 10*$S) {
+        $motes.Add($dropX,$baseY-16*$q.sy*$S,0,.35,18,3,'#E5FAFF',0,$false)
+    }
+  }
+  elseif ($q.amb -and $q.amb -ne 'rain' -and $fr % 4800 -lt 1500 -and $fr % 20 -eq 0) {
     $ax0 = $q.x + ($rnd.NextDouble()-.5)*110*$S; $ay0 = $baseY - (62+14*$rnd.NextDouble())*$S; $fallFrames = [int](($floorY-$ay0)/1.1)
     if ($q.amb -eq 'snow') { $motes.Add($ax0, $ay0, ($rnd.NextDouble()-0.5)*0.4, 1.1, $fallFrames, 3 + 2*$rnd.NextDouble(), '#FFFFFF', 0, $false) }
     elseif ($q.amb -eq 'leaf') { $motes.Add($ax0, $ay0, 0.2 + 0.4*$rnd.NextDouble(), 1.1, $fallFrames, 5, @('#E8923A','#C9552B','#D9A441')[$rnd.Next(3)], 0, $false) }
@@ -2086,6 +2239,9 @@ function Show-Slime {
 # Some da tela e continua ativo, até ser chamado de volta: Ctrl+Alt+H, ícone da bandeja, comando "aparecer" ou abrir o Slime de novo.
 function Hide-Slime {
     if ($cv.Visibility -eq 'Collapsed') { return }
+    Close-SlimeFile
+    Close-SlimeMeetingPanels
+    if ($brain.score) { $brain.score.Close() }
     if ($q.st -eq 'blend') { Hide-Blender }
     if ($q.toy) { Close-SlimeToy }
     $q.hiddenUntil = [DateTime]::MaxValue
@@ -2144,22 +2300,35 @@ $menuHide.Add_Click({ if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { 
 $menuExit = $tray.ContextMenuStrip.Items.Add('Sair')
 $menuExit.Add_Click({ $win.Close() })
 $tray.Add_DoubleClick({ if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Open-Agenda } })
+$win.Add_Closing({
+    param($sender,$eventArgs)
+    if ($q.soulWork) { $eventArgs.Cancel=$true; Say 'Espere a Alma terminar antes de sair.' 180 1 }
+})
 $win.Add_Loaded({ $tray.Visible = $true; Set-SlimeScale $q.preferredScale; Update-SlimeContrast; Move-SlimeMonitor $q.monitorName; Update-SlimeFocusBadge; $timer.Start(); $assistantTimer.Start(); if ($env:MASCOTE_TEST) { $tray.Visible = $false } })
 try {
     [void]$win.ShowDialog()
 } finally {
     $timer.Stop()
     $assistantTimer.Stop()
+    if ($night) { $night.Stop() }
     if ($q.asking -and $q.dlg) { $q.dlg.Close() }
     if ($q.agenda) { $q.agenda.Close() }
     if ($q.preferences) { $q.preferences.Close() }
     if ($q.taskWindow) { $q.taskWindow.Close() }
+    Close-SlimeFile
+    Close-SlimeMeetingPanels
     if ($q.notesWindow) { $q.notesWindow.Close() }
     if ($q.worldWindow) { $q.worldWindow.Close() }
     if ($q.mindWindow) { $q.mindWindow.Close() }
+    if ($q.actionWindow) { $q.actionWindow.Close() }
+    if ($q.movementWindow) { $q.movementWindow.Close() }
+    if ($q.voiceWindow) { $q.voiceWindow.Close() }
+    if ($brain.score) { $brain.score.Close() }
     if ($q.starWindow) { $q.starWindow.Close() }
-    try { Save-State } catch { Write-Warning 'Não foi possível salvar o estado ao sair.' }
-    try { Save-SlimeMind } catch { Log-Err 'Save-SlimeMind' $_ }
+    if (-not $q.soulRestored) {
+        try { Save-State } catch { Write-Warning 'Não foi possível salvar o estado ao sair.' }
+        try { Save-SlimeMind } catch { Log-Err 'Save-SlimeMind' $_ }
+    }
     try { Stop-SlimeBrain } catch { Log-Err 'Stop-SlimeBrain' $_ }
     $tray.Visible = $false
     $tray.Dispose()
@@ -2169,6 +2338,9 @@ try {
     if ($q.soundStream) { $q.soundStream.Dispose() }
     $activateEvent.Dispose()
     $instanceLock.Dispose()
+    if ($q.soulRestored) {
+        Start-Process powershell.exe -WindowStyle Hidden -WorkingDirectory $PSScriptRoot -ArgumentList ('-STA -NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'"')
+    }
 }
 } finally {
     if ($slimeDpiContext -ne [IntPtr]::Zero) { [void][W]::SetThreadDpiAwarenessContext($slimeDpiContext) }

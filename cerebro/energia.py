@@ -4,7 +4,7 @@ import datetime
 import threading
 from dataclasses import dataclass
 
-SEUS = ('conversa', 'opiniao', 'decidir')
+SEUS = ('conversa', 'opiniao', 'decidir', 'trabalho', 'arquivo', 'pesquisa')
 
 
 @dataclass

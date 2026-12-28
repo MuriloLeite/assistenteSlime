@@ -597,14 +597,37 @@ function Set-SlimeFruitBite([int]$bite) {
 function Complete-SlimeMeal([int]$fruit) {
     if (-not $q.fruit) { return }
     $q.fruit=$false; $fsc.ScaleX=1; $fsc.ScaleY=1
-    $q.fedAt=[DateTime]::Now; $q.hunger=0
+    if ($mind -and $q.routine) {
+        $q.hunger=$q.routine.Eat($mind,$fruit,$q.hunger,[bool]$q.twinBite)
+    } else { $q.hunger=0 }
+    $q.twinBite=$false
+    $q.fedAt=[DateTime]::Now.AddMinutes(-3*$q.hunger)
     $q.fruitMemory[$fruit]++
     Mood 6; Add-Experience 5; Save-State
     Refresh-World
 }
 
+function Start-SlimeTrip {
+    if ($q.fixed -or $q.reducedMotion -or $q.quiet -or $perch.On -or $q.pomo -eq 'work' -or
+        $q.toy -or $q.blenderOpen) { return $false }
+    $site=$q.routine.Plan($mind,$q.x,$minX,$maxX)
+    if ($site -lt 0) { return $false }
+    $mind.Target=[int][math]::Floor(16*$q.routine.Destination/$sw)
+    $q.hops=$q.routine.Hops
+    $q.dir=[math]::Sign($q.routine.Destination-$q.x)
+    $q.hopV=if ($q.hops -eq 2) { 7.5 } else { 10.5 }
+    $q.hopVx=5.0
+    return $true
+}
+
 function Get-SlimeSleepSpot {
+    $q.nestSite=-1
     if ($q.fixed -or $q.reducedMotion) { return $q.x }
+    if ($q.refuge -and $mind -and -not $perch.On -and -not $q.quiet) {
+        $q.nestSite=$q.refuge.Choose()
+        # Cada canto tem uma posição estável, independente de onde começou o bocejo.
+        return $minX+($maxX-$minX)*(@(.14,.5,.86)[$q.nestSite])
+    }
     $spot=if ($q.x -lt $sw/2) { $sw*.14 } else { $sw*.86 }
     [FX]::Clamp($q.x + ([FX]::Clamp($spot-$q.x, -90*$S, 90*$S)), $minX, $maxX)
 }

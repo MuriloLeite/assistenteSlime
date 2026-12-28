@@ -3,6 +3,7 @@ import fnmatch
 import re
 
 _PADROES = [
+    ('credencial OAuth', r'(?i)"(?:client_secret|refresh_token|access_token)"\s*:\s*"[^"]+"'),
     ('chave privada', r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)'),
     ('chave anthropic', r'sk-ant-[\w-]{20,}'),
     ('chave aws', r'\bAKIA[0-9A-Z]{16}\b'),

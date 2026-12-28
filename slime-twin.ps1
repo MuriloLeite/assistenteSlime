@@ -60,6 +60,11 @@ function Remove-Twin {
 
 function Twin-Say($text, [int]$frames = 90) {
     if (-not $twin -or $q.quiet) { return }
+    if ($brain.council -and $brain.council.index -eq 2) { return }
+    if ($mind.Child -and -not $twin.familyTalk) {
+        $score = switch ($twin.mode) { 'chat' { 4 } 'hug' { 3 } 'five' { 2 } default { 1 } }
+        $mind.RecordPhrase($text,$score)
+    }
     $twin.sayText.FontSize = [math]::Max(11, $q.fontSize - 1)
     if ($q.highContrast) { $twin.say.Background = Brush '#151B22'; $twin.sayText.Foreground = Brush '#FFFFFF' }
     else { $twin.say.Background = [Windows.Media.Brushes]::White; $twin.sayText.Foreground = Brush '#222222' }
@@ -78,17 +83,20 @@ function Update-TwinScale {
     $twin.x = [FX]::Clamp($twin.x, $floorMinX, $floorMaxX)
 }
 
-function Split-Slime {
+function Split-Slime([switch]$Resume) {
     if ($twin) { Say 'Já somos dois.' 80 1; return }
+    if ($night.Running) { $night.Wake(); Say 'Estou terminando o treino. Tente de novo em um instante.' 110 1; return }
     if ($q.st -in 'blend','toy','wall','peel','ceil','portal','morph','inflate','float' -or $q.drag) { Say 'Agora não dá para me dividir.' 100 2; return }
     $q.splitMul = 0.5; Apply-SlimeScale
     $side = if ($q.x -gt $sw/2) { -1 } else { 1 }
-    Send-SlimeEvent 'split'        # antes de nascer, para o filho já vir com a pele dele
+    if (-not $Resume) { Send-SlimeEvent 'split' }
     $script:twin = New-Twin $q.x
     Log-Twin 'split'
     $twin.cool = 45   # evita que o nascimento (colado no Slime) conte como colisão
     $twin.vx = $side*(5 + 2*$ou); $twin.vh = 9*[math]::Sqrt([math]::Max($ou,.4)); $twin.dir = $side; $twin.mode = 'born'; $twin.until = $q.fr + 70
     Update-TwinScale
+    if ($Resume -and $mind.Child -and $q.refuge) { $q.refuge.SplitFamily($mind.Gen+1) }
+    if ($Resume) { return }
     Poof $q.x ($floorY - 20*$S) @('#FFFFFF','#CFF3FF') 16
     Ring $q.x ($floorY - 12*$S) '#FFFFFF' 110 0.5
     Set-State 'startle'
@@ -103,6 +111,7 @@ function Join-Slime {
 }
 
 function Finish-Join([bool]$crash = $false) {
+    if ($night.Running) { $night.Wake(); return }
     Log-Twin $(if ($crash) { 'join-crash' } else { 'join' })
     $px = ($q.x + $twin.x)/2
     $py = $floorY - ($q.h + $twin.h)/2 - 14*$S
@@ -145,6 +154,13 @@ function Start-TwinMove([string]$m) {
         $tw.vh = 11.5*[math]::Sqrt([math]::Max($ou,.4)); $flight = 2*$tw.vh/.55*.8
         $tw.vx = $gap/$flight; $tw.syT = 1.4; Twin-Say (Pick-TwinLine 'stack') 60
     }
+}
+
+function Get-TwinBed {
+    if (-not $q.refuge -or $q.refuge.Current -lt 0 -or $q.fixed -or $q.reducedMotion -or
+        $q.quiet -or $q.pomo -eq 'work' -or $mind.Focus -or $mind.Concentrated -or
+        $q.toy -or $q.blenderOpen -or $perch.On) { return -1 }
+    return $q.refuge.TwinBed
 }
 
 function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
@@ -222,10 +238,36 @@ function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
             $tw.vh = 8*[math]::Sqrt([math]::Max($ou,.4)); $tw.vx = -$toward*3; Set-TwinMode 'scare' 50; Twin-Say (Pick-TwinLine 'scare') 70
         }
         if ($q.st -eq 'flinch' -and $q.t -eq 6 -and $ground -and $tw.mode -in 'idle','wander','watch' -and $dist -lt 220*$S) { Twin-Say (Pick-TwinLine 'taunt') 80 }
-        if ($q.st -eq 'sleep' -and $tw.mode -ne 'nap' -and $ground) {
-            if ($dist -gt $near*1.3) { $tw.vx = $toward*1.4; $tw.dir = $toward; $eye = 2 } else { Set-TwinMode 'nap' 99999; Twin-Say (Pick-TwinLine 'nap') 110 }
+        if ($q.st -eq 'sleep' -and $tw.mode -ne 'nap' -and $ground -and ($bed=Get-TwinBed) -ge 0) {
+            $target=$minX+($maxX-$minX)*(@(.14,.5,.86)[$bed])
+            if ([math]::Abs($target-$q.x) -lt $near) {
+                $target=$q.x+$(if ($q.x -gt $sw/2) { -$near } else { $near })
+            }
+            $target=[FX]::Clamp($target,$floorMinX,$floorMaxX)
+            $delta=$target-$tw.x
+            $tw.vx=0.0
+            if ([math]::Abs($delta) -gt 2*$S) {
+                Set-TwinMode 'idle' 30
+                $tw.dir=[math]::Sign($delta)
+                $tw.x+=$tw.dir*[math]::Min([math]::Abs($delta),2.5*$S)
+            } else {
+                Set-TwinMode 'nap' 99999
+                $tw.bed=$bed
+            }
         }
-        if ($tw.mode -eq 'nap' -and $q.st -ne 'sleep') { Set-TwinMode 'idle' 30; $eye = 3; Twin-Say 'Já acordei.' 50 }
+        elseif ($q.st -eq 'sleep' -and $tw.mode -ne 'nap' -and $ground) {
+            $tw.bed=-1
+            if ($dist -gt $near*1.3) { $tw.vx = $toward*1.4; $tw.dir = $toward; $eye = 2 }
+            else {
+                Set-TwinMode 'nap' 99999
+                if ($q.pomo -ne 'work' -and -not $mind.Focus -and -not $mind.Concentrated) { Twin-Say (Pick-TwinLine 'nap') 110 }
+            }
+        }
+        if ($tw.mode -eq 'nap' -and $q.st -ne 'sleep') {
+            Set-TwinMode 'idle' 30; $eye = 3
+            if ($tw.bed -lt 0) { Twin-Say 'Já acordei.' 50 }
+            $tw.bed=-1
+        }
 
         # --- escolher o que fazer
         if ($fr -ge $tw.until -and $ground -and $tw.mode -notin 'nap','held') {
@@ -289,8 +331,31 @@ function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
                        elseif (-not $tw.hugged) { $tw.hugged = $true; $tw.vx = -$toward*4; $tw.vh = 5; $tw.syT = .6; Twin-Say (Pick-TwinLine 'bump') 70
                               $q.shake = 12; $q.wob = 1.0; Main-React 'giggle'; Ring (($q.x+$tw.x)/2) ($floorY - 14*$S) '#FFFFFF' 70 .5 } }
             'chat'   { $eye = 0; $mouth = 3; $tw.syT = 1.04
-                       if ($age -eq 5) { Twin-Say (Pick-TwinLine 'chat') 110 }
-                       if ($age -eq 75 -and (Main-Calm) -and -not $q.drag) { Say (Pick-TwinLine 'reply') 110; Main-React 'look' } }
+                       if ($q.quiet -or $q.dormindo -or $mind.Focus -or $mind.Concentrated -or $q.pomo -eq 'work') {
+                           $tw.familyTalk=$null
+                           if ($brain) { $brain.familyTalk=$null }
+                           Set-TwinMode 'idle' 30
+                           break
+                       }
+                       if ($age -eq 1 -and $brain.ready -and $mind.Child) {
+                           $request=@{tipo='linhagem';acao='chat';geracao=($mind.Gen+1)}
+                           if ($q.refuge -and $q.refuge.ConfirmedByTwin -ge 0) {
+                               $request.canto=$q.refuge.ConfirmedByTwin
+                           }
+                           Send-Brain $request
+                       }
+                       if ($age -eq 5) {
+                           $tw.familyTalk=$brain.familyTalk
+                           $brain.familyTalk=$null
+                           if ($null -ne $tw.familyTalk.canto -and $tw.familyTalk.canto -ne $q.refuge.ConfirmedByTwin) { $tw.familyTalk=$null }
+                           if ($tw.familyTalk) { Twin-Say $tw.familyTalk.filho 110 }
+                           else { Twin-Say (Pick-TwinLine 'chat') 110 }
+                       }
+                       if ($age -eq 75 -and (Main-Calm) -and -not $q.drag) {
+                           if ($tw.familyTalk) { Say $tw.familyTalk.pai 110 1 }
+                           else { Say (Pick-TwinLine 'reply') 110 }
+                           $tw.familyTalk=$null; Main-React 'look'
+                       } }
             'sulk'   { $eye = 2; $mouth = 7; $lookX = -$lookX; $tw.syT = 0.9
                        if ($age -eq 5) { Twin-Say (Pick-TwinLine 'sulk') 90 }
                        if ($age -eq 90 -and (Main-Calm) -and -not $q.drag) { Say (Pick-TwinLine 'sorry') 100; Main-React 'wave' }
@@ -342,7 +407,7 @@ function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
                                   else { Twin-Say (Pick-TwinLine 'steal') 100; Mood (-3); if (-not $q.drag) { Say 'Aquela fruta era minha.' 100 2 } } }
                               if ($age -gt 100) { Set-TwinMode 'idle' 60 } } }
             'nap'    { $eye = 2; $mouth = -1; $tw.syT = 0.9 + 0.04*[math]::Sin($fr/18); $tw.dir = $toward
-                       if ($fr % 150 -eq 0) { Twin-Say 'Zzz...' 60 } }
+                       if ($fr % 150 -eq 0 -and $tw.bed -lt 0) { Twin-Say 'Zzz...' 60 } }
             'fall'   { $eye = 3; $mouth = 1 }
             'leap'   { $eye = 1; $mouth = 3; $blush = 1 }
             'stack'  { $eye = 0; $mouth = 3 }

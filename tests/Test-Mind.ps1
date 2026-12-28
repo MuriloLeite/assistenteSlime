@@ -1,15 +1,37 @@
 ﻿# Testes da mente, sem janela: compila slime-mind.cs, simula dias com semente e confere arquivos e falas.
+param([switch]$WithInstinct)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path (Join-Path $root 'slime-mind.cs'))) { $root = $PSScriptRoot }   # cópia plana feita por Test-Slime.ps1
 $fail = @()
 function Check($name, $ok, $detail = '') { if ($ok) { "  ok   $name $detail" } else { "  FALHA $name $detail"; $script:fail += $name } }
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -Path (Join-Path $root 'slime-mind.cs'), (Join-Path $root 'slime-senses.cs')
+$files=@('slime-mind.cs','slime-senses.cs','slime-instinct.cs','slime-gate.cs','slime-trainer.cs','slime-night.cs','slime-lineage.cs','slime-review.cs','slime-dream.cs') | ForEach-Object { Join-Path $root $_ }
+Add-Type -Path $files
+
+function New-TestGate {
+    $gate=[SlimeGate]::new()
+    $date=[datetime]::UtcNow.Date.AddDays(-7)
+    [void]$gate.Advance($date)
+    foreach ($day in 1..7) {
+        foreach ($i in 1..5) { $gate.Score(0,0.1,0.2) }
+        [void]$gate.Advance($date.AddDays($day))
+    }
+    $gate
+}
+function Enable-TestInstinct($m) {
+    if ($WithInstinct) {
+        $policy=[SlimeInstinct]::new($m,[SlimeNet]::new(7),(New-TestGate))
+        $moment=[SlimeMoment]::new()
+        $moment.Time=[datetime]::UtcNow
+        $policy.Observe($moment)
+    }
+    $m
+}
 
 # Simula $hours horas com a mesma ordem de chamadas do app: uma decisão a cada fim de ato ou de pausa.
 function Invoke-Day([int]$seed, [int]$hours, [string]$care) {
-    $m = [SlimeMind]::new($seed)
+    $m = Enable-TestInstinct ([SlimeMind]::new($seed))
     $r = @{ mind=$m; rest=0.0; total=0.0; count=@{}; acts=0 }
     $dur = @{ sneeze=1.6 }; foreach ($a in [SlimeMind]::Acts) { $dur[$a.Name] = $a.Dur }
     $careAt = 600.0
@@ -60,7 +82,7 @@ $m = [SlimeMind]::new(11)
 Check 'fundador mantém o visual' ($null -eq $m.Skin($false) -and $null -eq $m.Skin($true))
 $m.L[3] = 0.8; $m.Event('split', 0)
 $skin = $m.Skin($true)
-Check 'filho tem cor própria e herda lugares' ($skin.Length -eq 4 -and $m.Child.L[3] -eq 0.4 -and ($m.Child.G.B -join ',') -ne ($m.Genome.B -join ','))
+Check 'filho tem cor própria e herda lugares' ($skin.Length -eq 4 -and $m.Child.L[3] -eq 0.8 -and ($m.Child.G.B -join ',') -ne ($m.Genome.B -join ','))
 $m.Event('join', 0)
 Check 'fusão encerra o filho' ($null -eq $m.Child -and $m.Gen -eq 1)
 
@@ -81,7 +103,7 @@ foreach ($i in 1..6000) {
 }
 $picked = @{ livre=0; reuniao=0 }; $value = @{}
 foreach ($case in 'livre','reuniao') {
-    $copy = [SlimeMind]::Parse($m.Save())
+    $copy = Enable-TestInstinct ([SlimeMind]::Parse($m.Save()))
     foreach ($i in 1..600) { Step-Mind $copy 10 $false $false $(if ($case -eq 'reuniao') {'meet'} else {''}); if ($copy.Decide() -eq 'dance') { $picked[$case]++ } }
     $value[$case] = $copy.Value($dance)
 }
@@ -125,7 +147,7 @@ Check 'desaprende quando para de acontecer' (-not $m.Firm(0, $o::OPET) -and (Inv
 # fala: bem recebida aumenta, silêncio e arremesso diminuem
 $spoken = @{}; $talk = @{}
 foreach ($case in 'bem','silencio','arremesso') {
-    $m = [SlimeMind]::new(9); $spoken[$case] = 0
+    $m = Enable-TestInstinct ([SlimeMind]::new(9)); $spoken[$case] = 0
     foreach ($i in 1..2880) {
         Step-Mind $m 10 $false $false ''
         if ($m.MaySpeak()) {
@@ -145,7 +167,7 @@ Check 'habitua ao susto e sensibiliza aos maus-tratos' ($fear[49] -lt 0.3*$fear[
 # evolução: 6 semanas de 6 h por dia
 $life = @{}
 foreach ($care in 'pet','throw') {
-    $m = [SlimeMind]::new(12); $stages = @($m.Stage)
+    $m = Enable-TestInstinct ([SlimeMind]::new(12)); $stages = @($m.Stage)
     foreach ($i in 1..(42*180)) {
         Step-Mind $m (9 + ($i % 180)/20.0) $false $false $(if ($i % 60 -eq 0) {'meet'} else {''}) $false 120
         if ($m.MaySpeak() -and $care -eq 'pet') { $m.Event('command', 4) }
@@ -192,7 +214,7 @@ $env:MASCOTE_TEST = $null; $env:MASCOTE_FORCE = $null
 $work = Join-Path ([IO.Path]::GetTempPath()) ('slime-mind-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $work | Out-Null
 try {
-    Copy-Item (Join-Path $root 'slime-mind.ps1'), (Join-Path $root 'slime-diary.ps1'), (Join-Path $root 'slime-data.ps1') $work
+    Copy-Item (Join-Path $root 'slime-mind.ps1'), (Join-Path $root 'slime-diary.ps1'), (Join-Path $root 'slime-data.ps1'), (Join-Path $root 'slime-instinct.ps1') $work
     Add-Type 'public static class FX { public static double Clamp(double v,double a,double b) { return v<a?a:(v>b?b:v); } }'
     . (Join-Path $work 'slime-data.ps1')
     $said = [Collections.ArrayList]::new(); $states = [Collections.ArrayList]::new()
@@ -203,9 +225,27 @@ try {
     $q = @{ mood=60.0; hunger=0.0; fr=100000; lastKey=-9999; st='idle'; quiet=$false; pomo=''; commandSpeech=$false; baseHue=0; personality='curioso'; x=500.0; dir=1; left=0; lastInput=100000; ctx=''; fixed=$false; observeTyping=$true; observeWindow=$true; tasks=@() }
     $sw = 1600.0; $twin = $null
     . (Join-Path $work 'slime-mind.ps1')
+    if ($WithInstinct) {
+        [void][IO.Directory]::CreateDirectory($instinctFolder)
+        [IO.File]::WriteAllBytes($instinctFile,([SlimeNet]::new(7)).Save())
+        $bytes=[IO.File]::ReadAllBytes($instinctFile)
+        $id=[Convert]::ToBase64String($bytes,$bytes.Length-32,32)
+        Write-SlimeFile $gateFile ($id + "`n" + (New-TestGate).Save())
+    }
     Initialize-SlimeMind
+    if ($WithInstinct) {
+        Write-SlimeMoment $false
+        Check 'rede e placar recebidos do disco' ($instinct.Ready -and $instinct.Gate.Rules(0) -and $mind.Hint)
+        Save-SlimeInstinct
+        Initialize-SlimeInstinct
+        Check 'placar persiste após reiniciar' ($instinct.Gate.Rules(0) -and $instinct.Gate.Total(0) -eq 35)
+        Write-SlimeMoment $false
+    }
     Check 'cria vida.txt e diario.txt' ((Test-Path "$work\vida.txt") -and (Test-Path "$work\diario.txt"))
     foreach ($i in 1..60) { [void](Invoke-SlimeWill) }
+    if ($WithInstinct) {
+        Check 'instinto no comando e exploração limitada' ($mind.Guided -gt 0 -and $mind.Explored -le $mind.Guided*0.05)
+    }
     Check 'vontade usa estados do corpo' (@($states | Where-Object { $_ -notin 'idle','hop','look','wave','kiss','dance','excited','boing','stretch','inflate','yawn','sneeze','potion' }).Count -eq 0 -and $states.Count -eq 60)
     Update-SlimeMind
     Send-SlimeMood -20; $q.mood -= 20; $before = $q.mood; Update-SlimeMind
@@ -233,12 +273,36 @@ try {
     Check 'o que aprendeu descreve em português' ($text -match 'dançar: costuma agradar' -and $text -match 'dá errado durante reunião' -and $text -match 'Dias úteis, você costuma estar aqui: 09:00-12:00') "`n$text"
     Check 'mente e o que aprendeu juntos' ((Get-SlimeMindText) -match 'fase: (jovem|adulto|veterano)')
     Check 'esquecer apaga o aprendido' ((Invoke-SlimeMindCommand 'esquecer') -and (Get-SlimeLearnedText) -match 'nada firme')
+    Check 'esquecer zera rede e placar' (-not $instinct.HasModel -and -not (Test-Path $gateFile) -and -not (Test-Path $instinctFile))
+    $momentFolder=Join-Path $work 'momentos-teste'
+    function Get-SlimeContext { [SlimeContext]::new() }
+    $mind.LastAct=3; $mind.LastActT=$mind.T; $momentT=$mind.T-1
+    Send-SlimeEvent 'throw'
+    $mind.LastAct=4
+    Write-SlimeMoment $false
+    Send-SlimeEvent 'command'
+    Write-SlimeMoment $false
+    $savedMoments=[SlimeMoments]::Read((Get-ChildItem $momentFolder -Filter '*.bin')[0].FullName)
+    Check 'recompensa segue o ato original' ($savedMoments[0].Act -eq 3 -and $savedMoments[0].Reward -eq -1)
+    Check 'reações persistem separadas' (($savedMoments[0].Flags -band 16) -and ($savedMoments[1].Flags -band 32))
     Send-SlimeState 'idle' 'startle'; Send-SlimeState 'idle' 'eat'
     Check 'memorias limpar segue para o comando original' (-not (Invoke-SlimeMindCommand 'memorias limpar') -and -not (Test-Path "$work\vida.txt") -and -not (Test-Path "$work\diario.txt"))
     [IO.File]::WriteAllText("$work\vida.txt", 'quebrado')
     Initialize-SlimeMind
     Check 'corrompido é renomeado e recriado' (@(Get-ChildItem $work -Filter 'vida.corrompida-*').Count -eq 1 -and [SlimeMind]::Parse([IO.File]::ReadAllText("$work\vida.txt")))
+    function Open-SlimeText($title,$content) { $script:shown = $content }
+    Check 'placar próprio e opiniões separadas' ((Invoke-SlimeMindCommand 'placar instinto') -and $shown -match 'Ações' -and -not (Invoke-SlimeMindCommand 'placar'))
+    if ($WithInstinct) {
+        [IO.File]::WriteAllBytes($instinctFile,[byte[]]@(1,2,3))
+        Initialize-SlimeInstinct
+        Check 'rede corrompida devolve o comando à versão 7.0' (-not $mind.Hint -and -not $instinct.HasModel)
+    }
 }
 finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 
-if ($fail.Count) { "$($fail.Count) falha(s): $($fail -join ', ')"; exit 1 } else { 'Mente: tudo certo.'; exit 0 }
+if ($fail.Count) { "$($fail.Count) falha(s): $($fail -join ', ')"; exit 1 }
+if (-not $WithInstinct) {
+    powershell -STA -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -WithInstinct
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+'Mente: tudo certo.'

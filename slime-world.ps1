@@ -1,6 +1,10 @@
 ﻿function Restore-SlimeWorld([string]$json) {
     $world = @{
         summaryEnabled = $false
+        weeklyReview = $false
+        city = ''
+        morning = $false
+        lastMorning = ''
         endHour = 18
         lastSummary = ''
         focusDay = ''
@@ -10,6 +14,11 @@
         bestStarScore = 0
         bestLargeStarScore = 0
         formsSeen = 1
+        refuge = ''
+        routine = ''
+        goals = ''
+        stories = ''
+        investigate = $true
     }
     if ($json) {
         $saved = ConvertFrom-Json -InputObject $json -ErrorAction Stop
@@ -18,6 +27,25 @@
         }
     }
     $world
+}
+
+function Update-SlimeMorning([DateTime]$now) {
+    $day = $now.ToString('yyyyMMdd')
+    if (-not $q.world.morning -or $q.world.lastMorning -eq $day -or $now.Hour -ge 12) { return }
+    if ($senses.IdleSeconds -ge 300 -or $senses.Typing -or $q.fr -le $q.sayUntil -or (Test-SlimeOpinionBusy)) { return }
+    $due = @($rem | Where-Object { $_.status -in 'pending','scheduled','snoozed' -and $_.due.Date -le $now.Date }).Count
+    $open = @($q.tasks | Where-Object { -not $_.completed -and $_.adiadaAte -le $day }).Count
+    $lines = @("Bom dia. $open tarefa(s) disponíveis.", "$due lembrete(s) até o fim do dia.")
+    if ($brain.discovery) {
+        $lines += $brain.discovery
+        $brain.discovery = ''
+    } elseif ($q.cityWeather) {
+        $degrees = [math]::Round($q.cityWeather.temperatura)
+        $lines += "Na sua cidade, $degrees °C" + $(if ($q.cityWeather.chuva) { ' e chuva.' } else { '.' })
+    }
+    Say ($lines -join "`n") 420 1
+    $q.world.lastMorning = $day
+    Save-State
 }
 
 function Add-WorldFocus([int]$minutes) {
@@ -33,6 +61,11 @@ function Add-WorldFocus([int]$minutes) {
 $slimeFormNames = @('Normal','Mago','Fada','Dragão','Unicórnio','Fantasma','Cogumelo')
 $slimeFormXP = @(0,20,60,130,250,400,600)
 $slimeFruitNames = @('Maçã','Laranja','Uva','Pera')
+
+function Get-SlimeTraditions {
+    if (-not $q.routine) { return $q.refuge.Tradition }
+    return "SONO`n$($q.refuge.Tradition)`n`nFRUTAS EM FAMÍLIA`n$($q.routine.FoodTradition)"
+}
 
 function New-SlimeLabel([string]$text, [double]$size = 14, [string]$color = '#30253E', [bool]$bold = $false) {
     $label = [Windows.Controls.TextBlock]::new()
@@ -282,9 +315,175 @@ function New-WorldFruitArt([int]$index, [int]$bite = 0) {
     $scene
 }
 
+function Add-SlimeBranch($panel, $branch, [string]$status) {
+    $row=[Windows.Controls.DockPanel]::new()
+    $row.Margin=[Windows.Thickness]::new(0,0,0,10)
+    $trunk=[Windows.Controls.Border]::new()
+    $trunk.Width=18; $trunk.BorderThickness=[Windows.Thickness]::new(3,0,0,0)
+    $trunk.BorderBrush=Brush '#9BBDA7'
+    $line=[Windows.Controls.Border]::new()
+    $line.Background=Brush '#9BBDA7'; $line.Height=3
+    $trunk.Child=$line
+    [void]$row.Children.Add($trunk)
+    $card=[Windows.Controls.DockPanel]::new()
+    $portrait=New-SlimeSpriteImage 0 1.5
+    $sprite=[Blob]::new(); $sprite.eye=1; $sprite.mouth=3
+    $sprite.skin=[SlimeMind]::Palette($branch.Genome)
+    $portrait.Source=[Windows.Media.Imaging.BitmapSource]::Create(64,48,96,96,[Windows.Media.PixelFormats]::Pbgra32,$null,$sprite.Render(),256)
+    [void]$card.Children.Add($portrait)
+    $info=[Windows.Controls.StackPanel]::new()
+    [void]$info.Children.Add((New-SlimeLabel "Geração $($branch.Generation) · $status" 14 '#30253E' $true))
+    [void]$info.Children.Add((New-SlimeLabel $branch.Traits 13 '#426955'))
+    if ($branch.Phrase) { [void]$info.Children.Add((New-SlimeLabel ('“' + $branch.Phrase + '”') 13 '#60516F')) }
+    [void]$card.Children.Add($info)
+    [void]$row.Children.Add((New-SlimeCard $card '#E8F3EA'))
+    [void]$panel.Children.Add($row)
+}
+
+function Update-SlimeLineageTree($ui) {
+    if (-not $ui.lineage) { return }
+    $key="$($mind.Gen):$($mind.Child.Phrase):$($night.Family.Days):$($brain.familyFacts):$($brain.familyOpinions):$(Get-SlimeTraditions)"
+    if ($key -eq $ui.lineageKey) { return }
+    $ui.lineageKey=$key
+    $panel=$ui.lineage
+    $panel.Children.Clear()
+    if (-not $mind) { [void]$panel.Children.Add((New-SlimeLabel 'Mente local indisponível.')); return }
+    [void]$panel.Children.Add((New-SlimeLabel "Linhagem · $($mind.Gen) fusões" 19 '#30253E' $true))
+    [void]$panel.Children.Add((New-SlimeLabel 'Use dividir para criar um novo ramo.' 13 '#60516F'))
+    $panel.Children[1].Margin=[Windows.Thickness]::new(0,4,0,12)
+    if ($q.refuge) {
+        [void]$panel.Children.Add((New-SlimeLabel 'Tradição de sono' 15 '#392856' $true))
+        $habit=New-SlimeLabel $q.refuge.Tradition 13 '#514167'
+        $habit.Margin=[Windows.Thickness]::new(0,4,0,12)
+        [void]$panel.Children.Add($habit)
+        if ($q.routine) {
+            [void]$panel.Children.Add((New-SlimeLabel 'Frutas em família' 15 '#392856' $true))
+            $meal=New-SlimeLabel $q.routine.FoodTradition 13 '#514167'
+            $meal.Margin=[Windows.Thickness]::new(0,4,0,12)
+            [void]$panel.Children.Add($meal)
+        }
+    }
+    if ($mind.Child) {
+        $branch=[SlimeBranch]::new()
+        $branch.Generation=$mind.Gen+1; $branch.Genome=$mind.Child.G; $branch.Phrase=$mind.Child.Phrase
+        $days=[int]$night.Family.Days
+        $period=if ($days -eq 1) { '1 dia avaliado' } else { "$days dias avaliados" }
+        Add-SlimeBranch $panel $branch "Ativo · $period"
+        if ($null -ne $brain.familyFacts) {
+            $facts=if ($brain.familyFacts -eq 1) { '1 fato' } else { "$($brain.familyFacts) fatos" }
+            $opinions=if ($brain.familyOpinions -eq 1) { '1 opinião' } else { "$($brain.familyOpinions) opiniões" }
+            $summary=New-SlimeLabel "Herança local · $facts e $opinions" 13 '#60516F'
+            $summary.Margin=[Windows.Thickness]::new(18,0,0,10)
+            [void]$panel.Children.Add($summary)
+        }
+    }
+    for ($i=$mind.Branches.Count-1; $i -ge 0; $i--) {
+        $branch=$mind.Branches[$i]
+        $period=if ($branch.Days -eq 1) { '1 dia' } else { "$($branch.Days) dias" }
+        Add-SlimeBranch $panel $branch "Rede do $($branch.Winner.ToLowerInvariant()) · $period"
+    }
+    $rootBranch=[SlimeBranch]::new()
+    $rootBranch.Genome=$mind.Genome
+    $rootBranch.Generation=$mind.Gen
+    Add-SlimeBranch $panel $rootBranch 'Slime atual'
+}
+
+function New-SlimeRefugePanel($ui) {
+    $panel=[Windows.Controls.StackPanel]::new()
+    $ui.refugeStatus=New-SlimeLabel '' 15 '#392856' $true
+    $ui.refugeStatus.Margin=[Windows.Thickness]::new(0,0,0,10)
+    [void]$panel.Children.Add($ui.refugeStatus)
+    $row=[Windows.Controls.Primitives.UniformGrid]::new()
+    $row.Columns=3
+    $ui.sites=@(foreach ($i in 0..2) {
+        $stack=[Windows.Controls.StackPanel]::new()
+        $label=New-SlimeLabel ($q.refuge.Name($i)) 15 '#392856' $true
+        $info=New-SlimeLabel '' 12 '#534263'
+        $info.Margin=[Windows.Thickness]::new(0,7,0,8)
+        $lamp=New-SlimeButton 'Luz'
+        $lamp.Tag=$i
+        $lamp.Add_Click({
+            param($sender,$event)
+            $q.refuge.ToggleLight([int]$sender.Tag)
+            Save-State
+            Refresh-World
+        })
+        $pillow=New-SlimeButton 'Almofada'
+        $pillow.Margin=[Windows.Thickness]::new(0,6,0,0)
+        $pillow.Tag=$i
+        $pillow.Add_Click({
+            param($sender,$event)
+            $q.refuge.MovePillow([int]$sender.Tag)
+            Save-State
+            Refresh-World
+        })
+        foreach ($control in $label,$info,$lamp,$pillow) { [void]$stack.Children.Add($control) }
+        $card=New-SlimeCard $stack '#F4EEFD'
+        $card.Margin=[Windows.Thickness]::new(3)
+        $card.Padding=[Windows.Thickness]::new(9)
+        [void]$row.Children.Add($card)
+        @{info=$info;card=$card;lamp=$lamp;pillow=$pillow}
+    })
+    [void]$panel.Children.Add($row)
+    $ui.refugeReason=New-SlimeLabel '' 14 '#413253'
+    $ui.refugeReason.Margin=[Windows.Thickness]::new(0,10,0,8)
+    [void]$panel.Children.Add($ui.refugeReason)
+    $water=New-SlimeButton 'Regar'
+    $water.HorizontalAlignment='Left'
+    $water.Add_Click({ $q.refuge.Refill(); Save-State; Refresh-World })
+    $tools=[Windows.Controls.WrapPanel]::new()
+    [void]$tools.Children.Add($water)
+    $ui.memories=New-SlimeButton 'Minhas lembranças'
+    $ui.memories.Margin=[Windows.Thickness]::new(8,0,0,0)
+    $ui.memories.Add_Click({ Show-SlimeRefugeMemories })
+    [void]$tools.Children.Add($ui.memories)
+    $traditions=New-SlimeButton 'Tradições'
+    $traditions.Margin=[Windows.Thickness]::new(8,0,0,0)
+    $traditions.Add_Click({ Open-SlimeText 'Tradições do Refúgio' (Get-SlimeTraditions) })
+    [void]$tools.Children.Add($traditions)
+    $ui.routine=New-SlimeButton 'Rotina'
+    $ui.routine.Margin=[Windows.Thickness]::new(8,0,0,0)
+    $ui.routine.Add_Click({ Open-SlimeText 'Rotina do Refúgio' $q.routine.Report() })
+    [void]$tools.Children.Add($ui.routine)
+    $ui.goals=New-SlimeButton 'Objetivos'
+    $ui.goals.Margin=[Windows.Thickness]::new(8,0,0,0)
+    $ui.goals.Add_Click({ Show-SlimeGoals })
+    [void]$tools.Children.Add($ui.goals)
+    [void]$panel.Children.Add($tools)
+    $panel
+}
+
+function Update-SlimeRefugePanel($ui) {
+    $habitat=$q.refuge
+    $ui.refugeStatus.Text="Água $([math]::Round(100*$habitat.Water))%  ·  Broto $([math]::Round(100*$habitat.Growth))%"
+    $ui.refugeReason.Text=$habitat.Reason
+    $ui.memories.Content="Minhas lembranças · $($habitat.MemoryCount + $habitat.Goals.Stories.Count)"
+    if ($mind -and $q.routine) {
+        $ui.refugeStatus.Text+="  ·  Disposição $([int](100*$mind.Energy))%  ·  Fome $([int]$q.hunger)%"
+        $ui.goals.Content=if (-not $habitat.Goals.Enabled) { 'Objetivos · off' } else { 'Objetivos' }
+    }
+    foreach ($i in 0..2) {
+        $site=$ui.sites[$i]
+        $visits=$habitat.Visits($i)
+        $score=if ($visits) { 'Recuperação ×'+$habitat.Expected($i).ToString('F2') } else { 'Sem experiência' }
+        $light=[math]::Round(100*$habitat.Brightness($i))
+        $temperature=[math]::Round($habitat.Temperature($i),1)
+        $exposure=[math]::Round(100*$habitat.Interruption($i))
+        $info=@("Luz $light% · $temperature °C","Exposição $exposure%","Descansos $visits",$score)
+        if ($q.routine) { $info+="Explorações $($q.routine.Visits($i))" }
+        $site.info.Text=$info -join [Environment]::NewLine
+        $site.lamp.Content=if ($habitat.Lamp -eq $i) { 'Apagar luz' } else { 'Acender luz' }
+        $site.pillow.Content=if ($habitat.Pillow -eq $i) { 'Almofada aqui' } else { 'Mover almofada' }
+        $site.pillow.IsEnabled=$habitat.Pillow -ne $i
+        $site.card.Background=Brush $(if ($habitat.Current -eq $i) { '#D6E9DF' } elseif ($habitat.Lamp -eq $i) { '#FFF0C7' } else { '#F4EEFD' })
+    }
+}
+
 function Refresh-World {
     if (-not $q.worldWindow) { return }
     $ui=$q.worldUI
+    if ($ui.sites) { Update-SlimeRefugePanel $ui }
+    Update-SlimeLineageTree $ui
     $today=[DateTime]::Today.ToString('yyyyMMdd')
     $focus=if ($q.world.focusDay -eq $today) { $q.world.focusMinutes } else {0}
     $total=[int]$q.world.totalFocusMinutes
@@ -323,7 +522,8 @@ function Open-World {
     $game.Add_Click({Open-StarGame})
     [Windows.Controls.DockPanel]::SetDock($game,'Bottom'); [void]$panel.Children.Add($game)
     $tabs=[Windows.Controls.TabControl]::new()
-    $ui=@{}
+    $ui=@{tabs=$tabs}
+    $shelter=New-SlimeRefugePanel $ui
     $garden=[Windows.Controls.StackPanel]::new()
     $ui.garden=New-WorldGardenArt
     $ui.gardenTitle=New-SlimeLabel '' 18 '#533B6F' $true
@@ -359,8 +559,10 @@ function Open-World {
         $card.Margin=[Windows.Thickness]::new(0,0,8,8); [void]$bag.Children.Add($card)
         @{art=$art; status=$status}
     })
-    foreach ($section in @(@('Jardim',$garden),@('Álbum',$album),@('Mochila',$bag))) {
+    $ui.lineage=[Windows.Controls.StackPanel]::new()
+    foreach ($section in @(@('Abrigo',$shelter),@('Jardim',$garden),@('Álbum',$album),@('Mochila',$bag),@('Linhagem',$ui.lineage))) {
         $tab=[Windows.Controls.TabItem]::new(); $tab.Header=$section[0]
+        if ($section[1] -eq $ui.lineage) { $ui.lineageTab=$tab }
         $scroll=[Windows.Controls.ScrollViewer]::new(); $scroll.VerticalScrollBarVisibility='Auto'
         $scroll.Padding=[Windows.Thickness]::new(12); $scroll.Content=$section[1]
         $tab.Content=$scroll; [void]$tabs.Items.Add($tab)

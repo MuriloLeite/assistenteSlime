@@ -1,0 +1,416 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+
+// Somente a cópia do treino passa pela thread de baixa prioridade.
+public sealed class SlimeNight {
+  private readonly string moments, folder, modelPath, logPath;
+  private readonly int seed;
+  private readonly Queue<SlimeMoment> recent = new Queue<SlimeMoment>();
+  private readonly Stopwatch sinceAdjustment = new Stopwatch();
+  private volatile bool running;
+  private Thread worker;
+  private CancellationTokenSource source;
+  private SlimeNet installed;
+  private int losses;
+  public bool Running { get { return running; } }
+  public bool Cancelled { get; private set; }
+  public bool RolledBack { get; private set; }
+  public DateTime LastDay { get; private set; }
+  public string Summary { get; private set; }
+  public double AdjustmentMs { get; private set; }
+  public volatile SlimeWorldModel World;
+  public volatile double[] Dream;
+  public SlimeLineage Family { get; private set; }
+  private string ChildPath { get { return Path.Combine(folder,"filho.bin"); } }
+
+  public void BeginFamily(int generation, DateTime utc, SlimeNet model) {
+    Stop();
+    if (running) throw new InvalidOperationException("Aguarde o fim do treino.");
+    Directory.CreateDirectory(folder);
+    var parent = model ?? new SlimeNet(seed);
+    if (File.Exists(ChildPath)) {
+      try { Family=SlimeLineage.Load(ChildPath,generation,parent); return; }
+      catch (InvalidDataException) { }
+      catch (EndOfStreamException) { }
+      catch (ArgumentException) { }
+    }
+    Family=new SlimeLineage(ChildPath,generation,utc,parent,seed,model!=null);
+    Family.Save();
+  }
+
+  public bool EndFamily(DateTime utc) {
+    Stop();
+    if (running) throw new InvalidOperationException("Aguarde o fim do treino.");
+    if (Family==null) return false;
+    bool winner=Family.ChildWins(utc);
+    if (winner) {
+      Publish(Family.ChildCopy(),CancellationToken.None);
+      RolledBack=true;  // a troca exige uma avaliação nova da trava
+      World=null;
+      recent.Clear();
+    }
+    File.Delete(ChildPath);
+    Family=null;
+    return winner;
+  }
+
+  public void SaveFamily() {
+    if (Family!=null && !running) Family.Save();
+  }
+
+  public void ClearFamily() {
+    Stop();
+    if (running) return;
+    Family=null;
+    File.Delete(ChildPath);
+  }
+  private readonly long[] movementSince = new long[SlimeMind.ActionSlots];
+  public void SetMovement(int slot, long since) {
+    if (running || slot < SlimeMind.FirstMovement || slot >= SlimeMind.ActionSlots)
+      throw new InvalidOperationException("Treino em andamento ou posição inválida.");
+    movementSince[slot] = since;
+    if (Family!=null) Family.ClearMovement(slot);
+    World = null;
+    recent.Clear();
+  }
+
+  private void ResetOldMovements(SlimeNet net, long fileTime) {
+    for (int i = SlimeMind.FirstMovement; i < movementSince.Length; i++)
+      if (movementSince[i] > fileTime) net.ClearMovement(i);
+  }
+  private int uneasy;
+
+  public bool TakeUneasy() {
+    return Interlocked.Exchange(ref uneasy, 0) != 0;
+  }
+
+  public void Wake() {
+    if (running) source.Cancel();
+    Dream = null;
+  }
+
+  public SlimeNight(string moments, string folder, int seed) {
+    this.moments = moments;
+    this.folder = folder;
+    this.seed = seed;
+    modelPath = Path.Combine(folder, "atual.bin");
+    logPath = Path.Combine(folder, "noite.txt");
+    Summary = "Ainda não houve treino noturno.";
+    if (File.Exists(logPath)) {
+      try {
+        string[] lines = File.ReadAllLines(logPath);
+        DateTime date;
+        int count;
+        if (lines.Length == 3 && DateTime.TryParseExact(lines[0], "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out date) &&
+            int.TryParse(lines[1], out count) && count >= 0 && count <= 2) {
+          LastDay = date;
+          losses = count;
+          Summary = lines[2];
+        }
+      } catch (IOException) { Summary = "Não consegui ler o registro da última noite."; }
+        catch (UnauthorizedAccessException) { Summary = "Sem acesso ao registro da última noite."; }
+    }
+  }
+
+  public void Tick(DateTime utc, double idleSeconds, bool onPower) {
+    if (!(idleSeconds >= 600) || !onPower) {
+      Wake();
+      return;
+    }
+    if (running || LastDay >= utc.Date || installed != null) return;
+    if (source != null) source.Dispose();
+    source = new CancellationTokenSource();
+    Cancelled = false;
+    RolledBack = false;
+    running = true;
+    worker = new Thread(() => Work(utc.Date, source.Token));
+    worker.IsBackground = true;
+    worker.Priority = ThreadPriority.BelowNormal;
+    worker.Start();
+  }
+
+  public void Stop() {
+    if (running) {
+      source.Cancel();
+      worker.Join(1000);
+    }
+  }
+
+  public SlimeNet TakeInstalled() {
+    if (running) return null;
+    SlimeNet result = installed;
+    installed = null;
+    return result;
+  }
+
+  internal static void WriteAtomic(string path, byte[] data, string backup, CancellationToken stop) {
+    string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+    try {
+      using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+        file.Write(data, 0, data.Length);
+        file.Flush(true);
+      }
+      stop.ThrowIfCancellationRequested();
+      if (File.Exists(path)) File.Replace(temp, path, backup);
+      else File.Move(temp, path);
+    } finally {
+      File.Delete(temp);
+    }
+  }
+
+  private void Finish(DateTime date, string status) {
+    Directory.CreateDirectory(folder);
+    string label = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    string message = label + " · " + status;
+    WriteAtomic(logPath, Encoding.UTF8.GetBytes(label + "\n" + losses + "\n" + message), null, CancellationToken.None);
+    Summary = message;
+    LastDay = date;
+  }
+
+  private string[] Archives() {
+    string[] files = Directory.GetFiles(folder, "anterior-*.bin");
+    Array.Sort(files, StringComparer.Ordinal);
+    return files;
+  }
+
+  private void Publish(SlimeNet net, CancellationToken stop) {
+    Directory.CreateDirectory(folder);
+    string backup = Path.Combine(folder, "anterior-" + DateTime.UtcNow.Ticks.ToString("D19", CultureInfo.InvariantCulture) + ".bin");
+    byte[] data = net.Save();
+    stop.ThrowIfCancellationRequested();
+    WriteAtomic(modelPath, data, backup, stop);
+    installed = net;
+    string[] files = Archives();
+    for (int i = 0; i < files.Length-5; i++) File.Delete(files[i]);
+  }
+
+  private bool Restore(CancellationToken stop) {
+    string[] files = Archives();
+    for (int i = files.Length-1; i >= 0; i--) {
+      byte[] data = File.ReadAllBytes(files[i]);
+      SlimeNet previous;
+      try { previous = SlimeNet.Parse(data); }
+      catch (InvalidDataException) { continue; }
+      ResetOldMovements(previous, File.GetLastWriteTimeUtc(files[i]).Ticks);
+      data = previous.Save();
+      stop.ThrowIfCancellationRequested();
+      WriteAtomic(modelPath, data, null, stop);
+      installed = previous;
+      File.Delete(files[i]);
+      return true;
+    }
+    return false;
+  }
+
+  internal void CheckCandidate(DateTime date, SlimeNet candidate, double baseline, double score,
+                               CancellationToken stop, string detail) {
+    stop.ThrowIfCancellationRequested();
+    if (score <= baseline) {
+      Publish(candidate, stop);
+      losses = 0;
+      uneasy = 0;
+      Finish(date, "Rede aprovada. " + detail);
+      return;
+    }
+    uneasy = 1;
+    if (losses >= 2) {
+      bool restored = Restore(stop);
+      RolledBack = restored;
+      losses = 0;
+      Finish(date, (restored ? "Três noites piores. Voltei à rede anterior. " :
+          "Três noites piores. Mantive a rede atual, sem versão anterior disponível. ") + detail);
+    } else {
+      losses++;
+      Finish(date, "Mantive a rede atual. Noites piores seguidas: " + losses + " de 3. " + detail);
+    }
+  }
+
+  private void Work(DateTime date, CancellationToken stop) {
+    var clock = Stopwatch.StartNew();
+    try {
+      var train = new List<SlimeMoment[]>();
+      var validation = new List<SlimeMoment[]>();
+      if (Directory.Exists(moments)) {
+        string[] files = Directory.GetFiles(moments, "*.bin");
+        Array.Sort(files, StringComparer.Ordinal);
+        foreach (string file in files) {
+          stop.ThrowIfCancellationRequested();
+          DateTime day;
+          if (!DateTime.TryParseExact(Path.GetFileNameWithoutExtension(file), "yyyy-MM-dd",
+              CultureInfo.InvariantCulture, DateTimeStyles.None, out day) || day >= date) continue;
+          SlimeMoment[] values = SlimeMoments.Read(file);
+          if (values.Length < 2) continue;
+          foreach (SlimeMoment m in values) {
+            if (m.Time.Date != day || m.Situation >= 12) throw new InvalidDataException("Dia inválido.");
+            if (m.Act >= SlimeMind.FirstMovement && m.Act < SlimeMind.ActionSlots &&
+                (movementSince[m.Act] == 0 || m.Time.Ticks < movementSince[m.Act])) {
+              m.Act = 255;
+              m.Reward = double.NaN;
+            }
+          }
+          if (day < date.AddDays(-7)) train.Add(values);
+          else validation.Add(values);
+        }
+      }
+      stop.ThrowIfCancellationRequested();
+      if (train.Count == 0 || validation.Count != 7) {
+        Finish(date, "Aguardando histórico. Preciso de sete dias completos para comparar e de dias anteriores para treinar.");
+        return;
+      }
+      SlimeNet original = File.Exists(modelPath) ? SlimeNet.Parse(File.ReadAllBytes(modelPath)) : new SlimeNet(seed);
+      ResetOldMovements(original, File.Exists(modelPath) ? File.GetLastWriteTimeUtc(modelPath).Ticks : 0);
+      SlimeNet candidate = SlimeNet.Parse(original.Save());
+      TimeSpan limit = TimeSpan.FromMinutes(10);
+      var options = new TrainOptions {TodayUtc=date, Seed=seed, TimeLimit=limit-clock.Elapsed};
+      options.Replay = m => Dream = new[] {m.State[0],m.State[1],0.0,0.0};
+      if (options.TimeLimit <= TimeSpan.Zero) throw new TimeoutException();
+      var report = SlimeTrainer.Run(candidate,train.ToArray(),options,stop);
+      stop.ThrowIfCancellationRequested();
+      if (report.TimedOut) throw new TimeoutException();
+      if (report.Batches == 0) {
+        Finish(date, "Sem exemplos de treino.");
+        return;
+      }
+      SlimeNet childOriginal=null, childCandidate=null;
+      if (Family!=null) {
+        childOriginal=Family.ChildCopy();
+        childCandidate=SlimeNet.Parse(childOriginal.Save());
+        options.Seed=Family.TrainingSeed;
+        options.TimeLimit=limit-clock.Elapsed;
+        if (options.TimeLimit<=TimeSpan.Zero) throw new TimeoutException();
+        var childReport=SlimeTrainer.Run(childCandidate,train.ToArray(),options,stop);
+        stop.ThrowIfCancellationRequested();
+        if (childReport.TimedOut) throw new TimeoutException();
+      }
+      var windows = new List<SlimeTrainer.Window>();
+      SlimeTrainer.Split(validation.ToArray(), date.AddDays(7), windows, new List<SlimeTrainer.Window>(),
+          () => stop.IsCancellationRequested || clock.Elapsed >= limit);
+      var old = new SlimeNet.Batch(original);
+      var next = new SlimeNet.Batch(candidate);
+      var childOld=childOriginal==null ? null : new SlimeNet.Batch(childOriginal);
+      var childNext=childCandidate==null ? null : new SlimeNet.Batch(childCandidate);
+      double childBaseline=0, childScore=0;
+      double baseline = 0, score = 0;
+      int count = 0;
+      foreach (var window in windows) {
+        stop.ThrowIfCancellationRequested();
+        if (clock.Elapsed >= limit) throw new TimeoutException();
+        var replay = window.Day[window.Start];
+        if (window.Count > 1) {
+          var actual = window.Day[window.Start+1];
+          double surprise = 0;
+          if (World != null && replay.Act < 24) {
+            World.Predict(replay.State,replay.Act);
+            surprise = World.Surprise(actual.State);
+          }
+          Dream = new[] {replay.State[0],replay.State[1],surprise,0.0};
+        }
+        baseline += old.Evaluate(window);
+        score += next.Evaluate(window);
+        if (childOld!=null) {
+          childBaseline+=childOld.Evaluate(window);
+          childScore+=childNext.Evaluate(window);
+        }
+        count += window.Count;
+      }
+      stop.ThrowIfCancellationRequested();
+      if (clock.Elapsed >= limit) throw new TimeoutException();
+      if (count == 0 || double.IsNaN(score+baseline) || double.IsInfinity(score+baseline))
+        throw new InvalidDataException("Validação inválida.");
+      if (score <= baseline && clock.Elapsed < limit) {
+        var world = new SlimeWorldModel(seed);
+        var recentDays = train.GetRange(Math.Max(0,train.Count-4), Math.Min(4,train.Count));
+        using (var budget = CancellationTokenSource.CreateLinkedTokenSource(stop)) {
+          budget.CancelAfter(limit-clock.Elapsed);
+          var history = recentDays.ToArray();
+          world.Train(history,4,budget.Token);
+          world = world.ValidateImagination(history,validation.ToArray(),budget.Token,frame => Dream = frame);
+        }
+        stop.ThrowIfCancellationRequested();
+        World = world;
+      }
+      candidate.Reset();
+      if (Family!=null) {
+        bool improves=childScore<=childBaseline && !double.IsInfinity(childScore);
+        stop.ThrowIfCancellationRequested();
+        Family.Install(score<=baseline ? candidate : original, improves ? childCandidate : null, score<=baseline);
+      }
+      string detail = String.Format(CultureInfo.GetCultureInfo("pt-BR"),
+          "{0} em {1:N2} s. Erro médio em sete dias: {2:N4} → {3:N4}.",
+          report.Batches == 1 ? "1 lote" : report.Batches + " lotes", clock.Elapsed.TotalSeconds, baseline/count, score/count);
+      if (score <= baseline && World != null)
+        detail += World.ImaginedTransitions > 0 ? " Imaginação aprovada: " + World.ImaginedTransitions + " passos." :
+                                                   " Mantive apenas os momentos reais.";
+      CheckCandidate(date, candidate, baseline, score, stop, detail);
+    } catch (OperationCanceledException) {
+      Cancelled = true;
+      Summary = "Treino interrompido. A rede continua como estava.";
+    } catch (TimeoutException) {
+      Summary = "Limite de dez minutos atingido. Mantive a rede atual.";
+      LastDay = date;
+    } catch (Exception) {
+      Summary = "Não consegui concluir o treino. Confira os arquivos de momentos e da rede.";
+      LastDay = date;
+    } finally {
+      Dream = null;
+      running = false;
+    }
+  }
+
+  public void Observe(SlimeMoment moment) {
+    if (Family!=null && !running) Family.Observe(moment);
+    if ((moment.Flags & 2) != 0 || (recent.Count > 0 && moment.Time < recent.Peek().Time))
+      recent.Clear();
+    if (recent.Count == 8) recent.Dequeue();
+    recent.Enqueue(moment);
+  }
+
+  public bool Adjust(SlimeInstinct instinct) {
+    if (running || instinct == null || !instinct.HasModel || recent.Count < 2 ||
+        (sinceAdjustment.IsRunning && sinceAdjustment.Elapsed.TotalSeconds < 60)) return false;
+    sinceAdjustment.Restart();
+    bool applied = instinct.net.AdjustHeads(recent.ToArray(), sinceAdjustment);
+    AdjustmentMs = sinceAdjustment.Elapsed.TotalMilliseconds;
+    return applied;
+  }
+}
+
+public sealed partial class SlimeNet {
+  // Ajuste transitório da saída. O treino noturno lê a versão validada do disco.
+  internal bool AdjustHeads(SlimeMoment[] moments, Stopwatch clock) {
+    int start = moments.Length-1;
+    while (start > 0 && (moments[start].Flags & 2) == 0 &&
+           moments[start].Time >= moments[start-1].Time &&
+           (moments[start].Time-moments[start-1].Time).TotalSeconds <= 60) start--;
+    int count = moments.Length-start;
+    if (count < 2) return false;
+    var window = new SlimeTrainer.Window { Day=moments, Start=start, Count=count, End=moments.Length };
+    var scratch = (double[])memory.Clone();
+    var gradient = new double[Outputs*Head];
+    var error = new double[Outputs];
+    try {
+      Reset();
+      for (int i = start; i < moments.Length; i++) {
+        if (clock.ElapsedMilliseconds >= 45) return false;
+        Forward(moments[i].State, step);
+        Batch.Loss(window, i, step.Output, error);
+        for (int k = 0; k < Outputs; k++) {
+          if (error[k] == 0) continue;
+          int offset = k*Head;
+          for (int j = 0; j < Units; j++) gradient[offset+j] += error[k]*memory[j];
+          gradient[offset+Units] += error[k];
+        }
+      }
+      if (clock.ElapsedMilliseconds >= 45) return false;
+      for (int i = 0; i < gradient.Length; i++)
+        weights[3*Gate+i] -= 0.0001 * Math.Max(-1.0, Math.Min(1.0, gradient[i]/count));
+      return true;
+    } finally { Array.Copy(scratch, memory, Units); }
+  }
+}

@@ -74,14 +74,22 @@ class Claude:
 
     def _preparar(self, tipo, sistema, mensagens, ferramentas, esquema):
         """Devolve (pedido, frase de recusa)."""
+        if tipo in ('pesquisa', 'pesquisa_espontanea') and self.portao.chaves['internet'] is not True:
+            return None, 'A internet está desligada.'
         if self.portao.decidir('claude', tipo, 1, False) != 'livre':
             return None, 'Estou dormindo.' if self.portao.chaves['dormindo'] else 'O Claude está desligado. É `claude on`.'
+        if tipo in ('trabalho', 'arquivo') and (self.portao.chaves['privacidade'] != 'aberto' or self.portao.chaves['escondido']):
+            return None, 'Só posso enviar tarefas e arquivos com privacidade aberta e o Slime visível.'
+        if tipo == 'opiniao_espontanea' and (self.portao.chaves['privacidade'] != 'aberto'
+                                           or not self.portao.chaves.get('opinioes') or self.portao.chaves['escondido']):
+            return None, 'A opinião espontânea está desligada.'
         if tipo in EXIGE_RESUMO and self.portao.chaves['privacidade'] == 'fechado':
             return None, 'Com a privacidade fechada, isso não sai.'
         saida = {'effort': ESFORCO.get(tipo, 'medium')}
         if esquema:
             saida['format'] = {'type': 'json_schema', 'schema': esquema}
-        pedido = dict(model=MODELO, max_tokens=MAX_SAIDA, thinking={'type': 'adaptive'}, output_config=saida,
+        pedido = dict(model=MODELO, max_tokens=1024 if tipo == 'decidir' else MAX_SAIDA,
+                      thinking={'type': 'adaptive'}, output_config=saida,
                       system=[{'type': 'text', 'text': _limpo(sistema), 'cache_control': {'type': 'ephemeral'}}],
                       messages=_limpo(mensagens))
         if ferramentas:
@@ -92,15 +100,17 @@ class Claude:
 
     def _reservar(self, tipo, pedido, fator=1.0):
         tokens = len(json.dumps(pedido, ensure_ascii=False).encode('utf-8')) // 2   # pior caso
-        return self.energia.reservar(tipo, _custo(0, MAX_SAIDA, escrita=tokens, fator=fator))
+        buscas = sum(t.get('max_uses', 0) for t in pedido.get('tools', []) if t.get('name') == 'web_search')
+        return self.energia.reservar(tipo, _custo(0, pedido['max_tokens'], escrita=tokens, fator=fator) + buscas * 0.01)
 
     def _registrar(self, reserva, pedido, uso, fator=1.0):
         entrada, saida = uso.input_tokens, uso.output_tokens
         leitura = uso.cache_read_input_tokens or 0
         escrita = uso.cache_creation_input_tokens or 0
-        custo = _custo(entrada, saida, leitura, escrita, fator)
-        self.banco.executar('update envios set modelo=?,tokens_entrada=?,tokens_saida=?,tokens_cache=? where id=?',
-                            (MODELO, entrada, saida, leitura, reserva.id))
+        buscas = getattr(getattr(uso, 'server_tool_use', None), 'web_search_requests', 0) or 0
+        custo = _custo(entrada, saida, leitura, escrita, fator) + buscas * 0.01
+        self.banco.executar('update envios set modelo=?,tokens_entrada=?,tokens_saida=?,tokens_cache=?,buscas=? where id=?',
+                            (MODELO, entrada, saida, leitura, buscas, reserva.id))
         self.energia.acertar(reserva, custo)
         return custo
 
@@ -141,6 +151,8 @@ class Claude:
                 logging.warning('envio falhou: %s %s', type(erro).__name__, getattr(erro, 'status_code', ''))
                 # sem resposta do servidor não há cobrança; queda do processo mantém a reserva
                 self.energia.acertar(reserva, 0.0)
+                if tipo.startswith('pesquisa') and getattr(erro, 'status_code', None) == 400 and '20260318' in str(erro):
+                    return Resposta(falha='Versão da ferramenta recusada.', parou_por='versao_web')
                 return Resposta(falha=_frase(erro))
             return self._ler(msg, self._registrar(reserva, pedido, msg.usage), esquema)
         except Exception:

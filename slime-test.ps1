@@ -40,11 +40,33 @@ function Invoke-ForcedStep {
             'xp*'       { $q.xp = [double]$step.Substring(2); $q.lvl = Get-Lvl; break }
             'alert*'    { Queue-Alert 'Teste de alerta' $step.Substring(5); break }
             'cmd*'      { Run-Cmd ($step.Substring(3) -replace '_',' '); break }
+            'movementtest' {
+                $q.h=0; $q.vh=0; $q.drag=$false; $q.ctx=''; $q.observeWindow=$false; $q.contextQuiet=$false
+                Update-Silence
+                Set-State 'idle'
+                $moves=ConvertFrom-Json '[{"faz":"pular","forca":1,"dura":1},{"faz":"brilhar","forca":0.7,"dura":2}]'
+                $slot=Install-SlimeMovement $moves
+                Run-Cmd "movimento $slot"
+                Add-Content "$env:TEMP\slime-force.log" "$fr movement:started=$($q.st -eq 'movement')"
+                break
+            }
+            'movementstop' {
+                Set-State 'startle'
+                Add-Content "$env:TEMP\slime-force.log" "$fr movement:interrupted=$(-not $q.movement)"
+                break
+            }
             'form*'     { $q.mform = [int]$step.Substring(4); Set-State 'morph'; break }
             'hide'      {   # os quadros param enquanto ele está escondido, então tudo é conferido no mesmo passo
+                # Este cenário testa a notificação fora de reuniões e vídeos.
+                $observing = $q.observeWindow
+                $q.observeWindow = $false
+                $q.contextQuiet = $false
+                $q.ctx = ''
+                Update-Silence
                 Run-Cmd 'esconder'; Add-Rem ([DateTime]::Now.AddMinutes(-1)) 'teste'; Tick-Assistant; Tick-Assistant
                 $hidden = $cv.Visibility -eq 'Collapsed'; $told = @(Get-SlimePending $rem | Where-Object { -not $_.announced }).Count -eq 0 -and @(Get-SlimePending $rem).Count -eq 1
                 Run-Cmd 'aparecer'
+                $q.observeWindow = $observing
                 Add-Content "$env:TEMP\slime-force.log" "$fr hide:escondeu=$hidden,avisou=$told,voltou=$($cv.Visibility -eq 'Visible'),falando=$(-not $q.quiet)"; break
             }
             'hidetyping' {   # escondido os quadros param: "digitando" tem de vencer pelo relógio

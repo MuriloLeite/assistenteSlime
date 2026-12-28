@@ -2,6 +2,7 @@
 import datetime
 import json
 import os
+from local import ConversaLocal
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identidade.md'), encoding='utf-8') as _f:
     IDENTIDADE = _f.read()
@@ -35,10 +36,12 @@ class Conversa:
         portao.acao('criar_lembrete', 2)
         self.agenda = {}
         self._ids = 0
+        self.local = ConversaLocal(self)
         self._nova()
         self._retomar()
 
     def _nova(self):
+        self.local.limpar()
         self.mensagens, self.ditos, self.linha, self.fim = [], set(), None, None
         self.privacidade = self.portao.chaves['privacidade']
         self.nao_guardar = False
@@ -64,9 +67,10 @@ class Conversa:
         self._ids += 1
         self.enviar('intencao', id=f'c{self._ids}', quer=quer, texto=texto, urgencia=1.0, validade=600, porque=porque, **campos)
 
-    def responder(self, id, texto, modo):
+    def responder(self, id, texto, modo, contexto=None):
         if self.corrigindo:
             self.fatos.corrigir(self.corrigindo, texto)
+            self._nova()
             self.corrigindo = None
             return self._falar('Corrigido.')
         trocas = sum(1 for m in self.mensagens if m['role'] == 'user' and m['content'][-1]['type'] == 'text')
@@ -75,7 +79,12 @@ class Conversa:
             self._nova()
         self.enviar('pensando', id=id, ligado=True)
         try:
-            self._falar(self._trocar(texto, modo))
+            if contexto is not None:
+                resposta = self.local.responder(texto, contexto, modo)
+                if not self.portao.chaves['dormindo']:
+                    self._falar(resposta, self.local.fonte or 'você me perguntou localmente')
+            else:
+                self._falar(self._trocar(texto, modo))
         finally:
             self.enviar('pensando', id=id, ligado=False)
 
@@ -125,9 +134,8 @@ class Conversa:
                 datetime.datetime.strptime(entrada['quando'], '%Y-%m-%d %H:%M')
                 if self.portao.decidir('criar_lembrete', entrada['texto'], 2, False) != 'avisar':
                     return 'não posso criar agora'
-                self.portao.registrar('criar_lembrete', entrada['texto'], 'você pediu', 'você')
                 self._falar(entrada['texto'], 'você pediu', 'criar_lembrete', quando=entrada['quando'])
-                return 'criado'
+                return 'Pedido enviado. A confirmação de gravação será mostrada pelo aplicativo.'
             if nome in ('ver_agenda', 'ver_tarefas') and self.privacidade == 'aberto':
                 return '\n'.join(self.agenda.get('lembretes' if nome == 'ver_agenda' else 'tarefas', [])) or 'vazio'
             return 'ferramenta indisponível'
@@ -139,6 +147,7 @@ class Conversa:
             fatos = self.fatos.listar()
             return self._falar('; '.join(f'{f.texto} ({f.origem}, {f.certeza:.0%})' for f in fatos) or 'Nada ainda.')
         if que == 'nao_guarda':
+            self.local.limpar()
             self.nao_guardar = True
             return self._falar('Certo. Nada desta conversa vira memória.')
         if que == 'limpar':

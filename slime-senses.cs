@@ -93,6 +93,7 @@ public sealed class SlimeSenses {
 }
 
 public sealed class SlimeMoment {
+  public const byte Disturbed = 16, Welcomed = 32;
   public DateTime Time;
   public byte Act = 255, Situation, Flags;   // marcas: 1 falou, 2 cortado, 4 evento, 8 já reduzido
   public double Reward = double.NaN;

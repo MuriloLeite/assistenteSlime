@@ -2,6 +2,17 @@
 # Chão atual: $gy0, $minX, $maxX (mudam quando ele sobe numa janela). Chão da tela: $floorY, $floorMinX, $floorMaxX.
 $floorY = $gy0; $floorMinX = $minX; $floorMaxX = $maxX
 $life = [Life]::new([Environment]::TickCount); $climate = [Climate]::new(); $perch = [Perch]::new()
+$point = [Terrain+Point]::new()
+function Start-SlimePoint([IntPtr]$window) {
+    if (-not $habitatOn -or -not $q.observeWindow -or $q.quiet -or $q.reducedMotion -or $q.dormindo -or
+        $q.st -notin 'idle','look' -or $q.drag -or $q.asking -or $senses.Typing -or $q.pomo -eq 'work') { return }
+    if (-not $ledgeSpec) {
+        $q.dipOrigin = $win.PointFromScreen([Windows.Point]::new(0,0))
+        $q.dipScale = ($win.PointFromScreen([Windows.Point]::new(1000,0)).X-$q.dipOrigin.X)/1000
+    }
+    [void]$point.Start($window)
+}
+$q.weatherFlex = 1.0
 $q.ledges = $null; $q.ledgesAt = 0; $q.noLandUntil = [int]::MinValue; $q.nextClimb = [DateTime]::Now.AddSeconds($rnd.Next(240, 720))
 $q.dipOrigin = [Windows.Point]::new(0, 0); $q.dipScale = 1.0; $q.forceNight = $null; $q.forceHeat = $null
 
@@ -107,10 +118,19 @@ function Update-SlimeBody {
     $vitals = Get-SlimeVitals
     $climate.Sample()
     $life.A = $vitals.arousal; $life.V = $vitals.valence
+    if ($mind) { $life.Confidence = $mind.Talk; $life.Emotion = $mind.Emotion }
     $life.Energy = [FX]::Clamp([math]::Min([double]$vitals.energy, $climate.Battery), 0, 1)
     $life.Heat = if ($null -ne $q.forceHeat) { $q.forceHeat } else { $climate.Heat }
-    $night = if ($null -ne $q.forceNight) { $q.forceNight } else { [DateTime]::Now.Hour -lt 5 }
-    $life.Night = [double][int]$night
+    $q.weatherFlex = 1.0
+    if ($q.cityWeather -and $q.cityWeather.validade -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { $q.cityWeather = $null }
+    if ($q.cityWeather -and $q.weather -and $q.internet -and -not $q.dormindo) {
+        $degrees = [double]$q.cityWeather.temperatura
+        $q.weatherFlex = [FX]::Clamp(1 + ($degrees-20)*0.012,0.72,1.25)
+        if ($q.cityWeather.chuva) { $q.amb = 'rain' } else { $q.amb = '' }
+    }
+    $dark = if ($null -ne $q.forceNight) { $q.forceNight } else { [DateTime]::Now.Hour -lt 5 }
+    $life.Night = [double][int]$dark
+    $life.Dream = if ($q.st -eq 'sleep' -and -not $q.reducedMotion -and $senses.IdleSeconds -ge 600 -and $night.Running) { $night.Dream } else { $null }
     $blob.skin = Get-SlimeSkin 0
     # o que viveu aparece na luz: maior a cada estágio, um ponto em órbita por hábito aprendido
     $blob.stage = [int]$vitals.stage; $blob.orbit = [int]$vitals.learned

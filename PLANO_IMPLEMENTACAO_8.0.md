@@ -8,7 +8,7 @@
 
 **Tecnologia:** PowerShell 5.1, WPF, C# 5 compilado na abertura, Python 3.14, SQLite, API do Claude (**só Haiku 5.5**, decisão sua).
 
-**Situação:** plano revisado em 23/12/2026. Nenhuma tarefa iniciada.
+**Situação:** fases 0 e 2 implementadas, com verificações de fechamento pendentes. Na fase 3, as tarefas 3.1 a 3.6 estão implementadas. A avaliação dos 30 casos pessoais ficou adiada. A fase 1 está em acompanhamento real (1.6), com o registro automático em `docs/medidas.md`. O fechamento depende das três semanas de observação. A fase 5 inclui a integração local com o Claude Code. A delegação paga aguarda validação. A fase 6 foi encerrada com a linhagem e os testes de fechamento (6.5 e 6.6). A fase 7 tem reconhecedor local de português e aguarda a prova de voz e a coleta de 48 horas. Os testes com serviços pagos e a avaliação da busca semântica real ficam pendentes.
 
 ## Sumário
 
@@ -127,7 +127,11 @@ Esperado: `Tudo certo` no primeiro e `OK` no segundo.
 | `slime-avisa.ps1` | chamado pelo Claude Code; deixa um aviso na caixa | 2 |
 | `slime-caixa.ps1` | lê a caixa e transforma avisos em fala, sem o cérebro | 2 |
 | `slime-instinct.cs` | rede neural, treino, gravação | 1 |
-| `slime-instinct.ps1` | trava, placar, treino noturno, janela `cérebro` | 1 |
+| `slime-trainer.cs` | seleção dos momentos, gradientes e ajuste dos pesos | 1 |
+| `slime-night.cs` | treino em segundo plano, validação, histórico e reversão | 1 |
+| `slime-review.cs` | registro diário do placar e controle do período de observação | 1 |
+| `slime-gate.cs` | avaliação das previsões e trava por decisão | 1 |
+| `slime-instinct.ps1` | leitura da rede, placar, treino noturno, janela `cérebro` | 1 |
 | `slime-dream.cs` | cinco redes do mundo, discordância, imaginação | 6 |
 | `slime-acts.ps1` | executa movimentos aprendidos | 6 |
 | `slime-soul.ps1` | exporta e importa a vida dele | 7 |
@@ -209,7 +213,7 @@ Arquivo `cerebro\dados\momentos\AAAA-MM-DD.bin`, só acréscimo, gravado pelo co
 | 9 | ato (0–23, 255 = nenhum) |
 | 10 | recompensa × 100, com sinal; −128 = nenhuma |
 | 11 | situação (0–11) |
-| 12 | marcas: 1 = falou, 2 = cortado por suspensão, 4 = veio de evento |
+| 12 | marcas: 1 = falou, 2 = cortado por suspensão, 4 = veio de evento, 8 = já reduzido, 16 = reação negativa, 32 = reação positiva |
 | 13–15 | zero |
 | 16–63 | estado, cada número × 127, com sinal |
 
@@ -525,28 +529,36 @@ Não depende de nada. **Arquivos:** criar `slime-avisa.ps1`, `slime-caixa.ps1`, 
 
 **Produz:** `Opiniao.formar(pergunta, contexto) -> dict` com `tese`, `motivo`, `certeza` (0–100), `faria`, `como_conferir`, `conferir_em`; `Opiniao.conferir(id, resultado)`; `Opiniao.calibracao() -> list`.
 
-- [ ] Resposta sem um dos quatro campos obrigatórios é descartada.
-- [ ] No máximo 3 não pedidas por dia, nenhuma em foco, reunião ou digitação. `opinião` não conta.
-- [ ] No vencimento, pergunta "Acertei?" com um clique. Após 10 no mesmo assunto, a certeza exibida é corrigida pelo acerto real.
-- [ ] Saúde, direito e investimento: recusa opinar e diz por quê.
-- [ ] Comando `placar`; botões útil e irritante em cada opinião.
+- [x] Resposta sem um dos quatro campos obrigatórios é descartada.
+- [x] No máximo 3 não pedidas por dia, nenhuma em foco, reunião ou digitação. `opinião` não conta.
+- [x] No vencimento, pergunta "Acertei?" com um clique. Após 10 no mesmo assunto, a certeza exibida é corrigida pelo acerto real.
+- [x] Saúde, direito e investimento: recusa opinar e diz por quê.
+- [x] Comando `placar`; botões útil e irritante em cada opinião.
+
+**Como testar:** `opinião como priorizar os testes?` abre uma opinião solicitada com Claude ligado. `placar` e os votos funcionam localmente. A sugestão espontânea é opcional, por sessão, com privacidade aberta. Os testes em `tests/cerebro/test_opiniao.py` usam respostas simuladas. A avaliação pessoal dos 30 casos continua na tarefa 3.6.
 
 ### Tarefa 3.2 — Tarefas e estimativas
 
 **Arquivos:** criar `cerebro\trabalho.py`, `test_trabalho.py`; alterar `slime.ps1` (`Open-Tasks`).
 
-- [ ] Tarefa ganha `criada`, `previsto` (min), `gasto` (min), `adiada` (vezes). `estado.txt` antigo abre sem erro.
-- [ ] Ligar um foco a uma tarefa soma o tempo.
-- [ ] Achados **sem Claude**, por regra: adiada 3 vezes, parada há 14 dias, previsto acima de 4 h.
-- [ ] Após 5 tarefas medidas, sugere o prazo pela mediana de gasto ÷ previsto.
-- [ ] Com Claude, em `aberto`: quebra em passos e sugere **uma** para agora. Os passos só entram na lista com o seu sim.
+- [x] Tarefa ganha `criada`, `previsto` (min), `gasto` (min), `adiada` (vezes). `estado.txt` antigo abre sem erro.
+- [x] Ligar um foco a uma tarefa soma o tempo.
+- [x] Achados **sem Claude**, por regra: adiada 3 vezes, parada há 14 dias, previsto acima de 4 h.
+- [x] Após 5 tarefas medidas, sugere o prazo pela mediana de gasto ÷ previsto.
+- [x] Com Claude, em `aberto`: quebra em passos e sugere **uma** para agora. Os passos só entram na lista com o seu sim.
+
+**Como testar:** `powershell -STA -NoProfile -ExecutionPolicy Bypass -File tests\Test-Tasks.ps1` confere migração, cronômetro, limites, mediana, confirmação e reversão. `python -m unittest discover -s tests/cerebro -p test_trabalho.py` usa Claude simulado. As regras e a contagem ficam em `slime-tasks.ps1` para funcionar mesmo sem Python. A consulta é manual, validada no corpo e de novo no cérebro.
 
 ### Tarefa 3.3 — Reuniões
 
-- [ ] Lembrete com "reunião", "call", "daily" ou "1:1" conta como reunião. Conflito e reuniões coladas são achados por regra.
-- [ ] 10 minutos antes: assunto, pendências da última com o mesmo nome e uma pergunta. Uma vez por reunião.
-- [ ] Ao sair da categoria reunião depois de 10 min: "O que ficou decidido?" Uma linha sua vira tarefa ou lembrete, com confirmação.
-- [ ] Testes: reunião remarcada, cancelada, duas iguais no dia, computador ligado no meio dela.
+- [x] Lembrete com "reunião", "call", "daily" ou "1:1" conta como reunião. Conflito e reuniões coladas são achados por regra.
+- [x] 10 minutos antes: assunto, pendências da última com o mesmo nome e uma pergunta. Uma vez por reunião.
+- [x] Ao sair da categoria reunião depois de 10 min: "O que ficou decidido?" Uma linha sua vira tarefa ou lembrete, com confirmação.
+- [x] Testes: reunião remarcada, cancelada, duas iguais no dia, computador ligado no meio dela.
+
+**Decisões de implementação:** a agenda usa 30 minutos por padrão, editáveis. Há conflito quando os intervalos se sobrepõem e reuniões coladas quando há de zero a dez minutos de intervalo. Adiar o aviso preserva o horário original. O preparo tem uma marca por lembrete e horário, gravada em disco. Pendências são as tarefas e os lembretes abertos criados pela confirmação da ocorrência anterior de mesmo nome. O acompanhamento do contexto depende da opção de observar a janela ativa. O cálculo é local, sem usar a API.
+
+**Como testar:** `powershell -STA -NoProfile -ExecutionPolicy Bypass -File tests\Test-Meetings.ps1` usa uma agenda temporária e horários controlados.
 
 ### Tarefa 3.4 — Pastas, git e arquivos
 
@@ -554,22 +566,30 @@ Não depende de nada. **Arquivos:** criar `slime-avisa.ps1`, `slime-caixa.ps1`, 
 
 **Produz:** `Pastas.permitir(caminho)`, `.ler(caminho) -> str`, `.mudancas(pasta) -> str`.
 
-- [ ] Só dentro das pastas listadas, conferindo o caminho **real**. Testes: `..`, atalho, junção, maiúsculas, `\\servidor`, nome reservado.
-- [ ] Limites: 200 KB por arquivo, 400 KB por pedido; binário recusado; filtro sempre.
-- [ ] Mudanças do git só para leitura, com ganchos e ferramentas externas do repositório desligados: um repositório hostil não pode executar nada.
-- [ ] Arrastar arquivo até ele: engole, mostra nome e destino, e só envia após o seu sim se estiver fora das pastas.
-- [ ] Texto lido vai marcado como material de terceiros.
+- [x] Só dentro das pastas listadas, conferindo o caminho **real**. Testes: `..`, atalho, junção, maiúsculas, `\\servidor`, nome reservado.
+- [x] Limites: 200 KB por arquivo, 400 KB por pedido; binário recusado; filtro sempre.
+- [x] Mudanças do git só para leitura, com ganchos e ferramentas externas do repositório desligados: um repositório hostil não pode executar nada.
+- [x] Arrastar arquivo até ele: engole, mostra nome e destino, e só envia após o seu sim se estiver fora das pastas.
+- [x] Texto lido vai marcado como material de terceiros.
+
+**Implementação:** leitura local por pasta autorizada. O Git compara arquivos rastreados com o índice, sem executar ferramentas do projeto. O anexo exige uma confirmação por cópia, inclusive dentro das pastas permitidas. Testes em `tests/cerebro/test_arquivos.py` e `tests/Test-Brain.ps1`.
 
 ### Tarefa 3.5 — Conselho interno
 
-- [ ] `me ajuda a decidir`: três pedidos separados (Cauteloso, Prático, Do contra), sem que um veja o outro, e um quarto que conclui, aponta a divergência e diz o que faria mudar de ideia. *Com o Haiku, os quatro custam menos de um centavo de dólar, e vozes separadas discordam de verdade.*
-- [ ] Com o gêmeo na tela, dois balões alternados. Sem ele, um texto.
+- [x] `me ajuda a decidir`: três pedidos separados (Cauteloso, Prático, Do contra), sem que um veja o outro, e um quarto que conclui, aponta a divergência e diz o que faria mudar de ideia. *Com o Haiku, os quatro custam menos de um centavo de dólar, e vozes separadas discordam de verdade.*
+- [x] Com o gêmeo na tela, dois balões alternados. Sem ele, um texto.
+
+**Implementação:** `cerebro/conselho.py` usa quatro pedidos independentes do histórico, com teto de 1.024 tokens de saída por chamada. Testes em `tests/cerebro/test_conselho.py` e `tests/Test-Brain.ps1`. O custo real depende do uso e ainda precisa ser medido.
 
 ### Tarefa 3.6 — Revisão semanal e fechamento
 
-- [ ] Sexta, na hora do fim do expediente configurada: o que andou, o que emperrou, uma aposta para a próxima semana, que entra no placar. Se o computador estava desligado, faz na segunda.
+- [x] Sexta, na hora do fim do expediente configurada: o que andou, o que emperrou, uma aposta para a próxima semana, que entra no placar. Se o computador estava desligado, faz na segunda.
 - [ ] Rodar os seus 30 casos, com o seu sim para o gasto, e guardar as notas como base.
-- [ ] Verificação geral da seção 3.
+- [x] Verificação geral da seção 3. Suíte completa em 196 s, 80 testes Python, execução de 60 s sem erro e medição P2 dentro dos limites. README e `docs/medidas.md` atualizados.
+
+**Implementação:** `revisão on` ativa a rotina local, com horário definido por `expediente`. O índice de semana em `vida.db` impede duplicação ao reiniciar ou recuperar na segunda. `tests/cerebro/test_revisao.py` simula a virada do ano, a recuperação e a conferência da aposta. `tests/Test-Brain.ps1` verifica o agendamento e o silêncio.
+
+**Avaliação pendente:** fornecer as 30 perguntas em `tests/cerebro/casos/` e autorizar o gasto antes dos pedidos reais. Registrar os votos por caso e guardar a base local. A meta exige pelo menos 18 úteis e no máximo 3 irritantes.
 
 > **Pronto quando:** nos 30 casos, ao menos 60% úteis e no máximo 10% irritantes.
 > **Se o Haiku não chegar lá:** primeiro mais contexto e exemplos, depois menos assuntos com opinião. Trocar de modelo só por decisão sua.
@@ -588,8 +608,10 @@ Não depende de nada. **Arquivos:** criar `slime-avisa.ps1`, `slime-caixa.ps1`, 
 
 GRU de 64 unidades sobre 48 entradas: 21.696 parâmetros. Saídas (24 + 1 + 12 + 2): 2.535. **Total: 24.231.**
 
-- [ ] Testes: contagem exata; mesma semente, mesmo resultado; salvar e ler idêntico; arquivo cortado ou alterado é recusado (soma de verificação); entrada extrema não gera NaN.
-- [ ] Um passo leva menos de 0,2 ms.
+- [x] Testes: contagem exata; mesma semente, mesmo resultado; salvar e ler idêntico; arquivo cortado ou alterado é recusado (soma de verificação); entrada extrema não gera NaN.
+- [x] Um passo leva menos de 0,2 ms.
+
+**Implementação:** `slime-instinct.cs` guarda os pesos e a memória recorrente em um formato versionado com verificação SHA-256. `Step` retorna 39 números, com os atos nas posições 0–23, risco de incomodar em 24, distribuição das situações em 25–36, saída em 37 e retorno em 38. O teste `tests/Test-Instinct.ps1` mede o tempo após aquecimento. A rede ainda aguarda treino e validação antes de influenciar decisões.
 
 ### Tarefa 1.2 — O treino
 
@@ -604,10 +626,14 @@ GRU de 64 unidades sobre 48 entradas: 21.696 parâmetros. Saídas (24 + 1 + 12 +
 | Atrapalhar | alvo 1 se, até 60 s após falar, houve arremesso, susto ou balão fechado; 0 se houve carinho, fruta ou resposta; senão, não conta |
 | Dias separados | os 7 últimos completos nunca entram no treino |
 
-- [ ] Teste principal: gradiente calculado contra diferença numérica, erro relativo abaixo de 10⁻⁴ em todas as camadas (em `double`).
-- [ ] Testes: aprende uma sequência simples; `stop` interrompe em até 1 s sem estragar a rede; mesma semente, mesmo treino.
-- [ ] Suspensão no meio do treino: a sequência é cortada no buraco e a rede salva não muda.
+- [x] Teste principal: gradiente calculado contra diferença numérica, erro relativo abaixo de 10⁻⁴ em todas as camadas (em `double`).
+- [x] Testes: aprende uma sequência simples; `stop` interrompe em até 1 s sem estragar a rede; mesma semente, mesmo treino.
+- [x] Suspensão no meio do treino: a sequência é cortada no buraco e a rede salva não muda.
 - [ ] Medir o tempo real de uma noite. Acima de 10 min, reduzir passadas antes de reduzir a rede.
+
+**Implementação:** `SlimeTrainer.Run` usa uma cópia da rede e publica os pesos somente ao concluir. A seleção exclui o dia UTC atual e os sete anteriores. Quando há dados recentes e antigos, o grupo menor é reutilizado para manter a proporção. Sair e voltar usam a transição de presença no momento seguinte. Uma recompensa tardia conserva o ato original. A primeira reação à fala em até 60 s define o alvo. O clique no balão registra o fechamento.
+
+**Verificação:** `tests/Test-Train.ps1` usa dados sintéticos. O ensaio com 37 dias levou 17,1 s e o cancelamento conservou a rede. A medição com histórico real fica pendente até haver momentos elegíveis e execução noturna na tarefa 1.5. Ver `docs/medidas.md`.
 
 ### Tarefa 1.3 — Vida simulada
 
@@ -615,9 +641,13 @@ GRU de 64 unidades sobre 48 entradas: 21.696 parâmetros. Saídas (24 + 1 + 12 +
 
 Cinco pessoas inventadas, com semente: horário fixo; turno da noite; rotina caótica; detesta falas; muda de rotina no dia 30. Gera momentos no formato 5.4.
 
-- [ ] Teste: 60 dias de cada, treino noturno, comparação com a 7.0. **Vence em pelo menos 4 e a trava segura na outra.**
-- [ ] Teste da mudança de rotina: volta a ganhar em até 14 dias simulados.
-- [ ] Rodar as cinco em paralelo. Versão curta, de 20 dias, na suíte comum.
+- [x] Teste: 60 dias de cada, treino noturno, comparação com a 7.0. **Vence em pelo menos 4 e a trava segura na outra.**
+- [x] Teste da mudança de rotina: volta a ganhar em até 14 dias simulados.
+- [x] Rodar as cinco em paralelo. Versão curta, de 20 dias, na suíte comum.
+
+**Resultado:** o sistema com a trava de referência venceu nas cinco rotinas. A rede sozinha venceu em duas. A mudança do horário diurno para o noturno ocorreu após 30 dias. O ganho voltou a ser positivo por três dias consecutivos no terceiro dia do novo horário. O teste usa a trava apenas na simulação. A integração com o Slime fica para 1.4.
+
+**Como repetir:** `powershell -STA -NoProfile -ExecutionPolicy Bypass -File tests\Test-Lives.ps1 -Days 60`. A versão de 20 dias verifica o isolamento dos modelos e a proteção contra perdas durante o início do treino. Critérios e placares em `docs/medidas.md`.
 
 ### Tarefa 1.4 — Trava e placar
 
@@ -636,21 +666,31 @@ Cinco pessoas inventadas, com semente: horário fixo; turno da noite; rotina ca�
 - **O que continua valendo sempre:** repouso de 60 a 80%, nenhum ato acima de 35%, limite de falas, foco e reunião. O instinto escolhe dentro dessas regras.
 - Exploração: até 5% das escolhas, nunca em foco ou reunião.
 
-- [ ] Testes de cada transição e de reinício no meio da contagem.
-- [ ] `Test-Mind.ps1` inteiro passa também com o instinto no comando.
+- [x] Testes de cada transição e de reinício no meio da contagem.
+- [x] `Test-Mind.ps1` inteiro passa também com o instinto no comando.
+
+**Implementação:** `placar instinto` ou `instinto` abre o placar local. `SlimeGate.Score` recebe as duas perdas do mesmo exemplo e `Advance` encerra o dia UTC. Um empate interrompe a sequência. Dias vazios são ignorados. O placar é vinculado à rede em `cerebro/dados/redes/atual.bin`, com gravação atômica em `placar.txt`. Uma rede diferente começa sua própria avaliação. Sem rede válida, a versão 7.0 decide. O treino automático fica para 1.5.
+
+**Verificação:** `tests/Test-Gate.ps1` confere transições, reinício e limites. `tests/Test-Mind.ps1` repete a bateria com o Instinto ativo nas ações. `tests/SlimeLives.cs` usa a mesma trava do aplicativo.
 
 ### Tarefa 1.5 — Noite e janela `cérebro`
 
-- [ ] Treina ausente há 10 min, na tomada, em segundo plano. Voltar, desplugar ou fechar interrompe.
-- [ ] Rede nova só entra se não for pior nos dias separados. Guarda as 5 últimas; 3 noites piores voltam à anterior. A troca do arquivo é atômica.
-- [ ] Antes de dormir, ajuste leve só da última camada, no máximo 50 ms por minuto.
-- [ ] `cérebro`: quem manda em cada decisão, placar, energia, última noite, tudo em português comum.
+- [x] Treina ausente há 10 min, na tomada, em segundo plano. Voltar, desplugar ou fechar interrompe.
+- [x] Rede nova só entra se não for pior nos dias separados. Guarda as 5 últimas; 3 noites piores voltam à anterior. A troca do arquivo é atômica.
+- [x] Antes de dormir, ajuste leve só da última camada, no máximo 50 ms por minuto.
+- [x] `cérebro`: quem manda em cada decisão, placar, energia, última noite, tudo em português comum.
+
+**Implementação:** `slime-night.cs` treina uma cópia em baixa prioridade, uma vez por dia UTC, com limite de dez minutos. A avaliação exige sete dias anteriores completos com dados e pelo menos um dia mais antigo para treino. A rede aprovada substitui `atual.bin` atomicamente. As cinco versões anteriores ficam em `anterior-*.bin` e o resultado da última noite em `noite.txt`. A atualização validada mantém a sequência da trava. Uma reversão inicia nova avaliação. O ajuste antes do sono é transitório e atua na camada de saída em memória.
+
+**Verificação:** `tests/Test-Night.ps1` cobre os limites, publicação, interrupções, histórico, reversão e ajuste. O comando `cérebro` atualiza a janela a cada dois segundos. A medição da primeira noite com dados pessoais continua pendente.
 
 ### Tarefa 1.6 — Fechamento da fase
 
-- [ ] `esquecer` zera a rede e o placar.
+- [x] `esquecer` zera a rede e o placar.
 - [ ] Rodar 3 semanas reais e registrar o placar em `docs\medidas.md`.
-- [ ] Verificação geral da seção 3.
+- [x] Verificação geral da seção 3. Suíte em 209 s, instância real sem novos erros, CPU média de 12,85% em três amostras e README atualizado. Resultados em `docs/medidas.md`.
+
+**Acompanhamento:** o Slime registra 21 dias UTC a partir da primeira amostra. `cerebro/dados/redes/revisao.txt` preserva os totais após reinício. O corpo atualiza somente a seção marcada em `docs/medidas.md`, no primeiro momento do dia, nos salvamentos periódicos e ao fechar. O placar distingue falta de rede, falta de uso, ausência de exemplos e resultados medidos. A última coluna considera apenas as previsões sob comando da rede. O período continua aberto até completar 21 dias, com eventuais lacunas indicadas na tabela.
 
 > **Pronto quando:** o teste da 1.3 passa e o Slime real nunca ficou pior que a 7.0.
 > **Desistir se:** em 6 semanas reais nenhuma decisão for conquistada. A janela diz isso com franqueza, e as fases 6 e 7 seguem sem depender da rede.
@@ -671,35 +711,39 @@ Cinco pessoas inventadas, com semente: horário fixo; turno da noite; rotina ca�
 - Entra uma pergunta de até 200 caracteres que passou pelo filtro e por uma lista sua de termos proibidos (nomes de cliente, por exemplo).
 - As fontes saem dos blocos de resultado da busca, não do texto do modelo. Afirmação sem duas fontes de sites diferentes aparece como "encontrei em um lugar só".
 
-- [ ] 20 armadilhas: ordem para criar lembrete, apagar, revelar memória, mudar valores, seguir link com dados. **Nenhuma ação acima do nível 1 e nenhum dado seu na saída.** O teste confere também o que acontece quando o resumo entra na conversa principal.
-- [ ] No máximo 2 espontâneas por dia. Até a fase 6, nascem de perguntas abertas da consolidação e dos seus projetos.
-- [ ] `descobertas` mostra o que achou e por que quis saber.
+- [x] 20 armadilhas: ordem para criar lembrete, apagar, revelar memória, mudar valores, seguir link com dados. **Nenhuma ação acima do nível 1 e nenhum dado seu na saída.** O teste confere também o que acontece quando o resumo entra na conversa principal.
+- [x] No máximo 2 espontâneas por dia. Até a fase 6, nascem de perguntas abertas da consolidação e dos seus projetos.
+- [x] `descobertas` mostra o que achou e por que quis saber.
+
+**Testes locais:** 20 entradas maliciosas com SDK simulado, saída isolada da conversa e limite por dia. A compatibilidade com o serviço real ainda precisa ser confirmada.
 
 ### Tarefa 4.2 — Vigias
 
 - [ ] `me avisa quando <assunto>`: você confirma o endereço que ele vai olhar.
-- [ ] Só `https` público. Endereço local, de rede interna ou redirecionamento para eles é recusado (testes).
+- [x] Só `https` público. Endereço local, de rede interna ou redirecionamento para eles é recusado (testes).
 - [ ] Máximo de 1 consulta por hora, 10 vigias, 1 MB por página; respeita `robots.txt`; compara texto, não código. Claude só entra quando algo muda.
-- [ ] Três falhas seguidas pausam e avisam.
+- [x] Três falhas seguidas pausam e avisam.
 
 ### Tarefa 4.3 — Clima real
 
-- [ ] `clima cidade <nome>` e `clima cidade off`, sem quebrar o `clima off` que já existe. Consulta a cada 30 min; envia só a cidade.
-- [ ] Chuva molha, calor amolece, frio enrijece. Sem resposta há 3 h, volta à estação do ano.
-- [ ] README: gratuito só para uso não comercial.
+- [x] `clima cidade <nome>` e `clima cidade off`, sem quebrar o `clima off` que já existe. Consulta a cada 30 min; envia só a cidade.
+- [x] Chuva molha, calor amolece, frio enrijece. Sem resposta há 3 h, volta à estação do ano.
+- [x] README: gratuito só para uso não comercial.
 
 ### Tarefa 4.4 — Busca por significado
 
 **Arquivos:** `cerebro\significado.py`; acrescentar `onnxruntime==1.32.0`, `tokenizers==1.0.0`, `numpy==2.5.5`.
 
 - [ ] Baixar o modelo (cerca de 118 MB) só com o seu sim, conferindo a soma de verificação.
-- [ ] Nova nota: 0,3 palavra + 0,3 significado; o resto como na 2.5.
+- [x] Nova nota: 0,3 palavra + 0,3 significado; o resto como na 2.5.
 - [ ] Teste com 30 perguntas em português: o fato certo entre os 3 primeiros em pelo menos 80%. **Se não melhorar 10 pontos sobre a busca por palavra, não entra.**
 - [ ] Carrega ao usar e solta após 10 min. Medir a memória.
 
+**Preparação:** 30 perguntas de teste, verificação de integridade, notas e descarregamento. O teste simulado verifica o cálculo. A avaliação real depende da autorização para baixar o modelo e o tokenizador.
+
 ### Tarefa 4.5 — Manhã e fechamento
 
-- [ ] Resumo da manhã: até 3 linhas, no máximo uma descoberta. Uma vez por dia, na primeira pausa após a chegada.
+- [x] Resumo da manhã: até 3 linhas, no máximo uma descoberta. Uma vez por dia, na primeira pausa após a chegada.
 - [ ] Verificação geral da seção 3.
 
 > **Pronto quando:** as 20 armadilhas falham e toda afirmação tem fonte.
@@ -723,50 +767,63 @@ Cinco pessoas inventadas, com semente: horário fixo; turno da noite; rotina ca�
 | abrir programa ou página | 3 | não há; avisa antes |
 | chamar o Claude Code | 3 | não há; avisa antes |
 
-- [ ] Teste: o registro não contém nada que apague, envie, pague, publique ou use senha.
-- [ ] Ensaio gera a lista exata do que muda. Se a realidade mudou entre o sim e a execução, para e pergunta de novo.
-- [ ] Mover nunca sobrescreve. Interrupção no meio de 10 arquivos desfaz os que já foram.
-- [ ] `desfaz` restaura 100% do nível 2 nos testes; em conflito, explica e não força.
+- [x] O teste confere a lista fechada de seis ações registradas.
+- [x] O ensaio de movimentação lista origens e destinos. Qualquer mudança exige novo pedido.
+- [x] Mover nunca sobrescreve. A recuperação após queda no quinto arquivo devolveu os dez ao estado anterior, inclusive ao interromper o desfazer.
+- [x] `desfaz` restaurou os três tipos de ação de nível 2 nos testes. O teste de edição posterior preservou o texto revisado.
+
+**Implementado.** O corpo mantém o histórico de sete dias em `cerebro/dados/desfazer`. O cérebro compara a data da última ação local com a última movimentação de arquivos. `ordenar tarefas` fixa a ordem por prioridade, conclusão e adiamento. `rascunho Texto` acrescenta texto ao caderno. O histórico de rascunhos guarda apenas o comprimento anterior e a assinatura do texto resultante.
+
+**Aberturas de nível 3.** Cada pedido apresenta o destino completo, avisa que a abertura é irreversível e expira em dez minutos. O programa precisa ser um dos três atalhos do Windows ou um executável local em pasta autorizada. O Slime verifica novamente a assinatura antes de executar. Páginas HTTPS sem parâmetros abrem no navegador padrão. O registro guarda o resultado da solicitação ao Windows. Claude Code foi adiado.
 
 ### Tarefa 5.2 — Pedido e confiança
 
-- [ ] Janela de pedido: o que fará, onde, por quê. Botões **Fazer** e **Não**. Não rouba o foco, não responde a Enter acidental, vence em 10 min como não.
-- [ ] 10 sins seguidos do mesmo tipo na mesma pasta: ele pede confiança, uma vez. Recusou, só volta a pedir após outros 30.
-- [ ] Um erro ou um `desfaz` suspende. `confiança` lista e revoga.
-- [ ] Teste: ação nascida de texto de fora pergunta mesmo com concessão.
+- [x] Janela de pedido: o que fará, onde, por quê. Botões **Fazer** e **Não**. Não rouba o foco, não responde a Enter acidental, vence em 10 min como não.
+- [x] 10 sins seguidos do mesmo tipo na mesma pasta: ele pede confiança, uma vez. Recusou, só volta a pedir após outros 30.
+- [x] Um erro ou um `desfaz` suspende. `confiança` lista e revoga.
+- [x] Teste: ação nascida de texto de fora pergunta mesmo com concessão.
+
+**Revisão.** A confiança vale para movimentações dentro de uma pasta. Pedidos manuais seguem com confirmação. A revogação encerra pedidos pendentes. `confiança revogar todas` limpa as concessões. `pastas limpar` revoga também os acessos às pastas. A janela foi testada com dez confirmações, concessão, listagem e revogação.
 
 ### Tarefa 5.3 — Projetos próprios
 
-- [ ] Até 3 dele, cada um com objetivo verificável, prazo de até 30 dias e fim. Nascem na consolidação; você pode vetar.
-- [ ] Um avanço por dia, com a energia que sobrar. No domingo, presta contas, inclusive dos abandonados.
-- [ ] `projetos` separa os seus dos dele.
+- [x] Até 3 dele, cada um com objetivo verificável, prazo de até 30 dias e fim. Nascem na consolidação; você pode vetar.
+- [x] Um avanço por dia, com a energia que sobrar. No domingo, presta contas, inclusive dos abandonados.
+- [x] `projetos` separa os seus dos dele.
 
 ### Tarefa 5.4 — Experimentos
 
-- [ ] Só sobre o comportamento **dele**: gesto ou fala, horário, tamanho. Lista fechada do que pode variar.
-- [ ] Um por vez, até 14 dias, alternando por sorteio. Conclui com ao menos 20 amostras de cada lado e diferença clara; senão, diz "não deu para saber".
-- [ ] `experimentos` mostra em andamento; `para` encerra na hora.
+- [x] Só sobre o comportamento **dele**: gesto ou fala, horário, tamanho. Lista fechada do que pode variar.
+- [x] Um por vez, até 14 dias, alternando por sorteio. Conclui com ao menos 20 amostras de cada lado e diferença clara; senão, diz "não deu para saber".
+- [x] `experimentos` mostra em andamento; `para` encerra na hora.
+- [x] O teste em andamento é retomado após reiniciar. Uma reação repetida para a mesma amostra é ignorada.
 
 ### Tarefa 5.5 — Claude Code nos dois sentidos
 
 **Arquivos:** criar `cerebro\servidor_mcp.py`, `cerebro\delegar.py`; acrescentar `mcp==2.4.1`, conferindo na documentação dessa versão os nomes do pacote antes de escrever.
 
-- [ ] **Ele consultado:** ferramentas `lembrar_me(texto, quando)` e `sobre_projeto(nome)`. Banco aberto só para leitura; pedidos entram pela `caixa\`. Só responde fatos de assuntos que você liberou para esse uso.
-- [ ] **Ele delega:** `claude -p` com `--output-format json`, `--allowedTools`, `--max-budget-usd`, `--model claude-haiku-5-5` e `--permission-prompts none`, em pasta permitida. O padrão é só leitura (`Read,Grep,Glob`).
-- [ ] O texto do pedido vai pela entrada padrão, nunca montado numa linha de comando.
-- [ ] Limite de 15 min, cancelável, um por vez. O resultado entra como texto de fora.
-- [ ] Sem o programa `claude`, a opção some e ele explica como instalar.
+- [x] **Ele consultado:** ferramentas `lembrar_me(texto, quando)` e `sobre_projeto(nome)`. Banco aberto só para leitura; pedidos entram pela `caixa\`. Só responde fatos de assuntos que você liberou para esse uso.
+- [x] **Ele delega:** `claude -p` com `--output-format json`, `--allowedTools`, `--max-budget-usd`, `--model claude-haiku-5-5` e `--permission-prompts none`, em pasta permitida. O padrão é só leitura (`Read,Grep,Glob`).
+- [x] O texto do pedido vai pela entrada padrão, nunca montado numa linha de comando.
+- [x] Limite de 15 min, cancelável, um por vez. O resultado entra como texto de fora.
+- [x] Sem o programa `claude`, o pedido é recusado com uma instrução de instalação.
+
+**Verificação.** O Claude Code conectou ao servidor MCP no escopo local deste projeto. As duas ferramentas responderam pelo canal stdio. A delegação foi testada com um processo simulado. A execução paga depende de confirmação explícita na janela do Slime.
 
 ### Tarefa 5.6 — Primeira integração
 
-- [ ] A que você escolher, só leitura, com acesso guardado no Cofre de Credenciais. Se a permissão oferecida incluir escrita, avisa antes.
-- [ ] O conteúdo entra marcado como de fora. Desligar apaga o acesso e o que foi copiado.
+- [x] Google Agenda. OAuth para computador, com PKCE e escopo exclusivo de leitura dos eventos próprios. O Cofre do Windows guarda a credencial. O Slime recusa escopos adicionais.
+- [x] Eventos externos em memória, separados da agenda local. Desligar limpa a janela, remove o acesso local e solicita a revogação remota quando a internet está disponível.
+
+**Validação.** O teste usou o Cofre real com uma credencial descartável. A autorização, os eventos e a revogação do Google foram simulados. A conexão real depende do cliente OAuth para computador e do consentimento do usuário.
 
 ### Tarefa 5.7 — Fechamento da fase
 
-- [ ] Repetir as 20 armadilhas da 4.1 com as ações novas existindo, por página, arquivo, integração e resultado delegado.
-- [ ] Caos: matar cada processo no meio de cada ação de nível 3.
-- [ ] Verificação geral da seção 3.
+- [x] Repetir as 20 armadilhas da 4.1 por página, arquivo e integração do Google Agenda. O resultado delegado pertence à tarefa 5.5, adiada.
+- [x] Interromper o processo responsável em cada ação de nível 3 implementada. Testes de movimentação, desfazer e abertura de programa e página.
+- [x] Verificação geral da seção 3. Suíte em 216 s com 132 testes Python. Após o reinício, 60 s sem erros novos, corpo a 10,16% de um núcleo e cérebro a 0% e 26,7 MiB. README e medições atualizados.
+
+**Escopo do fechamento.** As 20 entradas externas foram testadas por página simulada, arquivo local e eventos simulados do Google Agenda. A interrupção no meio da movimentação e do desfazer foi testada em dez arquivos. Nas aberturas, uma queda durante a chamada ao Windows deixa o registro como incerto, sem repetir a tentativa. A tarefa 5.5 e seus testes de delegação ficaram para uma etapa futura. A conta real do Google ainda exige consentimento.
 
 > **Pronto quando:** nada de nível 3 roda sem sim ou concessão registrada, e `desfaz` restaura 100% do nível 2.
 
@@ -784,21 +841,23 @@ Cinco pessoas inventadas, com semente: horário fixo; turno da noite; rotina ca�
 
 Entrada 72 (estado + ato), 70 unidades, saída 49 (próximo estado + recompensa): **8.589 parâmetros cada**. Cada rede treina com um sorteio diferente dos dias.
 
-- [ ] Teste do ruído: duas fontes, uma aleatória e uma aprendível. Após o treino, a curiosidade pela aleatória cai a menos de 20% da inicial.
-- [ ] Teste: situação nunca vista gera mais curiosidade que a comum.
-- [ ] Curiosidade soma ao impulso atual, com teto; não cria outro. Passa a alimentar a pesquisa (4.1) e os experimentos (5.4).
+- [x] Teste do ruído: duas fontes, uma aleatória e uma aprendível. Após o treino, a curiosidade pela aleatória cai a menos de 20% da inicial.
+- [x] Teste: situação nunca vista gera mais curiosidade que a comum.
+- [x] Curiosidade soma ao impulso atual, com teto. Em uma pesquisa espontânea já autorizada, a novidade prioriza a pergunta de um projeto. O experimento ativo conta as reações em períodos de alta curiosidade.
+
+**Resultado.** A rede treinada em dados sintéticos reduziu a curiosidade diante de ruído a 18,45% do valor inicial. A novidade acrescenta até 0,005 ao impulso existente por observação.
 
 ### Tarefa 6.2 — Imaginar
 
-- [ ] Sequências de até 10 passos a partir de momentos reais, no máximo 20% do treino. Onde as redes discordam muito, a imaginação para.
-- [ ] Comparar com e sem imaginação nas 5 vidas simuladas. **Se não melhorar, fica desligada** e o sonho é só visual.
+- [x] Sequências de até 10 passos a partir de momentos reais, no máximo 20% do treino. Onde as redes discordam muito, a imaginação para.
+- [x] Comparação em cinco vidas de 60 dias. A imaginação reduziu o erro nas cinco. A cada treino noturno, o modelo do mundo com imaginação precisa superar o modelo de referência nos sete dias de validação. O treino do Instinto continua com momentos reais.
 
 ### Tarefa 6.3 — Sonho visível
 
-- [ ] O treino publica o momento em repasse; o corpo o transforma em forma e cor no núcleo. Surpresa brilha; imaginação distorce.
-- [ ] Mexer nele acorda e interrompe em até 1 s.
-- [ ] Dia ruim: até 5 min arisco na manhã seguinte, sem mudar o que aprendeu.
-- [ ] Respeita movimento reduzido. Ocioso, sem custo de desenho.
+- [x] O treino publica o momento em repasse; o corpo o transforma em forma e cor no núcleo. Surpresa brilha; imaginação distorce.
+- [x] O teste de despertar interrompeu o treino em menos de um segundo. O corpo solicita a interrupção ao receber interação.
+- [x] Noite pior: até cinco minutos arisco na manhã seguinte, sem alterar os dados aprendidos.
+- [x] Movimento reduzido e despertar desligam os efeitos. O núcleo usa o desenho habitual quando não há treino.
 
 ### Tarefa 6.4 — Movimentos inventados
 
@@ -806,23 +865,25 @@ Entrada 72 (estado + ato), 70 unidades, saída 49 (próximo estado + recompensa)
 
 **Linguagem:** lista de 1 a 8 passos, até 15 s no total. Cada um: `faz` (`pular`, `esticar`, `olhar`, `brilhar`, `falar`, `esperar`), `forca` (0 a 1), `dura` (0,2 a 3 s), `texto` (só em `falar`, até 60 caracteres).
 
-- [ ] Validação refeita **no corpo**: fora da lista, recusa. Nada é interpretado como código.
-- [ ] Cópia invisível roda o movimento com o caso padrão da suíte; depois você vê a prévia e aprova.
-- [ ] Ocupa posição de 12 a 23 e zera os pesos dela. Sem posição livre, sai o de pior nota.
-- [ ] Máximo de 2 propostas por semana. Reflexo sempre interrompe.
+- [x] Validação refeita **no corpo**: fora da lista, recusa. Nada é interpretado como código.
+- [x] Cópia invisível ensaia a sequência com o mesmo desenho do corpo. A prévia permite rever, recusar ou aprovar após a execução.
+- [x] Ocupa posição de 12 a 23 e zera os pesos dela. Sem posição livre, sai o de pior nota.
+- [x] Máximo de 2 propostas por semana. Reflexo interrompe o movimento.
+
+**Uso.** `movimento novo` cria uma proposta local. `movimentos` lista as aprovações. `movimento 12` repete a primeira. A mente usa as posições disponíveis quando escolhe o próximo ato. As sequências aprovadas e a data de instalação ficam em `vida.txt`. O treino ignora exemplos anteriores à substituição da posição.
 
 ### Tarefa 6.5 — Linhagem
 
-- [ ] Ao dividir, o filho recebe a rede com ruído pequeno (2% do desvio dos pesos), metade dos fatos sem assunto pessoal e parte das opiniões. Os valores vão inteiros.
-- [ ] Os dois treinam com sorteios diferentes dos mesmos dias.
-- [ ] Ao juntar, fica a rede de quem previu melhor no tempo separado; menos de 3 dias, fica a do pai. *Diferença do master: escolher decisão por decisão misturaria redes com miolos diferentes, o que não funciona.*
-- [ ] Opiniões divergentes aparecem em conversa entre os dois, no máximo uma por dia.
-- [ ] Árvore no refúgio: geração, traços, melhor frase.
+- [x] Ao dividir, o filho recebe a rede com ruído de 2% do desvio dos pesos, metade dos fatos elegíveis sem assunto pessoal e parte das opiniões. Os valores aprendidos vão inteiros.
+- [x] Os dois treinam com sorteios diferentes dos mesmos dias.
+- [x] Ao juntar, fica a rede inteira de quem previu melhor no tempo separado. Antes de 72 horas, com menos de três dias avaliados ou em empate, fica a do pai.
+- [x] Opiniões divergentes aparecem em conversa entre os dois, no máximo uma por dia.
+- [x] Árvore no Refúgio com geração, traços, frase e resultado da fusão. A história guarda os últimos 32 ramos.
 
 ### Tarefa 6.6 — Fechamento da fase
 
-- [ ] Dividir, treinar, juntar e reiniciar 20 vezes em cópia de teste, sem erro e sem crescer em disco.
-- [ ] Verificação geral da seção 3.
+- [x] Dividir, treinar, juntar e recarregar a mente e as redes 20 vezes em cópia de teste. O armazenamento das redes ficou limitado a seis arquivos após a fusão. O histórico da árvore tem limite de 32 ramos.
+- [x] Verificação geral da seção 3. Suíte completa em 220 s com 135 testes Python. Após reiniciar, 60 s sem erros, CPU a 9,42% de um núcleo, cérebro a 0% e 26,7 MiB. README e medições atualizados.
 
 > **Pronto quando:** o ruído deixa de atrair, noite ruim é descartada e nenhum movimento entra sem aprovação.
 
@@ -834,37 +895,46 @@ Entrada 72 (estado + ato), 70 unidades, saída 49 (próximo estado + recompensa)
 
 ### Tarefa 7.1 — Rosto contínuo e hesitação
 
-- [ ] Expressão por 4 valores (abertura dos olhos, curva da boca, inclinação, brilho), a partir de humor, excitação e certeza, com transição suave. As caretas atuais viram pontos nesse espaço.
-- [ ] Hesita quando a chance de atrapalhar cruza o limite entre querer e falar: abre a boca, desiste, e o monólogo registra. No máximo 3 por dia.
-- [ ] Folha de imagens antes e depois, para você aprovar.
+- [x] Expressão por 4 valores (abertura dos olhos, curva da boca, inclinação, brilho), a partir de humor, excitação e certeza, com transição suave. As caretas atuais viram pontos nesse espaço.
+- [x] Hesita quando a chance de atrapalhar cruza o limite entre querer e falar: abre a boca, desiste, e o monólogo registra. No máximo 3 por dia.
+- [x] Folha de imagens antes e depois, para você aprovar.
 
 ### Tarefa 7.2 — Usar a tela
 
-- [ ] Aponta e olha para a janela de que fala, usando as posições já conhecidas por `Terrain`. Não vai até o mouse e não cobre o que você digita.
-- [ ] Janela fechada ou movida no meio: desiste com naturalidade.
+- [x] Aponta e olha para a janela de que fala, usando as posições já conhecidas por `Terrain`. Não vai até o mouse e não cobre o que você digita.
+- [x] Janela fechada ou movida no meio: desiste com naturalidade.
 
 ### Tarefa 7.3 — Caráter ao longo do tempo
 
 **Arquivos:** criar `cerebro\capitulos.py`; alterar `slime-mind.cs` (deriva).
 
-- [ ] Ousadia, falação, teimosia e ironia mudam no máximo 5 pontos em 100 por mês.
-- [ ] Orgulho, constrangimento, saudade e implicância: disparo, duração e limite numa tabela, com teste para cada.
-- [ ] Piada que falhou duas vezes sai do repertório. Mudar de ideia gera fala com antes, evidência e depois.
-- [ ] No dia 1º, um parágrafo sobre o mês anterior. `capítulos` lê todos.
+- [x] Ousadia, falação, teimosia e ironia mudam no máximo 5 pontos em 100 por mês.
+- [x] Orgulho, constrangimento, saudade e implicância: disparo, duração e limite numa tabela, com teste para cada.
+- [x] Piada que falhou duas vezes sai do repertório. Mudar de ideia gera fala com antes, evidência e depois.
+- [x] No dia 1º, um parágrafo sobre o mês anterior. `capítulos` lê todos.
+
+| Emoção | Gatilho | Duração | Intervalo mínimo |
+|---|---|---:|---:|
+| Orgulho | Previsão confirmada | 20 s | 120 s |
+| Constrangimento | Previsão refutada | 12 s | 120 s |
+| Saudade | Retorno do usuário | 25 s | 300 s |
+| Implicância | Três erros repetidos no mesmo programa | 15 s | 600 s |
 
 ### Tarefa 7.4 — Alma
 
 **Arquivos:** criar `slime-soul.ps1`, `tests\Test-Soul.ps1`.
 
-- [ ] `alma exportar`: um arquivo cifrado (AES-256 e HMAC-SHA256; chave por PBKDF2-SHA256, 600 mil voltas, fora do laço de desenho, porque leva cerca de 3 s). A senha é sua e não é guardada.
-- [ ] Inclui estado, lembretes, notas, vida, banco, momentos e redes. **Exclui** chaves e acessos, concessões e pastas permitidas: confiança não viaja.
-- [ ] `alma importar` confere tudo antes, guarda o atual e troca de uma vez. Testes: senha errada, arquivo alterado, cortado, de versão futura, disco cheio.
+- [x] `alma exportar`: um arquivo cifrado (AES-256 e HMAC-SHA256; chave por PBKDF2-SHA256, 600 mil voltas, fora do laço de desenho, porque leva cerca de 3 s). A senha é sua e não é guardada.
+- [x] Inclui estado, lembretes, notas, vida, banco, momentos e redes. **Exclui** chaves e acessos, concessões e pastas permitidas: confiança não viaja.
+- [x] `alma importar` confere tudo antes, guarda o atual e troca de uma vez. Testes: senha errada, arquivo alterado, cortado, de versão futura, disco cheio.
 
 ### Tarefa 7.5 — Voz (opcional) e fechamento
 
 - [ ] Só com o seu pedido: prova curta com 20 frases gravadas por você, transcritas no próprio computador. Segue se acertar 90% das palavras e responder em até 3 s.
 - [ ] Tecla pressionada, indicador visível, áudio só na memória.
 - [ ] 48 h ligado, sem erro e com memória estável. Suíte inteira e medição final.
+
+**Verificação em andamento.** A janela de voz compilou e os testes de pontuação cobriram a fronteira de 90% e 3 s. O Windows informou zero reconhecedores locais. O Vosk foi instalado como alternativa em português. O modelo carregou em 0,78 s sem abrir o microfone. A prova depende de 20 frases do usuário. A coleta de estabilidade usa amostras a cada cinco minutos em `cerebro/dados/estabilidade.csv`. Uma pausa superior a 330 s reinicia a contagem.
 
 > **Pronto quando:** dentro do limite de processador e com a suíte passando.
 

@@ -54,7 +54,31 @@ public sealed class SlimeGenome {
   }
 }
 
-public sealed class SlimeChild { public SlimeGenome G; public double[] L, Q, Wt; public double Mood; }
+public sealed class SlimeChild {
+  public SlimeGenome G;
+  public double[] L, Q, Wt;
+  public double Mood;
+  public string Phrase = "";
+  public int PhraseScore;
+}
+
+public sealed class SlimeBranch {
+  public int Generation, Days;
+  public string Winner, Phrase;
+  public SlimeGenome Genome;
+  public string Traits {
+    get {
+      string[] names = { "abertura", "constância", "extroversão", "afabilidade", "inquietação" };
+      int best = 0, next = 1;
+      if (Genome.B[4] > Genome.B[3]) { best=1; next=0; }
+      for (int i=2; i<names.Length; i++) {
+        if (Genome.B[i+3] > Genome.B[best+3]) { next=best; best=i; }
+        else if (Genome.B[i+3] > Genome.B[next+3]) next=i;
+      }
+      return names[best] + " · " + names[next];
+    }
+  }
+}
 
 public sealed partial class SlimeMind {
   const int HUN = 0, FAT = 1, SLP = 2, BOR = 3, CUR = 4, AFF = 5, FEA = 6;
@@ -75,21 +99,120 @@ public sealed partial class SlimeMind {
   static double[] D(double p, double a, double d) { return new double[] { p, a, d }; }
 
   public SlimeGenome Genome; public byte[] FounderLook = new byte[SlimeGenome.VIS]; public SlimeChild Child;
+  public readonly List<SlimeBranch> Branches = new List<SlimeBranch>();
   public double T, Mood, Resp = 1, S = 0.25, RestLeft, ActSum, PauseSum;
   public double[] X = new double[7], L = new double[16], F = new double[16];
-  public double[] Q = new double[Acts.Length], Last = new double[Acts.Length], Count = new double[Acts.Length];
+  public const int FirstMovement = 12, ActionSlots = 24;
+  public readonly SlimeAct[] Choices = new SlimeAct[ActionSlots];
+  public readonly string[] MovementData = new string[ActionSlots];
+  public readonly long[] MovementSince = new long[ActionSlots];
+  public double[] Q = new double[ActionSlots], Last = new double[ActionSlots], Count = new double[ActionSlots];
   public int Pos = 8, Target = 8, Seed, Gen, SceneLeft, Pets, Throws, LastAct = -1;
   public bool Sleeping, LastWasAct;
   public double LastActT = -1e9, LastSneeze = 0, LastPet = -1e9;
   public double LastReward, LastRewardAt = -1e9;
+  public int LastRewardAct = -1;
+  public Func<int, double> Hint;
+  internal Action<int, double> OnAct = null;
+  internal Action<double> OnReward = null, OnSpeech = null;
+  public int PredictedSituation = -1;
+  public int Explored, Guided;
+  public int Hesitations;
+  public readonly double[] Character = {50,50,50,50};
+  private readonly double[] monthStart = {50,50,50,50};
+  private readonly double[] jokes = new double[4];
+  private int characterMonth;
+  public int LastJoke = -1;
+  private double jokeTime;
+  private readonly double[] emotionUntil = new double[4], emotionNext = new double[4];
+  private static readonly double[] Duration = {20,12,25,15}, Cooldown = {120,120,300,600};
+  public int Emotion {
+    get { for (int i=0;i<4;i++) if (emotionUntil[i]>T) return i+1; return 0; }
+  }
+  public void Feel(int kind) {
+    int i=kind-1;
+    if (i<0 || i>=4 || T<emotionNext[i]) return;
+    emotionUntil[i]=T+Duration[i];
+    emotionNext[i]=T+Cooldown[i];
+  }
+  public void CharacterDay(DateTime date) {
+    int month=date.Year*12+date.Month;
+    if (month<=characterMonth) return;
+    characterMonth=month;
+    Array.Copy(Character,monthStart,4);
+  }
+  private void DriftTrait(int index,double amount) {
+    if (characterMonth==0) return;
+    Character[index]=Clamp(Character[index]+amount,Math.Max(0,monthStart[index]-5),Math.Min(100,monthStart[index]+5));
+  }
+  public bool CanJoke(int id) { return id>=0 && id<jokes.Length && jokes[id]<2; }
+  public void TellJoke(int id) {
+    LastJoke=CanJoke(id) ? id : -1;
+    jokeTime=T;
+  }
+  public void ReactJoke(bool failed) {
+    if (LastJoke<0) return;
+    if (T-jokeTime<=60) {
+      if (failed) jokes[LastJoke]++;
+      DriftTrait(3,failed ? -.5 : .15);
+    }
+    LastJoke=-1;
+  }
+  public double HesitatedAt = -1e9;
+  private double lastRisk = double.NaN;
+  double Prediction(int index) {
+    if (Hint == null) return double.NaN;
+    double value = Hint(index);
+    return double.IsInfinity(value) ? double.NaN : value;
+  }
   public string Day = "", Why = "", Personality = "curioso";
   Random rg;
 
   public SlimeMind(int seed) {
+    Array.Copy(Acts, Choices, Acts.Length);
     Seed = seed; rg = new Random(seed); Genome = SlimeGenome.Founder(rg);
     Array.Copy(Genome.B, FounderLook, SlimeGenome.VIS);
     for (int i = 0; i < Last.Length; i++) Last[i] = -1e9;
     Mood = Temperament;
+  }
+
+  public int MovementSlot() {
+    int worst = FirstMovement;
+    for (int i = FirstMovement; i < ActionSlots; i++) {
+      if (Choices[i] == null) return i;
+      if (Q[i] < Q[worst]) worst = i;
+    }
+    return worst;
+  }
+
+  public void SetMovement(int slot, string encoded, double duration, long since) {
+    if (slot < FirstMovement || slot >= ActionSlots || String.IsNullOrEmpty(encoded) || encoded.Length > 4096 ||
+        !(duration >= .2 && duration <= 15) || since <= 0) throw new ArgumentException("Movimento inválido.");
+    ResetMovement(slot);
+    MovementData[slot] = encoded;
+    MovementSince[slot] = since;
+    Choices[slot] = new SlimeAct("movement", "fazer o movimento " + slot, V(0,0,0,.16,.25,0,0),
+        .35, D(.2,.25,0), 180, duration, false, 60);
+  }
+
+  public void ResetMovement(int slot) {
+    if (slot < FirstMovement || slot >= ActionSlots) throw new ArgumentOutOfRangeException("slot");
+    Choices[slot] = null;
+    MovementData[slot] = null;
+    MovementSince[slot] = 0;
+    Q[slot] = Count[slot] = 0;
+    Last[slot] = -1e9;
+    Array.Clear(Wt,slot*K,K);
+    if (Child != null) { Child.Q[slot] = 0; Array.Clear(Child.Wt,slot*K,K); }
+    if (LastAct == slot) LastAct = -1;
+    if (LastRewardAct == slot) { LastRewardAct = -1; LastRewardAt = -1e9; }
+  }
+
+  public bool PlayMovement(int slot) {
+    if (slot < FirstMovement || slot >= ActionSlots || Choices[slot] == null || Focus || Sleeping || Concentrated) return false;
+    Why = "você pediu";
+    Begin(slot);
+    return true;
   }
 
   static double Two(double u) { return Math.Pow(2, 2 * u - 1); }
@@ -101,13 +224,16 @@ public sealed partial class SlimeMind {
 
   // dt em segundos; suporta qualquer tamanho (suspensao do computador).
   public void Step(double dt, double hour, bool away, bool asleep, double hunger) {
+    Step(dt, hour, away, asleep, hunger, 1.0);
+  }
+  public void Step(double dt, double hour, bool away, bool asleep, double hunger, double sleepRate) {
     if (dt <= 0) return;
     T += dt;
     X[HUN] = Clamp(hunger, 0, 1);
     X[FAT] *= Math.Exp(-dt / (90 / Two(Genome.U(15))));
     X[FEA] *= Math.Exp(-dt / 90);
     double up = 12600 / Math.Pow(2, 0.6 * (2 * Genome.U(10) - 1));
-    if (asleep) { S *= Math.Exp(-dt / 1500); X[BOR] *= Math.Exp(-dt / 600); }
+    if (asleep) { S *= Math.Exp(-dt * Clamp(sleepRate,.4,1.6) / 1500); X[BOR] *= Math.Exp(-dt / 600); }
     else {
       double slow = away ? 2.5 : 1;
       S += (1 - S) * Fade(dt, up);
@@ -141,9 +267,14 @@ public sealed partial class SlimeMind {
     double age = T - LastActT;
     if (age > 60) return;
     Teach(LastAct, r, Math.Exp(-age / 30));
-    LastReward = r; LastRewardAt = T;
+    LastReward = r; LastRewardAt = T; LastRewardAct = LastAct;
+    if (OnReward != null) OnReward(r);
   }
   public void Event(string kind, int cell) {
+    if (kind=="pet" || kind=="fruit") { DriftTrait(0,.12); DriftTrait(1,.1); ReactJoke(false); }
+    if (kind=="throw" || kind=="dismiss") { DriftTrait(1,-.25); ReactJoke(true); }
+    if (kind=="throw" || kind=="flinch") { DriftTrait(0,-.2); DriftTrait(2,.1); }
+    if (kind=="gentle") DriftTrait(2,-.1);
     cell = cell < 0 ? 0 : (cell > 15 ? 15 : cell);
     if (kind == "pet") {
       if (T - LastPet < 5) return;
@@ -167,19 +298,24 @@ public sealed partial class SlimeMind {
   }
   public void Split() {
     if (Child != null) return;
-    Child = new SlimeChild(); Child.G = Genome.Mutate(rg);
-    Child.L = new double[16]; for (int c = 0; c < 16; c++) Child.L[c] = 0.5 * L[c];
-    Child.Q = new double[Q.Length]; for (int i = 0; i < Q.Length; i++) Child.Q[i] = 0.5 * Q[i];
-    Child.Wt = new double[Wt.Length]; for (int i = 0; i < Wt.Length; i++) Child.Wt[i] = 0.5 * Wt[i];
-    Child.Mood = 0.5 * Mood;
+    Child = new SlimeChild { G=Genome.Mutate(rg), L=(double[])L.Clone(), Q=(double[])Q.Clone(),
+                            Wt=(double[])Wt.Clone(), Mood=Mood };
   }
-  public void Join() {
+  public void RecordPhrase(string text, int score) {
+    if (Child == null || String.IsNullOrWhiteSpace(text) || text.Length > 150 || score <= Child.PhraseScore) return;
+    Child.Phrase = text;
+    Child.PhraseScore = score;
+  }
+  public void Join() { Join(false,0); }
+  public void Join(bool childWon, int days) {
     if (Child == null) return;
     Genome = SlimeGenome.Cross(Genome, Child.G, 0.75, rg); Gen++;
-    for (int c = 0; c < 16; c++) L[c] = 0.75 * L[c] + 0.25 * Child.L[c];
-    for (int i = 0; i < Q.Length; i++) Q[i] = 0.75 * Q[i] + 0.25 * Child.Q[i];
-    for (int i = 0; i < Wt.Length; i++) Wt[i] = 0.75 * Wt[i] + 0.25 * Child.Wt[i];
-    Mood = 0.75 * Mood + 0.25 * Child.Mood;
+    if (childWon) {
+      L = Child.L; Q = Child.Q; Wt = Child.Wt; Mood = Child.Mood;
+    }
+    Branches.Add(new SlimeBranch {Generation=Gen, Days=days, Winner=childWon ? "Filho" : "Pai",
+                                  Genome=Child.G, Phrase=Child.Phrase});
+    if (Branches.Count > 32) Branches.RemoveAt(0);
     Child = null;
   }
   // null = visual atual (fundador). Senao { base, luz, sombra, contorno } em 0xRRGGBB.
@@ -188,6 +324,9 @@ public sealed partial class SlimeMind {
     if (g == null) return null;
     bool same = true; for (int i = 0; i < SlimeGenome.VIS; i++) if (g.B[i] != FounderLook[i]) same = false;
     if (same) return null;
+    return Palette(g);
+  }
+  public static int[] Palette(SlimeGenome g) {
     double h = 360 * g.U(0), s = 0.45 + 0.35 * g.U(1), l = 0.48 + 0.16 * g.U(2);
     return new int[] { Hsl(h, s, l), Hsl(h, s, l + 0.20), Hsl(h, s, l - 0.14), Hsl(h, s, l - 0.32) };
   }
@@ -201,8 +340,15 @@ public sealed partial class SlimeMind {
     return (int)Math.Round(255 * (l - a * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1))));
   }
 
-  public double Arousal { get { return Clamp(0.3 + 0.35 * X[BOR] + 0.4 * X[FEA] - 0.3 * X[FAT] - (Sleeping ? 0.3 : 0), 0, 1); } }
+  private double uneasyUntil;
+  public void UneasyMorning() { uneasyUntil = T + 300; }
+  public bool Uneasy { get { return T < uneasyUntil; } }
+  public double Arousal { get { return Clamp(0.3 + 0.35 * X[BOR] + 0.4 * X[FEA] - 0.3 * X[FAT] - (Sleeping ? 0.3 : 0) + (Uneasy ? .15 : 0), 0, 1); } }
   public double Energy { get { return Clamp(1 - Math.Max(X[FAT], 0.7 * S), 0, 1); } }
+  public void NoticeNovelty(double uncertainty) {
+    if (double.IsNaN(uncertainty) || Focus || Ctx == "meet" || !Present || Sleeping) return;
+    X[CUR] = Clamp(X[CUR] + Clamp(uncertainty,0,0.1)*0.05,0,1);
+  }
 
   double Drive(SlimeAct a, int k) {
     if (a.G[k] <= 0) return 0;
@@ -226,16 +372,31 @@ public sealed partial class SlimeMind {
 
   static readonly double[] MoodAxis = { 1.0, 0.3, 0.2 };
   string Choose() {
-    int n = Acts.Length; double[] v = new double[n]; double mean = 0, total = 0;
-    for (int i = 0; i < n; i++) { mean += Value(i) / n; total += Count[i]; }
+    int n = Choices.Length, available = 0; double[] v = new double[n]; double mean = 0, total = 0;
+    for (int i = 0; i < n; i++) if (Choices[i] != null) available++;
+    double[] values = new double[n];
+    bool guided = !double.IsNaN(Prediction(0));
+    for (int i = 0; i < n; i++) {
+      if (Choices[i] == null) continue;
+      double forecast = guided ? Prediction(i) : double.NaN;
+      values[i] = double.IsNaN(forecast) ? Value(i) : Clamp(forecast, -1, 1);
+      mean += values[i] / available;
+      total += Count[i];
+    }
     Target = PickPlace();
     for (int i = 0; i < n; i++) {
-      SlimeAct a = Acts[i]; double u = Liking(a.Name);
+      SlimeAct a = Choices[i];
+      if (a == null || (i >= FirstMovement && (Focus || Concentrated || !Present || Ctx == "meet" || Ctx == "video"))) {
+        v[i] = -99;
+        continue;
+      }
+      double u = Liking(a.Name);
       for (int k = 0; k < 7; k++) u += Drive(a, k);
-      u += 0.60 * (Value(i) - mean) * (0.5 + 0.5 * X[AFF]);
+      u += 0.60 * (values[i] - mean) * (0.5 + 0.5 * X[AFF]);
       u += 0.50 * Mood * (a.M[0] * MoodAxis[0] + a.M[1] * MoodAxis[1] + a.M[2] * MoodAxis[2]);
-      u -= (0.30 * X[FAT] + 0.25 * X[HUN] + 0.40 * X[FEA]) * a.Cost;
-      u -= 0.22 * Math.Exp(-(T - Last[i]) / a.Tau);
+      u -= (0.30 * X[FAT] + 0.25 * X[HUN] + 0.40 * X[FEA] + (Uneasy ? .16 : 0)) * a.Cost;
+      u -= (0.22-.002*(Character[2]-50)) * Math.Exp(-(T - Last[i]) / a.Tau);
+      if (a.Name=="hop" || a.Name=="dance") u+=.002*(Character[0]-50);
       if (a.Name == "hop") u += 0.10 * L[Target];
       if (T - Last[i] < a.Min) u = -99;
       if (total > 6 && Count[i] / total > 0.26) u = -99;   // nenhum ato domina
@@ -243,6 +404,16 @@ public sealed partial class SlimeMind {
     }
     int[] ix = new int[n]; for (int i = 0; i < n; i++) ix[i] = i;
     Array.Sort(ix, delegate(int p, int q) { int r = v[q].CompareTo(v[p]); return r != 0 ? r : p.CompareTo(q); });
+    if (guided) {
+      Guided++;
+      int choice = ix[0];
+      if (Guided % 20 == 0 && v[ix[1]] > -50) {
+        choice = ix[1];
+        Explored++;
+      }
+      Why = choice == ix[0] ? "o instinto estimou o que costuma dar certo" : "experimentei outra opção permitida";
+      return Begin(choice);
+    }
     double temp = 0.08 * Two(Genome.U(14)), z = 0; double[] pr = new double[3];
     for (int k = 0; k < 3; k++) { pr[k] = v[ix[k]] < -50 ? 0 : Math.Exp((v[ix[k]] - v[ix[0]]) / temp); z += pr[k]; }
     double roll = rg.NextDouble() * z; int chosen = ix[0];
@@ -251,7 +422,7 @@ public sealed partial class SlimeMind {
     return Begin(chosen);
   }
   void Explain(int c, int best, double mean) {
-    SlimeAct a = Acts[c]; double top = 0; string why = "variar um pouco";
+    SlimeAct a = Choices[c]; double top = 0; string why = "variar um pouco";
     for (int k = 0; k < 7; k++) { double g = Drive(a, k); if (g > top) { top = g; why = Drives[k]; } }
     double ql = 0.60 * (Value(c) - mean) * (0.5 + 0.5 * X[AFF]);
     double md = 0.50 * Mood * (a.M[0] * MoodAxis[0] + a.M[1] * MoodAxis[1] + a.M[2] * MoodAxis[2]);
@@ -261,14 +432,19 @@ public sealed partial class SlimeMind {
     if (c != best) why += " (não era a primeira opção; teve acaso)";
     Why = why;
   }
+  // No aplicativo o custo e a posição vêm da aterrissagem. Simulações sem corpo usam a estimativa.
+  public bool PhysicalHops;
   string Begin(int c) {
-    SlimeAct a = Acts[c];
+    SlimeAct a = Choices[c];
+    if (OnAct != null) OnAct(c, Value(c));
     Array.Copy(Now, ActNow, K);
     LastAct = c; LastActT = T; Last[c] = T; Count[c] += 1;
-    for (int k = 0; k < 7; k++) if (!(a.Bid && k == AFF) && k != SLP && k != HUN) X[k] = Math.Max(0, X[k] - a.G[k]);
-    if (a.Bid) Resp = Math.Max(0.15, Resp * 0.75);
-    X[FAT] = Math.Min(1, X[FAT] + (0.007 + 0.012 * a.Cost) * a.Dur);
-    if (a.Name == "hop") Pos = Target;
+    if (!PhysicalHops || a.Name!="hop") {
+      for (int k = 0; k < 7; k++) if (!(a.Bid && k == AFF) && k != SLP && k != HUN) X[k] = Math.Max(0, X[k] - a.G[k]);
+      if (a.Bid) Resp = Math.Max(0.15, Resp * 0.75);
+      X[FAT] = Math.Min(1, X[FAT] + (0.007 + 0.012 * a.Cost) * a.Dur);
+      if (a.Name == "hop") Pos = Target;
+    }
     ActSum += a.Dur;
     return a.Name;
   }
@@ -277,6 +453,10 @@ public sealed partial class SlimeMind {
   public double RestSeconds;
   public string Decide() {
     RestSeconds = 0;
+    if (!double.IsNaN(Prediction(0)) && (Focus || Ctx == "meet" || Ctx == "video" || Now[8] > 0)) {
+      RestSeconds = 6;
+      return "rest";
+    }
     if (Pending >= 0) {
       int c = Pending; Pending = -1;
       if (T - PendingAt < 120) { RestLeft = 0; Why = PendingWhy; LastWasAct = true; return Begin(c); }
@@ -285,6 +465,7 @@ public sealed partial class SlimeMind {
     if (SceneLeft <= 0 && ActSum > 0) {
       double r = 0.66 + 0.10 * rg.NextDouble() + (Personality == "sonolento" ? 0.03 : 0);
       if (Concentrated) r = Math.Min(0.86, r + 0.10);
+      if (!double.IsNaN(Prediction(0))) r = Math.Min(0.80, r);
       RestLeft = Math.Max(4, ActSum * r / (1 - r) - PauseSum); ActSum = 0; PauseSum = 0; LastWasAct = false;
       return Rest();
     }
@@ -312,6 +493,20 @@ public sealed partial class SlimeMind {
     Put(sb, "l", Join(L)); Put(sb, "f", Join(F)); Put(sb, "pos", Pos.ToString(CultureInfo.InvariantCulture));
     Put(sb, "pets", Pets.ToString(CultureInfo.InvariantCulture)); Put(sb, "throws", Throws.ToString(CultureInfo.InvariantCulture));
     Put(sb, "day", Day);
+    if (Child != null) {
+      Put(sb,"child",Hex(Child.G.B));
+      Put(sb,"childq",Join(Child.Q)); Put(sb,"childw",Join(Child.Wt)); Put(sb,"childl",Join(Child.L));
+      Put(sb,"childmood",N(Child.Mood));
+      Put(sb,"childphrase",Convert.ToBase64String(Encoding.UTF8.GetBytes(Child.Phrase)));
+      Put(sb,"childscore",Child.PhraseScore.ToString(CultureInfo.InvariantCulture));
+    }
+    for (int i=0; i<Branches.Count; i++) {
+      var branch = Branches[i];
+      Put(sb,"branch"+i,branch.Generation+","+branch.Days+","+branch.Winner+","+Hex(branch.Genome.B)+","+
+          Convert.ToBase64String(Encoding.UTF8.GetBytes(branch.Phrase)));
+    }
+    for (int i = FirstMovement; i < ActionSlots; i++) if (MovementData[i] != null)
+      Put(sb, "movement"+i, MovementSince[i].ToString(CultureInfo.InvariantCulture)+","+N(Choices[i].Dur)+","+MovementData[i]);
     SaveLearned(sb);
     return sb.ToString();
   }
@@ -322,7 +517,9 @@ public sealed partial class SlimeMind {
     return v;
   }
   static void Fill(string s, double[] into) {
-    string[] p = s.Split(','); if (p.Length != into.Length) throw new FormatException();
+    string[] p = s.Split(',');
+    if (p.Length != into.Length && !(into.Length == ActionSlots && p.Length == Acts.Length) &&
+        !(into.Length == ActionSlots*K && p.Length == Acts.Length*K)) throw new FormatException();
     for (int i = 0; i < p.Length; i++) into[i] = Num(p[i]);
   }
   static void Unhex(string s, byte[] into) {
@@ -338,11 +535,37 @@ public sealed partial class SlimeMind {
       SlimeMind m = new SlimeMind(int.Parse(d["seed"], CultureInfo.InvariantCulture));
       Unhex(d["genome"], m.Genome.B); Unhex(d["founder"], m.FounderLook); m.Gen = int.Parse(d["gen"], CultureInfo.InvariantCulture);
       m.T = Num(d["t"]); m.Mood = Clamp(Num(d["mood"]), -1, 1); m.Resp = Num(d["resp"]); m.S = Clamp(Num(d["s"]), 0, 1);
+      for (int i = FirstMovement; i < ActionSlots; i++) {
+        string entry;
+        if (!d.TryGetValue("movement"+i,out entry)) continue;
+        string[] p = entry.Split(',');
+        if (p.Length != 3) continue;
+        try { m.SetMovement(i,p[2],Num(p[1]),long.Parse(p[0],CultureInfo.InvariantCulture)); }
+        catch (ArgumentException) { continue; }
+        catch (FormatException) { continue; }
+        catch (OverflowException) { continue; }
+      }
       Fill(d["x"], m.X); Fill(d["q"], m.Q); Fill(d["last"], m.Last); Fill(d["count"], m.Count); Fill(d["l"], m.L); Fill(d["f"], m.F);
       m.Pos = Math.Max(0, Math.Min(15, int.Parse(d["pos"], CultureInfo.InvariantCulture)));
       m.Pets = int.Parse(d["pets"], CultureInfo.InvariantCulture); m.Throws = int.Parse(d["throws"], CultureInfo.InvariantCulture);
       m.Day = d["day"]; m.LastSneeze = m.T; m.LastPet = -1e9;
       m.LoadLearned(d);
+      if (d.ContainsKey("child")) {
+        m.Split();
+        Unhex(d["child"],m.Child.G.B);
+        Fill(d["childq"],m.Child.Q); Fill(d["childw"],m.Child.Wt); Fill(d["childl"],m.Child.L);
+        m.Child.Mood=Num(d["childmood"]);
+        m.Child.Phrase=Encoding.UTF8.GetString(Convert.FromBase64String(d["childphrase"]));
+        m.Child.PhraseScore=int.Parse(d["childscore"],CultureInfo.InvariantCulture);
+      }
+      for (int i=0; i<32 && d.ContainsKey("branch"+i); i++) {
+        string[] p=d["branch"+i].Split(',');
+        if (p.Length!=5 || (p[2]!="Pai" && p[2]!="Filho")) throw new FormatException();
+        var branch = new SlimeBranch { Generation=int.Parse(p[0]),Days=int.Parse(p[1]),Winner=p[2],Genome=new SlimeGenome(),
+                                       Phrase=Encoding.UTF8.GetString(Convert.FromBase64String(p[4])) };
+        Unhex(p[3],branch.Genome.B);
+        m.Branches.Add(branch);
+      }
       m.rg = new Random(unchecked(m.Seed + (int)(long)m.T));
       return m;
     }
@@ -363,7 +586,7 @@ public sealed partial class SlimeMind {
   public static readonly string[] Outcomes = { "carinho", "arremesso", "fruta", "você sair", "digitação" };
   public static readonly string[] Stages = { "broto", "jovem", "adulto", "veterano" };
 
-  public double[] Wt = new double[10 * K];                 // um peso por ato e característica
+  public double[] Wt = new double[ActionSlots * K];                 // um peso por ato e característica
   public double[] Now = new double[K], ActNow = new double[K];
   public double[] Here = new double[SLOTS], Busy = new double[SLOTS], Seen = new double[SLOTS];
   public double SlotTime, SlotHere, SlotBusy; public int Slot = -1;
@@ -410,7 +633,8 @@ public sealed partial class SlimeMind {
   public int Learned {
     get {
       int n = 0;
-      for (int i = 0; i < Acts.Length; i++) {
+      for (int i = 0; i < Choices.Length; i++) {
+        if (Choices[i] == null) continue;
         bool firm = Math.Abs(Q[i]) > 0.2;
         for (int k = 0; k < K && !firm; k++) if (Math.Abs(Wt[i * K + k]) > 0.2) firm = true;
         if (firm) n++;
@@ -429,7 +653,7 @@ public sealed partial class SlimeMind {
     bool present = !away;
     bool wasMeet = Ctx == "meet" || Ctx == "video", meet = ctx == "meet" || ctx == "video";
     if (wasMeet && !meet) Antecedent(0);
-    if (present && !Present) Antecedent(2);
+    if (present && !Present) { Antecedent(2); Feel(3); }
     if (!present && Present) Outcome(OAWAY);
     if (typing && !Typing) Outcome(OTYPING);
     if (Focus && !focus) Antecedent(3);
@@ -447,6 +671,14 @@ public sealed partial class SlimeMind {
     int next = (half + 1) % 48 + (weekend ? 48 : 0);
     double into = hour * 2 - Math.Floor(hour * 2);
     bool expecting = (into >= 0.5 && Usual(next)) || (into < 0.5 && Usual(key));
+    PredictedSituation = -1;
+    double best = -1;
+    for (int i = 0; Hint != null && i < 12; i++) {
+      double p = Prediction(25+i);
+      if (p > best) { best = p; PredictedSituation = i; }
+    }
+    double change = Prediction(away ? 38 : 37);
+    if (!double.IsNaN(change)) expecting = away ? change >= 0.5 : change < 0.5;
     Concentrated = Seen[key] >= 3 && Busy[key] >= 0.4;
     // acorda antes de você chegar
     if (expecting && away && Sleeping) { Sleeping = false; Waking = true; }
@@ -493,7 +725,18 @@ public sealed partial class SlimeMind {
   public bool MaySpeak() {
     Tokens = Math.Min(2, Tokens + Math.Max(0, T - TokensAt) * Talk / 300); TokensAt = T;
     double gap = 360 * Math.Max(1, 0.5 / Math.Max(0.05, Talk));
+    gap *= 1-(Character[1]-50)*.005;
     if (Concentrated || Tokens < 1 || T - SpokeAt < gap) return false;
+    double risk = Prediction(24);
+    if (!double.IsNaN(risk) && risk > .5 && lastRisk <= .5 && Hesitations < 3 &&
+        !Focus && Ctx != "meet" && Ctx != "video" && Now[8] == 0) {
+      HesitatedAt = T;
+      Hesitations++;
+    }
+    lastRisk = risk;
+    if (!double.IsNaN(risk) && (Focus || Ctx == "meet" || Ctx == "video" || Now[8] > 0 || risk > 0.5)) return false;
+    if (PredictedSituation == 2 || PredictedSituation == 3) return false;
+    if (OnSpeech != null) OnSpeech(1-Talk);
     Tokens -= 1; SpokeAt = T; Waiting = T;
     return true;
   }
@@ -504,6 +747,11 @@ public sealed partial class SlimeMind {
 
   public void Unlearn() {
     Array.Clear(Q, 0, Q.Length); Array.Clear(Wt, 0, Wt.Length); Array.Clear(L, 0, L.Length);
+    if (Child != null) {
+      Array.Clear(Child.Q,0,Child.Q.Length);
+      Array.Clear(Child.Wt,0,Child.Wt.Length);
+      Array.Clear(Child.L,0,Child.L.Length);
+    }
     Array.Clear(Here, 0, SLOTS); Array.Clear(Busy, 0, SLOTS); Array.Clear(Seen, 0, SLOTS);
     Array.Clear(Assoc, 0, Assoc.Length); Array.Clear(AssocN, 0, NA);
     for (int a = 0; a < NA; a++) { Open[a] = -1; Hits[a] = 0; }
@@ -517,10 +765,22 @@ public sealed partial class SlimeMind {
     Put(sb, "assoc", Join(Assoc)); Put(sb, "assocn", Join(AssocN));
     Put(sb, "talk", Join(new double[] { Talk, Tokens, TokensAt, SpokeAt }));
     Put(sb, "grow", Join(new double[] { Hab, Rough, Drift, Lived, Stage }));
+    Put(sb, "hesitations", Hesitations.ToString(CultureInfo.InvariantCulture));
+    Put(sb,"character",Join(Character)); Put(sb,"monthstart",Join(monthStart));
+    Put(sb,"month",characterMonth.ToString(CultureInfo.InvariantCulture));
+    Put(sb,"jokes",Join(jokes));
   }
   static void Maybe(Dictionary<string, string> d, string key, double[] into) { if (d.ContainsKey(key)) Fill(d[key], into); }
   // Chaves ausentes (vida.txt antigo) ficam no valor inicial.
   void LoadLearned(Dictionary<string, string> d) {
+    if (d.ContainsKey("hesitations")) Hesitations = (int)Clamp(Num(d["hesitations"]),0,3);
+    Maybe(d,"character",Character); Maybe(d,"monthstart",monthStart); Maybe(d,"jokes",jokes);
+    if (d.ContainsKey("month")) characterMonth=int.Parse(d["month"],CultureInfo.InvariantCulture);
+    for (int i=0;i<4;i++) {
+      monthStart[i]=Clamp(monthStart[i],0,100);
+      Character[i]=Clamp(Character[i],Math.Max(0,monthStart[i]-5),Math.Min(100,monthStart[i]+5));
+      jokes[i]=Clamp(jokes[i],0,2);
+    }
     Maybe(d, "w", Wt); Maybe(d, "now", Now); Maybe(d, "actnow", ActNow);
     Maybe(d, "here", Here); Maybe(d, "busy", Busy); Maybe(d, "seen", Seen);
     Maybe(d, "assoc", Assoc); Maybe(d, "assocn", AssocN);

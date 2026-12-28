@@ -127,7 +127,7 @@ Check 'comparação não sobrescreve a previsão observada' ($before -eq $model2
 Check 'sem treino ou com discordância alta, retorna ao instinto' ($untrained.CompareSequences($case,[int[]]@(0,1)) -eq -1 -and
     $model2.Curiosity($dense,0) -gt .10 -and $model2.CompareSequences($dense,[int[]]@(0,1)) -eq -1)
 $agent=[SlimeMind]::new(12)
-foreach($i in 2..9){$agent.Choices[$i]=$null}
+foreach($i in 2..($agent.Choices.Length-1)){$agent.Choices[$i]=$null}
 $agent.Hint=[Func[int,double]]{param($k) if($k -eq 0){1.0}else{-1.0}}
 $agent.SceneLeft=2
 $model2.PrepareSequence($agent,$case)

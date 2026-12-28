@@ -169,7 +169,7 @@ public sealed class SlimeInstinct {
   }
 
   private void CaptureAct(int act, double old) {
-    hasAct = Ready;
+    hasAct = Ready && act < SlimeMind.ActionSlots;   // a rede não conhece os gestos
     if (!hasAct) return;
     oldValue = old;
     value = output[act];

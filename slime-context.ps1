@@ -200,10 +200,51 @@ function Limit-SlimeScreenText([string]$text) {
     $clean.Substring(0, [math]::Min(600, $clean.Length))
 }
 
-function Read-SlimeWindowText([IntPtr]$handle) {
+# Programas e janelas que ele nunca lê. A pessoa acrescenta os dela em nunca-ler.txt, um por linha.
+function Get-SlimeBlockedTerms([string]$file) {
+    'banco','bank','banking','nubank','itaú','itau','bradesco','santander','sicredi','sicoob','caixa econômica','mercado pago','paypal',
+    '1password','bitwarden','keepass','keepassxc','lastpass','senha','password',
+    'inprivate','incognito','incógnito','anônima','privativa','private browsing',
+    'whatsapp','telegram','signal','discord','outlook','gmail'
+    if ([IO.File]::Exists($file)) { [IO.File]::ReadAllLines($file) | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_[0] -ne '#' } }
+}
+
+function Test-SlimeBlocked([string]$process, [string]$title, $terms) {
+    foreach ($term in $terms) {
+        if ("$process | $title" -match "(?<!\p{L})$([regex]::Escape($term))(?!\p{L})") { return $true }
+    }
+    $false
+}
+
+# Roda fora da linha da interface. $null: ainda lendo; texto (ou '') quando terminou ou foi abandonado.
+$screenRead = @{ job=$null; async=$null; since=[datetime]::MinValue; gaveUp=$false }
+function Receive-SlimeBackground([string]$script, $arguments, [datetime]$now) {
+    $r = $screenRead
+    if ($r.job) {
+        if (-not $r.async.IsCompleted) {
+            if ($r.gaveUp) { return '' }   # presa ainda: não empilha outra
+            if (($now - $r.since).TotalMilliseconds -lt 500) { return $null }
+            $r.gaveUp = $true; [void]$r.job.BeginStop($null, $null)
+            return ''
+        }
+        $text = ''; try { $text = $r.job.EndInvoke($r.async) -join '' } catch { }
+        $fresh = -not $r.gaveUp -and ($now - $r.since).TotalSeconds -lt 10
+        $r.job.Dispose(); $r.job = $null
+        if ($fresh) { return $text }
+    }
+    $r.job = [PowerShell]::Create().AddScript($script)
+    foreach ($value in $arguments) { [void]$r.job.AddArgument($value) }
+    $r.since = $now; $r.gaveUp = $false; $r.async = $r.job.BeginInvoke()
+    $null
+}
+
+# $title vem do Windows: o nome que a automação dá à janela nem sempre é o título.
+function Read-SlimeWindowText([IntPtr]$handle, $terms, [string]$title) {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $auto = [Windows.Automation.AutomationElement]
     $window = $auto::FromHandle($handle); if (-not $window) { return '' }
+    $process = [Diagnostics.Process]::GetProcessById($window.Current.ProcessId).ProcessName
+    if (Test-SlimeBlocked $process "$title | $($window.Current.Name)" $terms) { return '' }
     $pattern = $null
     $element = $auto::FocusedElement
     if ($element -and $element.Current.IsPassword) { return '' }
@@ -217,11 +258,22 @@ function Read-SlimeWindowText([IntPtr]$handle) {
 }
 
 # Só a janela da frente, e só se ela estiver na tela dele.
+# As funções de leitura viajam para a outra linha junto com o pedido.
+function Get-SlimeReadScript {
+    $code = 'param($handle,$terms,$title)' + "`n"
+    foreach ($name in 'Test-SlimeBlocked','Limit-SlimeScreenText','Read-SlimeWindowText') {
+        $code += (Get-Item "function:$name").ScriptBlock.Ast.Extent.Text + "`n"
+    }
+    $code + 'Limit-SlimeScreenText (Read-SlimeWindowText $handle $terms $title)'
+}
+
 function Get-SlimeScreenText {
     try {
         $handle = [W]::GetForegroundWindow()
         if ([Windows.Forms.Screen]::FromHandle($handle).DeviceName -ne $q.monitorName) { return '' }
-        Limit-SlimeScreenText (Read-SlimeWindowText $handle)
+        $terms = @(Get-SlimeBlockedTerms (Join-Path $PSScriptRoot 'nunca-ler.txt'))
+        $title = [Text.StringBuilder]::new(300); [void][W]::GetWindowText($handle, $title, 300)
+        Receive-SlimeBackground (Get-SlimeReadScript) @($handle, $terms, "$title") ([datetime]::Now)
     } catch { '' }
 }
 
@@ -274,10 +326,15 @@ function Update-SlimeContext {
     if ((Test-SlimeBusy) -or $context.plan.Count -or -not $brain.channel -or $q.fr -le $q.sayUntil) { return }
     $sees = Test-SlimeSees
     $work = 0; if ($sees) { $work = ($now - $context.since).TotalMinutes }
-    $screen = ''; if ($sees -and $q.lerTela -and $q.ctx -notin 'meet','video') { $screen = [string](Get-SlimeScreenText) }
     $remark = Get-SlimeRemark @{ home=$(if ($context.home) { $context.home.minutes }); away=$context.away; work=$work; sees=$sees } $context.said $now
     # sem motivo novo, de tempos em tempos ele pensa por conta própria
     if (-not $remark -and $now -lt $context.next) { return }
+    $screen = ''
+    if ($sees -and $q.lerTela -and $q.ctx -notin 'meet','video') {
+        $screen = Get-SlimeScreenText
+        if ($null -eq $screen) { return }   # ainda lendo: pensa na próxima passada
+        if ($screen) { Emo '◉' '#9FF4FF' 90 }   # ele mostra que olhou
+    }
     # nada daqui sai do computador, e mesmo assim: sem títulos de janela, arquivos, notas ou lembretes
     $state = @{
         fato=$(if ($remark) { $remark.fact } else { 'nada de novo; momento livre' })

@@ -33,7 +33,7 @@ function Enable-TestInstinct($m) {
 function Invoke-Day([int]$seed, [int]$hours, [string]$care) {
     $m = Enable-TestInstinct ([SlimeMind]::new($seed))
     $r = @{ mind=$m; rest=0.0; total=0.0; count=@{}; acts=0 }
-    $dur = @{ sneeze=1.6 }; foreach ($a in [SlimeMind]::Acts) { $dur[$a.Name] = $a.Dur }
+    $dur = @{ sneeze=1.6 }; foreach ($a in @([SlimeMind]::Acts) + @([SlimeMind]::Gestures)) { $dur[$a.Name] = $a.Dur }
     $careAt = 600.0
     while ($r.total -lt 3600*$hours) {
         $act = $m.Decide()
@@ -92,6 +92,17 @@ function Step-Mind($m, [double]$hour, [bool]$typing, [bool]$away, [string]$ctx, 
     $m.Sense($dt, $hour, $weekend, $typing, $false, $away, $ctx, $false, $false)
     $m.Step($dt, $hour, $away, $false, 0.2)
 }
+
+# gestos do dia a dia: quem escolhe é a mente, e o que aprende deles é salvo pelo nome
+$m=[SlimeMind]::new(5); $gestures='pensar','ver','tocar','ouvir','provar','cochilar','respirar','espiar','farejar','sacudir','derreter','sol'
+$chosen=@{}
+foreach ($i in 1..6000) { Step-Mind $m (9 + ($i % 180)/20.0) $false $false '' $false 30; $a=$m.Decide(); if ($a -in $gestures) { $chosen[$a]=1 } }
+Check 'a mente escolhe os gestos sozinha' ($chosen.Count -ge 4) ($chosen.Keys -join ',')
+$m.Q[24]=0.5; $text=$m.Save()
+Check 'gesto é salvo pelo nome, sem mexer nas listas antigas' ($text -match '(?m)^act\.pensar=0\.5,' -and ($text -match '(?m)^q=(.*)$') -and $Matches[1].Split(',').Count -eq 24)
+Check 'os pesos antigos continuam com o tamanho antigo (o app anterior ainda lê)' (($text -match '(?m)^w=(.*)$') -and $Matches[1].Split(',').Count -eq 240)
+$back=[SlimeMind]::Parse($text + "act.futuro=1,2,3`r`n")
+Check 'o que aprendeu do gesto volta, e linha que não conhece é mantida' ($back -and $back.Q[24] -eq 0.5 -and $back.Save() -match '(?m)^act\.futuro=1,2,3')
 
 # valor por situação: dançar é premiado sem janela especial e punido em reunião
 $m = [SlimeMind]::new(5)
@@ -260,7 +271,7 @@ try {
     if ($WithInstinct) {
         Check 'instinto no comando e exploração limitada' ($mind.Guided -gt 0 -and $mind.Explored -le $mind.Guided*0.05)
     }
-    Check 'vontade usa estados do corpo' (@($states | Where-Object { $_ -notin 'idle','hop','look','wave','kiss','dance','excited','boing','stretch','inflate','yawn','sneeze','potion' }).Count -eq 0 -and $states.Count -eq 60)
+    Check 'vontade usa estados do corpo' (@($states | Where-Object { $_ -notin 'idle','hop','look','wave','kiss','dance','excited','boing','stretch','inflate','yawn','sneeze','potion' -and $_ -notin [SlimeMind]::Gestures.Name }).Count -eq 0 -and $states.Count -eq 60)
     Update-SlimeMind
     Send-SlimeMood -20; $q.mood -= 20; $before = $q.mood; Update-SlimeMind
     Check 'humor segue o que slime.ps1 altera' ([math]::Abs($q.mood - $before) -lt 1) "$before -> $($q.mood)"

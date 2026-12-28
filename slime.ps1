@@ -1473,9 +1473,6 @@ function Next-State {
   if ($mind -and $mind.ObservingEffect -and $q.st -eq $mindAct) { $mind.FinishEffect($false) }
   if ($q.pomo -eq 'work') { Set-State 'focus'; return }
   if ($q.quiet -or $q.fixed -or $ledgeSpec) { Set-State 'idle'; return }   # com bordas de teste ele fica parado
-  # gestos do dia a dia: a mente ainda não os conhece (docs/plano-vontade.md, fase 1)
-  if (-not $context.plan.Count -and -not ($q.keySeen -or $q.ctx -in 'meet','video' -or ($mind -and ($mind.Typing -or $mind.Sleeping))) -and $rnd.Next(100) -lt 30) {
-      Set-State ('pensar','ver','tocar','ouvir','provar','cochilar','respirar','espiar','farejar','sacudir','derreter','sol')[$rnd.Next(12)]; return }
   if (Invoke-SlimeWill) { return }
   $r = $rnd.Next(100)
   if ($q.personality -eq 'sonolento' -and $r -lt 35) { Set-State 'yawn'; return }

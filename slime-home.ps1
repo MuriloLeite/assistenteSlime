@@ -1,4 +1,4 @@
-﻿# A casa: o lugar dele. Enquanto está escondido da tela, ele planta, colhe, come do que colheu e dorme aqui.
+﻿# A casa: o lugar dele. Fora da tela ele vive aqui: planta, colhe, come e dorme. Só aparece na aba Casa do Refúgio.
 $homeView = $null
 $homeLog = $null      # o que aconteceu desde que a casa abriu; continua valendo depois de fechar
 $homeTints = @{}
@@ -99,19 +99,13 @@ function Add-HomeFruit($canvas,[double]$x,[double]$y,[int]$fruit) {
 }
 
 function New-SlimeHome {
-    $w=[Windows.Window]::new()
-    $w.WindowStyle='None'; $w.AllowsTransparency=$true; $w.Background=[Windows.Media.Brushes]::Transparent
-    $w.Topmost=$true; $w.ShowInTaskbar=$false; $w.ShowActivated=$false; $w.Width=396; $w.Height=130
-    $w.Title='Casa do Slime'; $w.ToolTip='Clique para chamar o Slime. Botão direito fecha a casa.'
-    $scene=[Windows.Controls.Canvas]::new(); $scene.Background=[Windows.Media.Brushes]::Transparent
-    $w.Content=$scene
-    $w.Add_MouseLeftButtonUp({ Show-Slime })
-    $w.Add_MouseRightButtonUp({ Close-SlimeHome })
+    $scene=[Windows.Controls.Canvas]::new(); $scene.Width=396; $scene.Height=130; $scene.ClipToBounds=$true
+    $scene.Background=Brush '#8FB3CC'
     $image=[Windows.Controls.Image]::new(); $image.Width=$FW; $image.Height=$FH
     [Windows.Media.RenderOptions]::SetBitmapScalingMode($image,'NearestNeighbor')
     $bmp=[Windows.Media.Imaging.WriteableBitmap]::new($FW,$FH,96,96,[Windows.Media.PixelFormats]::Pbgra32,$null)
     $image.Source=$bmp
-    $view=@{ window=$w; scene=$scene; back=[Windows.Controls.Canvas]::new(); fx=[Windows.Controls.Canvas]::new()
+    $view=@{ scene=$scene; back=[Windows.Controls.Canvas]::new(); fx=[Windows.Controls.Canvas]::new()
              plants=@(foreach ($i in 0..2) { $c=[Windows.Controls.Canvas]::new(); $c.RenderTransform=[Windows.Media.SkewTransform]::new(0,0,168+52*$i,106); $c })
              fall=[Windows.Controls.Canvas]::new(); light=$null; weather=''; carry=-1; storing=0
              body=[Blob]::new(); image=$image; bmp=$bmp; x=25.0; frame=0; key=''; worked=0; eating=0; what=''; spot='porta'; inside=$false }
@@ -312,21 +306,40 @@ function Draw-SlimeHomeScene($view,$stock) {
     Add-HomeTile $b 362 74 6 8 '#F7F6FF'; Add-HomeTile $b 358 82 14 14 $potion; Add-HomeTile $b 360 84 2 5 '#FFFFFF'
 }
 
-# Canto direito da tela dele, apoiada no chão. Em pixels: cada tela pode ter sua escala.
-function Move-SlimeHome($w) {
-    if (-not $w.IsVisible) { $w.Left=$win.Left + $sw - $w.Width - 12; $w.Top=$win.Top + $floorY - $w.Height; return }
-    $corner=$win.PointToScreen([Windows.Point]::new($sw - 12,$floorY)); $right=[int]$corner.X; $bottom=[int]$corner.Y
-    $hwnd=[Windows.Interop.WindowInteropHelper]::new($w).Handle; $rect=[W+Rect]::new()
-    foreach ($try in 1..2) {   # ao trocar de escala o tamanho muda, e a primeira conta fica velha
-        if (-not [W]::GetWindowRect($hwnd,[ref]$rect) -or ($rect.Right -eq $right -and $rect.Bottom -eq $bottom)) { return }
-        [void][W]::SetWindowPos($hwnd,[IntPtr]::Zero,$right - ($rect.Right-$rect.Left),$bottom - ($rect.Bottom-$rect.Top),0,0,0x15)
+function Get-SlimeFridgeText {
+    $have=@(foreach ($i in 0..2) { if ($q.workshop -and $q.workshop.Stock($i)) { "$($slimeFruitNames[$i]) × $($q.workshop.Stock($i))" } })
+    if ($have) { 'Geladeira: ' + ($have -join ', ') } else { 'Geladeira vazia. Falta colher.' }
+}
+
+# A aba: a cena quando ele está em casa, um aviso quando está na tela, e a geladeira sempre.
+function Sync-SlimeHomePanel {
+    $ui=$q.worldUI
+    if (-not $ui -or -not $ui.homeHost) { return }
+    if ($homeView) { if ($ui.homeHost.Child -ne $homeView.scene) { $ui.homeHost.Child=$homeView.scene } }
+    elseif ($ui.homeHost.Child -isnot [Windows.Controls.TextBlock]) {
+        $away=[Windows.Controls.TextBlock]::new(); $away.Text='Ele está passeando pela tela. A casa espera.'
+        $away.Margin=[Windows.Thickness]::new(12)
+        $ui.homeHost.Child=$away
     }
+    $text=Get-SlimeFridgeText
+    if ($ui.fridge.Text -ne $text) { $ui.fridge.Text=$text }
+}
+
+function New-SlimeHomePanel($ui) {
+    $panel=[Windows.Controls.StackPanel]::new()
+    $ui.homeHost=[Windows.Controls.Border]::new(); $ui.homeHost.Width=396; $ui.homeHost.Height=130
+    $ui.homeHost.HorizontalAlignment='Left'
+    $ui.fridge=[Windows.Controls.TextBlock]::new(); $ui.fridge.Margin=[Windows.Thickness]::new(0,10,0,0); $ui.fridge.TextWrapping='Wrap'
+    [void]$panel.Children.Add($ui.homeHost); [void]$panel.Children.Add($ui.fridge)
+    Sync-SlimeHomePanel
+    $panel
 }
 
 function Update-SlimeHome([datetime]$now=[datetime]::Now) {
     $view=$homeView; if (-not $view) { return }
     $work=$q.workshop
-    if ($view.frame++ % 10 -eq 0) { Move-SlimeHome $view.window }
+    $view.frame++
+    Sync-SlimeHomePanel
     $view.light=Get-SlimeHomeLight $now.Hour; $view.weather=[string]$q.amb
     $stock=@(foreach ($i in 0..2) { $work.Stock($i) })
     $due=$work.Due -and (Test-SlimeHomeWorking $q $now.Hour) -and -not (Test-SlimeHomeSkip $work $view.weather)
@@ -347,6 +360,8 @@ function Update-SlimeHome([datetime]$now=[datetime]::Now) {
     # dormindo, ele entra: some da grama e a janela acende
     $view.inside=$plan.what -eq 'dormir' -and -not $moving
     $view.image.Visibility=if ($view.inside) { 'Hidden' } else { 'Visible' }
+    # sem ninguém olhando ele vive do mesmo jeito, só não se desenha
+    if (-not $env:MASCOTE_TEST -and -not $view.scene.IsVisible) { $view.timer.Interval=[TimeSpan]::FromMilliseconds(250); return }
     $key="$($view.inside)|$($work.Plot(0))$($work.Plot(1))$($work.Plot(2))|$($work.LabStage)|$shelf|$($view.light.name)|$($view.weather)"
     if ($view.key -ne $key) { $view.key=$key; Draw-SlimeHomeScene $view $shelf }
     $view.timer.Interval=[TimeSpan]::FromMilliseconds($(if ($view.inside) { 250 } else { 100 }))   # dormindo, quase nada muda
@@ -362,12 +377,12 @@ function Show-SlimeHome {
     $script:homeView=New-SlimeHome
     $script:homeLog=@{ work=$q.workshop; harvest=@(0,0,0); meals=@(0,0,0); successes=0; accidents=0 }
     Update-SlimeHome
-    if (-not $env:MASCOTE_TEST) { $homeView.window.Show(); Move-SlimeHome $homeView.window }
     $homeView.timer.Start()
 }
 
 function Close-SlimeHome {
     if (-not $homeView) { return }
     $view=$homeView; $script:homeView=$null
-    $view.timer.Stop(); $view.window.Close()
+    $view.timer.Stop()
+    Sync-SlimeHomePanel
 }

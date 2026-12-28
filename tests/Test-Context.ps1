@@ -59,6 +59,7 @@ function Try-SlimeCross([int]$side) { $script:crossed=$side; $q.st='hop'; $true 
 function Get-SlimeSides { -1 }
 function Get-SlimeScreenText { 'planilha de vendas' }
 function Test-SlimeSees { $script:sees }
+function Emo($text,$color,$frames) { $script:emo=$text }
 $script:sees=$true
 function Complete-SlimeToy { $script:released=$true }
 function Get-SlimeHomeReport { 'colheu 2 frutas', 'dormiu' }
@@ -165,3 +166,45 @@ Reset-Body; $context.lastHome=$context.lastExplore=[datetime]::Now; $context.nex
 Check 'lê a tela para opinar' ($sent.estado.na_tela -eq 'planilha de vendas')
 Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$false; Update-SlimeContext
 Check 'desligado, não lê' (-not $sent.estado.na_tela)
+
+# ---- proteger a leitura
+$terms=Get-SlimeBlockedTerms 'arquivo-que-nao-existe'
+Check 'banco, senha, janela privada e mensagem não são lidos' ((Test-SlimeBlocked 'chrome' 'Internet Banking - Itaú' $terms) -and (Test-SlimeBlocked 'bitwarden' 'Cofre' $terms) -and
+    (Test-SlimeBlocked 'msedge' 'Nova guia [InPrivate]' $terms) -and (Test-SlimeBlocked 'WhatsApp' '' $terms))
+Check 'o resto continua lido' (-not (Test-SlimeBlocked 'excel' 'Custos 2027 - Excel' $terms) -and -not (Test-SlimeBlocked 'code' 'bancodedados.py' $terms))
+$list=Join-Path ([IO.Path]::GetTempPath()) "nunca-$PID.txt"; [IO.File]::WriteAllText($list,"# meu`r`nprontuário`r`n`r`n")
+Check 'a pessoa acrescenta os dela' ((Test-SlimeBlocked 'chrome' 'Prontuário do paciente' (Get-SlimeBlockedTerms $list)) -and -not (Test-SlimeBlocked 'chrome' 'meu dia' (Get-SlimeBlockedTerms $list)))
+[IO.File]::Delete($list)
+
+$fast='param($x) "oi $x"'; $slow='param($x) Start-Sleep -Seconds 3; "tarde"'; $t0=[datetime]::Now
+Check 'a leitura começa sem esperar' ($null -eq (Receive-SlimeBackground $fast @('a') $t0))
+Start-Sleep -Milliseconds 400
+Check 'e chega na passada seguinte' ((Receive-SlimeBackground $fast @('a') $t0.AddSeconds(1)) -eq 'oi a')
+$clock=[Diagnostics.Stopwatch]::StartNew(); [void](Receive-SlimeBackground $slow @() $t0)
+Check 'leitura demorada é abandonada sem travar' ((Receive-SlimeBackground $slow @() $t0.AddSeconds(1)) -eq '' -and $clock.ElapsedMilliseconds -lt 2000)
+Start-Sleep -Seconds 4
+
+# a leitura de verdade, numa janela do próprio teste (nunca a da pessoa)
+Add-Type -AssemblyName PresentationFramework
+function Read-TestWindow([string]$title) {
+    $form=[Windows.Window]::new(); $form.Title=$title; $form.Width=300; $form.Height=100; $form.ShowActivated=$false
+    $box=[Windows.Controls.TextBox]::new(); $box.Text='texto de prova'; $form.Content=$box; $form.Show()
+    $job=[PowerShell]::Create().AddScript((Get-SlimeReadScript)).AddArgument([Windows.Interop.WindowInteropHelper]::new($form).Handle).AddArgument($terms).AddArgument($title)
+    $async=$job.BeginInvoke(); $limit=[datetime]::Now.AddSeconds(20)
+    while (-not $async.IsCompleted -and [datetime]::Now -lt $limit) {
+        [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 10
+    }
+    $text = if ($async.IsCompleted) { $job.EndInvoke($async) -join '' } else { 'não terminou' }
+    foreach ($e in $job.Streams.Error) { Write-Host "erro na leitura: $e" }
+    $job.Dispose(); $form.Close(); $text
+}
+Check 'lê a janela fora da linha da interface' ((Read-TestWindow 'Relatório') -match 'texto de prova')
+Check 'janela de banco volta vazia' ((Read-TestWindow 'Meu banco') -eq '')
+
+$script:reads=0; $script:text=$null; function Get-SlimeScreenText { $script:reads++; $script:text }
+Reset-Body; $context.lastHome=$context.lastExplore=[datetime]::Now; $context.next=[datetime]::Now.AddMinutes(5); $q.pomo=''; $q.lerTela=$true; $context.said=@{}; $context.away=0; $context.home=$null; Update-SlimeContext
+Check 'sem hora de pensar, não lê' ($reads -eq 0)
+$context.next=[datetime]::Now.AddMinutes(-1); $sent=$null; Update-SlimeContext
+Check 'enquanto a leitura não chega, espera' ($reads -eq 1 -and -not $sent)
+$script:text='relatório'; $script:emo=''; Update-SlimeContext
+Check 'quando chega, pensa sobre ela e mostra que leu' ($sent.estado.na_tela -eq 'relatório' -and $emo)

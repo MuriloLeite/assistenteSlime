@@ -290,10 +290,10 @@ function Write-SlimeMoment([bool]$gap) {
     try {
         $c = Get-SlimeContext
         $m = [SlimeMoment]::new(); $m.Time = [DateTime]::UtcNow; $m.State = $senses.State($mind, $c); $m.Situation = $senses.Situation($c)
-        if ($mind.LastAct -ge 0 -and $mind.LastActT -gt $momentT) { $m.Act = $mind.LastAct }
+        if ($mind.LastAct -ge 0 -and $mind.LastAct -lt 24 -and $mind.LastActT -gt $momentT) { $m.Act = $mind.LastAct }
         elseif ($momentSpoke -or $speechBoundary) { $m.Act = 11 }
         elseif ($q.st -eq 'idle') { $m.Act = 10 }
-        if ($mind.LastRewardAt -gt $momentT) { $m.Reward = $mind.LastReward; $m.Act = $mind.LastRewardAct }
+        if ($mind.LastRewardAt -gt $momentT -and $mind.LastRewardAct -lt 24) { $m.Reward = $mind.LastReward; $m.Act = $mind.LastRewardAct }
         $m.Flags = [int]$momentSpoke + 2*[int]$gap + 4*[int]$momentEvent + [int]$momentReaction
         if ($speechBoundary) { $m.Flags = $m.Flags -bor [SlimeMoment]::SpeechBoundary }
         [SlimeMoments]::Append($momentFolder, $m)
@@ -412,13 +412,13 @@ function Invoke-SlimeMindCommand([string]$text) {
         } else { Say 'Confira a situação desse teste em objetivos.' 240 1 }
         return $true
     }
-    if ($q.workshop -and $t -match '^(horta|laborat[oó]rio|oficina (on|off))$') {
+    if ($q.workshop -and $t -match '^(casa|horta|laborat[oó]rio|oficina (on|off))$') {
         if ($Matches[2]) {
             Set-SlimeWorkshop ($Matches[2] -eq 'on')
             Say $(if ($q.workshop.Enabled) { 'Voltei à horta e ao laboratório.' } else { 'Parei as atividades da oficina.' }) 240 1
         } else {
             Open-World
-            $q.worldUI.tabs.SelectedItem=if ($t -eq 'horta') { $q.worldUI.cropTab } else { $q.worldUI.labTab }
+            $q.worldUI.tabs.SelectedItem=if ($t -eq 'casa') { $q.worldUI.homeTab } elseif ($t -eq 'horta') { $q.worldUI.cropTab } else { $q.worldUI.labTab }
         }
         return $true
     }

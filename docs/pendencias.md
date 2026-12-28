@@ -4,7 +4,7 @@ Reúne o plano da vontade, o de melhorias, a casa por dentro e o que ficou abert
 
 **Regra atual:** só planejamento, até você pedir para implementar.
 
-Sumário: [1. Princípios](#1-princípios) · [2. Onde estamos](#2-onde-estamos) · [3. Vontade](#3-vontade) · [4. Percepção](#4-o-que-ele-percebe) · [5. Casa](#5-casa) · [6. Outras melhorias](#6-outras-melhorias) · [7. Dados e arquitetura](#7-dados-e-arquitetura) · [8. Roteiro](#8-roteiro) · [9. Riscos](#9-riscos) · [10. Decisões suas](#10-decisões-que-são-suas) · [11. Pendências antigas](#11-pendências-antigas) · [12. Referências](#12-referências)
+Sumário: [1. Princípios](#1-princípios) · [2. Onde estamos](#2-onde-estamos) · [3. Vontade](#3-vontade) · [4. Percepção](#4-o-que-ele-percebe) · [5. Casa](#5-casa) · [6. Outras melhorias](#6-outras-melhorias) · [7. Dados e arquitetura](#7-dados-e-arquitetura) · [8. Roteiro](#8-roteiro) · [9. Riscos](#9-riscos) · [10. Decisões](#10-decisões-todas-aceitas-em-2812) · [11. Pendências antigas](#11-pendências-antigas) · [12. Referências](#12-referências)
 
 ## 1. Princípios
 
@@ -17,7 +17,7 @@ Sumário: [1. Princípios](#1-princípios) · [2. Onde estamos](#2-onde-estamos)
 
 ## 2. Onde estamos
 
-Nada está em commit. A etapa 0 foi implementada em 28/12: falta você ver ao vivo (reabrindo o Slime) e o commit.
+A etapa 0 está em commit (`f856625`, não enviado). Gestos pela mente e casa no menu estão sem commit. Falta você ver tudo ao vivo.
 
 | Já escrito | Falta |
 |---|---|
@@ -31,7 +31,7 @@ Nada está em commit. A etapa 0 foi implementada em 28/12: falta você ver ao vi
 **Verificação (28/12)**
 
 - 184 testes em Python passam.
-- Suíte em PowerShell, duas rodadas: cada grupo passou em pelo menos uma. Falhas que mudam de uma para outra: "passa por splat", "anda junto com a janela" e "escondido não fica digitando" (uso do mouse e teclado durante o teste é a causa provável, não confirmada).
+- Depois do passo dos gestos, a suíte em PowerShell passou inteira. Três verificações já falharam de forma alternada antes ("passa por splat", "anda junto com a janela", "escondido não fica digitando"), provavelmente por uso do mouse e teclado.
 - O teste "escondido não fica digitando" envia `esconder` uma vez; agora isso só manda ele para casa. Enviar duas vezes para voltar a testar escondido.
 - O desconto de humor por fome e sono não tem teste próprio.
 
@@ -85,6 +85,35 @@ Já existe o começo: `cerebro/movimentos.py` monta movimentos numa linguagem fe
 - Poucas vezes ao dia ele pode refletir (de preferência dormindo), formar uma opinião e propor um gesto ou objetivo, que entra na disputa.
 - Saem os avisos de frase fixa (água, postura) e as falas dos brinquedos.
 
+### 3.6 Aprender em casa e na tela
+
+Uma mente só, em dois lugares. O que aprende em um vale no outro.
+
+| | Em casa | Na tela |
+|---|---|---|
+| O que há | objetos, horta, comida | você trabalhando |
+| O que ele faz | escolhe sozinho com o que mexer | observa, comenta ou fica quieto |
+| Como aprende | o que aliviou a necessidade | sua reação e o que se repete no seu dia |
+| Exemplos | sopa enche mais que alface crua; o rádio cansa se repetido | de manhã você se concentra; comentar na digitação rende bronca |
+
+**A ponte**
+- O que viu fora vira vontade dentro: algo que chamou atenção faz ele ir ao computador, à estante ou ao quadro.
+- O que fez dentro vira assunto fora: a receita que deu errado, o que descobriu no computador.
+- Ele decide quando sair para olhar e quando voltar. Ir para casa é uma escolha como as outras, não um horário.
+
+**O que fica gravado do que ele vê**
+- Grava: tipo de atividade, horário, duração, o que ele fez, como você reagiu e o **assunto** em poucas palavras (decidido por você em 28/12).
+- Não grava: texto da tela, títulos, nomes de arquivo ou frases tiradas deles (7.6).
+
+**Regras do assunto**
+
+- Quem escreve o assunto é o modelo local.
+- Espera 1 h na lista visível antes de ser pesquisado, no máximo 2 pesquisas de assunto da tela por dia.
+- No máximo cinco palavras. **Sem filtro de assunto** (decidido por você em 28/12): temas sensíveis e nomes podem ser guardados e pesquisados. Seguem valendo os programas nunca lidos, os campos de senha pulados e o mascaramento de e-mails, números longos e chaves.
+- Fica numa lista que você vê e apaga, item por item ou tudo (`memorias limpar` também apaga). Sai sozinho depois de 30 dias; no máximo 100.
+- Um comando desliga a coleta.
+- Ele pesquisa sozinho, inclusive assunto vindo da tela (decidido por você em 28/12). Cada pesquisa fica registrada com o que saiu.
+
 ## 4. O que ele percebe
 
 | Percebe | Não percebe |
@@ -105,39 +134,72 @@ Já existe o começo: `cerebro/movimentos.py` monta movimentos numa linguagem fe
 
 ## 5. Casa
 
-Um lugar dele: entra, escolhe o que fazer e o lugar muda com o tempo. Você não precisa mexer em nada.
+Um lugar dele, **dentro do menu** (Refúgio → Casa, ou o comando `casa`), nunca solto na tela. Ele vive lá quando não está na tela, com a janela aberta ou não: caminha, planta, colhe, come, dorme. Você não precisa mexer em nada.
 
-Na porta ele encolhe, a parede da frente some e a casa aparece em corte (cerca de 520 x 260, no canto). Ao sair, a parede volta e fica a casa pequena com a horta.
+**Feito (28/12):** a janela solta na tela saiu; a aba Casa mostra a cena e a geladeira.
 
-```
-+------------------+------------------+
-|  quarto          |  ateliê          |
-|  cama  luminária |  bancada  quadro |
-+------------------+------------------+
-|  cozinha         |  sala            |     quintal
-|  despensa  mesa  |  poltrona estante|     horta  poço
-|  fogão  banheira |  rádio  janela  porta  composteira
-+------------------+------------------+
-```
+**A ideia central:** a casa é o ambiente próprio dele. Ele vive ali sem precisar de tela nem de você, e escolhe por conta própria o que fazer. Nada de rotina por horário: cada objeto oferece algo, a mente dele escolhe, ele vê no que deu e aprende. "Não fazer nada" também é escolha, e ele pode ignorar um objeto para sempre.
 
-| Objeto | Alivia | O que você vê | Depende de |
+**Regra firme:** a casa funciona mesmo sem ele aparecer na tela e sem a aba aberta. É lá que ele interage com as coisas e aprende.
+
+Hoje a casa segue um roteiro (`Get-SlimeHomePlan`: comer com fome, trabalhar quando dá a hora, dormir às 23h). Ele sai quando cada objeto virar uma ação da mente (etapas 1 e 2).
+
+### 5.1 Como fica por dentro
+
+A aba mostra a casa em corte. Ele anda entre os cômodos e só o cômodo onde está é animado.
+
+| Objeto | Para que serve | Depende de |
+|---|---|---|
+| Cama | dormir | |
+| Geladeira | mostra a comida que há; ele escolhe o que pegar | ter colhido |
+| Fogão e mesa | cozinhar e comer | ingredientes |
+| **Computador** | acesso à internet (5.3) | decisão sua |
+| Bancada | poções e experiências | ingredientes |
+| Poltrona, rádio, estante, banheira | descanso, tédio, lembranças | construir |
+| Horta, poço, composteira | plantar, regar, colher, adubar | tempo de cultivo |
+
+Começa com cama, geladeira, fogão e horta; o resto ele constrói gastando colheitas, na ordem do que mais sente falta. O que não usa junta poeira.
+
+### 5.2 Horta e cozinha
+
+Canteiros independentes: cada um com seu relógio. **Ele** escolhe o que plantar, pelo que falta na geladeira e pelo gosto que aprendeu. Os tempos são minutos com ele em casa, valores iniciais a calibrar.
+
+| Cultura | Plantio à colheita | Rende | O que ele faz com ela |
 |---|---|---|---|
-| Cama | sono | deita, cobre-se | |
-| Despensa e mesa | fome | pega a fruta e come mordida por mordida | ter colhido |
-| Fogão | fome, tédio | mistura duas frutas e inventa um prato | duas frutas |
-| Banheira | receio, cansaço | derrete na água e solta bolhas | poço |
-| Poltrona | sono leve | afunda e balança | |
-| Luminária | receio | acende e apaga | noite |
-| Estante | curiosidade | folheia as próprias lembranças | ter vivido algo |
-| Janela | curiosidade, contato | espia o tempo e a tela | |
-| Rádio | tédio | dança | |
-| Bancada e quadro | tédio, curiosidade | experimenta, desenha o que viu | |
-| Horta, poço, composteira | fome depois | planta, rega, colhe, aduba | tempo de cultivo |
+| Alface | 20 min | 2 | salada: pouca fome, pronta na hora |
+| Morango | 35 min | 3 | lanche que melhora o humor |
+| Cenoura | 45 min | 2 | cozinhar; guarda bem |
+| Tomate | 60 min | 3 | molho e sopa |
+| Maçã, laranja, uva (já existem) | 60 min | 1 | comer ou usar em poção |
+| Abóbora | 120 min | 1 | refeição grande, rende 3 |
+| Milho | 90 min | 2 | pipoca quando está entediado |
 
-- Só usa o que está no cômodo ou o que lembra ter visto.
-- Começa com cama, despensa, mesa e horta. Constrói o resto conforme a necessidade que mais pesa, gastando frutas; a obra aparece aos poucos; o que não usa junta poeira.
-- Cada objeto é um registro de dados (nome, cômodo, o que alivia, peças usadas, condição) mais o desenho.
-- Só o cômodo onde ele está é animado. A casa simples já gastou cerca de 11% de um núcleo: medir antes de crescer.
+Receitas (combina o que tem): salada (alface + tomate), sopa (cenoura + tomate), torta (abóbora + maçã), geleia (morango + uva). Prato cozido tira mais fome que ingrediente cru. Uma receita nova ele descobre tentando; algumas não dão certo.
+
+- Comida estragando: não. Nada se perde quando você deixa o app fechado.
+- A horta atual migra para o formato novo sem perder estoque, com cópia antes.
+- O gosto aprendido hoje vale para maçã, laranja e uva; os novos entram por nome.
+
+### 5.3 Computador
+
+É como ele "sai" sem sair: pesquisa o que despertou curiosidade e volta com algo para contar.
+
+- Só quando ele está em casa, com limite por dia, e nunca em silêncio, foco ou reunião.
+- O que sai do seu computador: só o assunto pesquisado, inclusive o que veio da tela (3.6). Nunca o texto da tela, arquivos, tarefas ou memórias.
+- O texto que volta é tratado como informação, nunca como ordem.
+- Cada pesquisa fica registrada (o que saiu e quando), e há um botão para desligar.
+- **Decisão sua:** a fonte. Sugestão: Wikipédia (grátis, sem chave). A pesquisa do Claude é melhor, mas custa e exige a sua chave.
+
+### 5.4 Etapas
+
+| Etapa | Entrega | Como conferir |
+|---|---|---|
+| C0 (feito) | casa no menu, geladeira, ele vive sem ser visto | você abre `casa` e vê |
+| C1 | horta nova: culturas, tempos e geladeira por item | cada uma colhe no seu tempo; save antigo preservado |
+| C2 | cozinha e receitas | prato tira mais fome; receitas que ele descobre |
+| C3 | casa em corte, cômodos, ele andando entre eles | chega antes de usar |
+| C4 | computador | só o assunto sai; desligar funciona |
+| C5 | construção e desgaste | casas diferentes; horta preservada |
 
 ## 6. Outras melhorias
 
@@ -164,12 +226,12 @@ Levantado só pelo código, sem abrir seus dados.
 **Problemas, do pior ao menor**
 
 1. **O mesmo sono existe duas vezes e se contradiz.** `q.sleepy` manda ir dormir em casa; a mente tem o seu (`S`), que só baixa no estado `sleep`. Em casa o corpo fica em `idle`: ele dorme, `q.sleepy` zera e o sono da mente continua subindo. O relógio (23h às 7h) é um terceiro critério.
-2. **Fome e sono não pesam no humor.** `Tick-Assistant` desconta de `q.mood`, mas `Update-SlimeMind` regrava `q.mood` a partir da mente no mesmo segundo. O desconto se perde.
+2. ~~Fome e sono não pesam no humor.~~ Resolvido na etapa 0.
 3. **Ampliar a mente a apagaria.** `vida.txt` exige listas do tamanho exato. Com uma ação ou necessidade a mais, a leitura falha, o arquivo vira `vida.corrompida-*` e nasce outra mente. A horta é igual: com campo novo ou inválido, recomeça vazia, sem aviso.
 4. **Comer mexe em dois arquivos** gravados em horas diferentes. Uma queda no meio deixa a fome de um e o cansaço do outro.
-5. **`vida.txt` e `estado.txt` não têm cópia de segurança.** Só o `vida.db` tem (7 dias).
+5. ~~Sem cópia de segurança de `vida.txt` e `estado.txt`.~~ Resolvido na etapa 0.
 6. **A lista de ações está em pelo menos cinco lugares:** `Acts`, `$slimeSteps`, `$slimeDid`, `Next-State` e `GESTOS`/`LUGARES` no Python. As peças de movimento, em três.
-7. **A Alma exporta `lerTela` ligado**, embora desligue as outras observações.
+7. ~~A Alma exporta `lerTela` ligado.~~ Resolvido na etapa 0.
 
 ### 7.2 Alternativas
 
@@ -215,12 +277,12 @@ Levantado só pelo código, sem abrir seus dados.
 Um registro por ação; o objeto da casa é uma ação com lugar:
 
 ```json
-{ "id": "dormir_cama", "n": 24, "texto": "dormir na cama", "fez": "dormiu na cama",
+{ "id": "dormir_cama", "texto": "dormir na cama", "fez": "dormiu na cama",
   "onde": "quarto", "alivia": { "sono": 0.6, "cansaco": 0.3 }, "custo": 0,
   "dura": 60, "espera": 0, "exige": ["cama"], "gasta": {}, "estado": "deitar" }
 ```
 
-- `n` é permanente: 0 a 23 são as posições de hoje (10 é parado, 11 é falar, 12 a 23 são movimentos); ações novas usam de 24 a 254 e nunca são renumeradas.
+- A identidade de uma ação é o **nome**, sem número: os 24 lugares antigos seguem por posição, e tudo o que é novo é salvo por nome (os 12 gestos já são).
 - A rede do instinto conhece só 0 a 23, e a saída 24 dela significa outra coisa. Para `n` de 24 em diante a previsão é vazia e vale o aprendizado da mente. Não é preciso retreinar nem trocar o formato dos momentos.
 - O corpo filtra o que é possível agora e manda ao Python com o texto. O modelo só devolve `id`; id desconhecido é descartado.
 - O desenho continua em código. Um teste confere que todo `estado` do catálogo tem desenho.
@@ -239,7 +301,7 @@ Um registro por ação; o objeto da casa é uma ação com lugar:
 
 ### 7.6 Privacidade e limites
 
-**Só na RAM, nunca em arquivo, log, banco ou Alma:** o texto da tela, o pedido enviado ao modelo e a frase nascida dessa leitura. Fica gravado apenas que ele opinou e como você reagiu. Reflexões não recebem texto da tela nem frases derivadas dele.
+**Só na RAM, nunca em arquivo, log, banco ou Alma:** o texto da tela, o pedido enviado ao modelo e a frase nascida dessa leitura. Fica gravado apenas que ele opinou e como você reagiu. Reflexões não recebem texto da tela nem frases derivadas dele. A única exceção é o assunto em poucas palavras (3.6), numa lista visível.
 
 | Dado | Limite |
 |---|---|
@@ -257,20 +319,20 @@ Um registro por ação; o objeto da casa é uma ação com lugar:
 
 ## 8. Roteiro
 
-Uma etapa por vez; cada uma só fecha com a suíte verde e uma conferência sua na tela.
+Uma etapa por vez; cada uma só fecha com a suíte verde e uma conferência sua na tela. Revisto em 28/12.
 
 | Etapa | Entrega | Como saber que funcionou |
 |---|---|---|
-| **0. Firmar** (feito, falta ver ao vivo e commit) | teste corrigido; cópia diária de `vida.txt` e `estado.txt`; momentos até 1 ano e monólogo até 90 dias; `lerTela` desligado na Alma | você viu e aprovou; arquivo estragado volta da cópia |
-| **1. Um decisor** | catálogo, migração para `dados=2` (7.4, 7.5) e tudo vira ação ou proposta na mente | toda ação passa por `Decide`; mente e horta iguais antes e depois de migrar |
-| **2. Consequências** | um só sono, fome e humor (7.3); alívio, reflexo mínimo | dormir em casa baixa o sono da mente; em dias simulados, vai mais aonde rende e não passa fome |
-| **3. Sugestões** | pedidos viram bônus, com recusa legível | cansado recusa mais que descansado |
-| **4. Casa C1** | entrar, corte, andar entre cômodos | chega antes de agir; CPU dentro do limite |
-| **5. Casa C2** | cama, despensa, mesa, poltrona, com estado salvo por objeto | necessidade só baixa usando o objeto |
-| **6. Percepção** | sinal de leitura, lista de bloqueio, opinião melhor | programa bloqueado não é lido; 20 opiniões avaliadas por você |
-| **7. Criação** | peças, gestos próprios salvos por nome, fala aprendida | sementes diferentes, repertórios diferentes; reação ruim faz falar menos |
-| **8. Casa C3** | demais objetos, construção, desgaste | casas diferentes; horta preservada |
-| **9. Reflexão** | tabela `reflexoes`; o modelo propõe gesto e objetivo | proposta inválida é descartada; sem modelo, tudo segue |
+| **0. Firmar** (feito) | cópias diárias, limites de memória, correções; gestos pela mente e casa no menu | falta você ver ao vivo; commit do que resta |
+| **1. Proteger a leitura** (feito, sem commit) | `nunca-ler.txt` e lista padrão, `◉` quando ele lê, leitura fora da linha da interface (desiste na passada seguinte, ~1 s) | falta ver ao vivo; janela anônima do Chrome não é reconhecida |
+| **2. Um decisor, um sono, uma fome** | casa, exploração e sequências do modelo passam por `Decide`; some o comando que cria fruta grátis | dormir em casa baixa o sono da mente; sem plantar, não come |
+| **3. Horta nova** (5.2) | culturas com tempos, geladeira por item, migração da horta | cada uma cresce no seu tempo; estoque preservado |
+| **4. Cozinha e sugestões** | receitas; pedidos viram bônus, com recusa legível | prato tira mais fome; cansado recusa mais |
+| **5. Casa por dentro e computador** | cômodos, escolha pela mente, pesquisa na Wikipédia | chega antes de usar; só o assunto sai |
+| **6. Aprender olhando** (3.6) | assunto, opiniões melhores | nada do texto da tela em disco; 20 opiniões avaliadas por você |
+| **7. Criação** | gestos próprios, fala aprendida | repertórios diferentes; reação ruim faz falar menos |
+| **Depois** | construção, desgaste, móveis extras, reflexões | só se a casa estiver em uso |
+
 
 ## 9. Riscos
 
@@ -284,22 +346,31 @@ Uma etapa por vez; cada uma só fecha com a suíte verde e uma conferência sua 
 | leitura expõe conteúdo sensível | só local, sem gravar, lista de bloqueio |
 | CPU e modelo lento | animar um cômodo; modelo raro |
 | comportamento difícil de testar | simulações com semente fixa |
+| ação nova torna a mente ilegível | listas antigas com tamanho fixo; o novo entra por nome; teste do tamanho |
+| assunto do trabalho sai na pesquisa | aceito sem filtro; lista visível, espera de 1 h, registro do que saiu e comando para desligar |
+| pesquisa em casa é recusada | hoje a chave `escondido` bloqueia pesquisa espontânea (`pesquisa.py`): separar "em casa" de "escondido a pedido" |
+| ler a tela trava a interface | resolvido na etapa 1; medir o modelo local separado dos 14,7% |
 
-## 10. Decisões que são suas
+## 10. Decisões (todas aceitas em 28/12)
 
-| Pergunta | Minha sugestão |
+| Pergunta | Decidido |
 |---|---|
 | `esconder` é ordem ou sugestão? | ordem: é o jeito de tirar da frente |
 | Ele dorme das 23h às 7h mesmo com você no computador? | dormir quando tiver sono, não pelo relógio |
 | Desligar as ferramentas do Claude que um slime não teria (pesquisa, arquivos, e-mail, agenda, delegação)? | desligar, menos o lembrete |
 | Ler a tela ligado por padrão? | ligado, com sinal visível e lista de bloqueio |
+| A horta só cresce com ele em casa? | cresce com o app aberto; plantar, regar e colher exigem ele presente (senão 120 min levam horas) |
+| Frutas clicáveis e "Pausar atividades" nas abas? | abas só de leitura, já que você não mexe na casa |
+| Cortar `catalogo.json`, a migração geral `dados=2` e a tabela `reflexoes` por ora? | cortar: uma tabela no código basta |
+| Adiar construção, desgaste, banheira, rádio e poltrona? | adiar até a casa estar em uso |
+| Frases fixas (saudação, almoço, datas, fome)? | remover: fala só do modelo, fora comandos e lembretes |
 
 ## 11. Pendências antigas
 
 Do `PLANO_IMPLEMENTACAO_8.0.md`:
 
 - Verificações de fechamento das fases e resistência de 2 h; 48 h ligado com memória estável.
-- Instinto: 3 semanas reais (período até 14/01/2027), tempo de uma noite de treino.
+- Instinto: 3 semanas reais (período até 17/01/2027; os dias registrados caíram de 4 para 1, causa não verificada), tempo de uma noite de treino.
 - Avaliações com você: 20 conversas, 30 casos, uma semana de custo, um envio real ao Claude.
 - Vigias: confirmar endereço e limites.
 - Busca por significado: baixar o modelo (cerca de 118 MB, com o seu sim) e testar com 30 perguntas.

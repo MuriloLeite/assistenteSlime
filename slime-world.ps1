@@ -488,6 +488,7 @@ function Refresh-World {
     $ui=$q.worldUI
     if ($ui.sites) { Update-SlimeRefugePanel $ui }
     if ($ui.crops) { Update-SlimeWorkshopPanel $ui }
+    Sync-SlimeHomePanel
     Update-SlimeLineageTree $ui
     $today=[DateTime]::Today.ToString('yyyyMMdd')
     $focus=if ($q.world.focusDay -eq $today) { $q.world.focusMinutes } else {0}
@@ -567,6 +568,8 @@ function Open-World {
     $ui.lineage=[Windows.Controls.StackPanel]::new()
     $sections=@(@('Abrigo',$shelter),@('Jardim',$garden),@('Álbum',$album),@('Mochila',$bag),@('Linhagem',$ui.lineage))
     if ($q.workshop) {
+        $q.worldUI=$ui   # a aba já nasce com a cena de agora
+        $sections+=,@('Casa',(New-SlimeHomePanel $ui))
         $sections+=,@('Horta',(New-SlimeWorkshopPanel $ui $false))
         $sections+=,@('Laboratório',(New-SlimeWorkshopPanel $ui $true))
     }
@@ -575,12 +578,13 @@ function Open-World {
         if ($section[1] -eq $ui.lineage) { $ui.lineageTab=$tab }
         if ($section[0] -eq 'Horta') { $ui.cropTab=$tab }
         if ($section[0] -eq 'Laboratório') { $ui.labTab=$tab }
+        if ($section[0] -eq 'Casa') { $ui.homeTab=$tab }
         $scroll=[Windows.Controls.ScrollViewer]::new(); $scroll.VerticalScrollBarVisibility='Auto'
         $scroll.Padding=[Windows.Thickness]::new(12); $scroll.Content=$section[1]
         $tab.Content=$scroll; [void]$tabs.Items.Add($tab)
     }
     [void]$panel.Children.Add($tabs); $window.Content=$panel
-    $window.Add_Closed({$q.worldWindow=$null; $q.worldUI=$null})
+    $window.Add_Closed({ if ($q.worldUI.homeHost) { $q.worldUI.homeHost.Child=$null }; $q.worldWindow=$null; $q.worldUI=$null })
     $q.worldWindow=$window; $q.worldUI=$ui
     Refresh-World
     $window.Show()

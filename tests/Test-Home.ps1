@@ -84,14 +84,20 @@ Check 'movimento reduzido para plantas e efeitos' ($tilt -eq 0 -and $homeView.pl
 $q.reducedMotion=$false; Step $noon 5
 Check 'as plantas balançam e a chuva cai' ($homeView.plants[0].RenderTransform.AngleX -ne 0 -and $homeView.fall.RenderTransform.Y -ne 0)
 
-# tela
-$sw=900; $floorY=500; $gy0=200
-Step $noon 10
-Check 'acompanha a mudança de tela, pelo chão e não pela janela onde ele subiu' ($homeView.window.Left -eq 900-12-$homeView.window.Width -and
-    $homeView.window.Top -eq 500-$homeView.window.Height)
+# a casa fica no menu, não na tela
+Check 'a casa não abre janela nenhuma' (-not $homeView.ContainsKey('window'))
+$q.worldUI=@{}; $panel=New-SlimeHomePanel $q.worldUI
+New-Work '0,0,0' '2,0,1'; Step $noon
+Check 'a aba mostra a cena e o que há na geladeira' ($q.worldUI.homeHost.Child -eq $homeView.scene -and $q.worldUI.fridge.Text -match 'Maçã × 2' -and $q.worldUI.fridge.Text -match 'Uva × 1' -and $q.worldUI.fridge.Text -notmatch 'Laranja')
+$x=$homeView.x; New-Work '4,0,0'; Step $noon 3
+Check 'sem ninguém olhando ele continua andando lá dentro' ($homeView.x -ne $x)
+Close-SlimeHome
+Check 'fora de casa a aba diz que ele saiu, e a geladeira continua' ($q.worldUI.homeHost.Child.Text -match 'passeando' -and $q.worldUI.fridge.Text -match 'vazia')
+$q.worldUI=$null
+Show-SlimeHome; $homeView.timer.Stop()
 
 if ($Folha) {
-    $W=$homeView.window.Width; $H=$homeView.window.Height; $z=2
+    $W=396; $H=130; $z=2
     $shots=@(
         @{at='2026-12-28T14:05';amb='';plots='4,4,4';stock='3,5,1';turn=1;lab=1;n=60},
         @{at='2026-12-28T06:30';amb='petal';plots='2,2,2';stock='0,1,2';turn=0;lab=0;n=60},
@@ -111,7 +117,7 @@ if ($Folha) {
         Show-SlimeHome; $homeView.timer.Stop()
         if ($null -ne $s.carry) { $homeView.carry=$s.carry; $homeView.x=200 }
         Step ([datetime]$s.at) $s.n
-        $scene=$homeView.scene; $homeView.window.Content=$null
+        $scene=$homeView.scene
         $scene.Measure([Windows.Size]::new($W,$H)); $scene.Arrange([Windows.Rect]::new(0,0,$W,$H)); $scene.UpdateLayout()
         $rt=[Windows.Media.Imaging.RenderTargetBitmap]::new($W*$z,$H*$z,96*$z,96*$z,[Windows.Media.PixelFormats]::Pbgra32); $rt.Render($scene)
         $dc.DrawImage($rt,[Windows.Rect]::new(($i%2)*$W,[math]::Floor($i/2)*$H,$W,$H))

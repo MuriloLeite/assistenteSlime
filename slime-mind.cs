@@ -96,6 +96,22 @@ public sealed partial class SlimeMind {
     new SlimeAct("stretch", "esticar",             V(0,.20,.05,.07,0,0,0),   .05, D(-.1,-.3,-.1),  480,  3.4, false,  30),
     new SlimeAct("inflate", "inflar e flutuar",    V(0,0,0,.25,0,0,0),       .5,  D(.2,.1,.3),     900, 19.0, false, 900),
     new SlimeAct("fantasy", "fazer um truque",     V(0,0,0,.25,.30,0,0),     .5,  D(.3,.4,.4),     720,  5.0, false, 480) };
+  // gestos do dia a dia: ficam depois dos 24 lugares antigos e são salvos pelo nome, não pela posição
+  public static readonly SlimeAct[] Gestures = {
+    Gesture("pensar",   "ficar pensando",     V(0,0,0,.045,.112,0,0),   .05, 5),
+    Gesture("ver",      "ficar olhando",      V(0,0,0,.022,.165,0,0),   .05, 5),
+    Gesture("tocar",    "cutucar a tela",     V(0,0,0,.075,.135,0,0),   .15, 4),
+    Gesture("ouvir",    "ficar escutando",    V(0,0,0,.022,.15,0,.038), .05, 5),
+    Gesture("provar",   "provar o chão",      V(0,0,0,.075,.112,0,0),   .1,  4),
+    Gesture("cochilar", "cochilar",           V(0,.15,0,0,0,0,0),     .0,  8),
+    Gesture("respirar", "respirar fundo",     V(0,.038,0,0,0,0,.188),   .0,  5),
+    Gesture("espiar",   "espiar",             V(0,0,0,.038,.188,0,0),   .1,  4),
+    Gesture("farejar",  "farejar o chão",     V(0,0,0,.053,.165,0,0),   .1,  4),
+    Gesture("sacudir",  "se sacudir",         V(0,0,0,.09,0,0,.038),   .3,  3),
+    Gesture("derreter", "derreter de tédio",  V(0,.075,0,.15,0,0,0),   .0,  6),
+    Gesture("sol",      "ficar tomando sol",  V(0,.075,0,0,0,0,.09),   .0,  7) };
+  static SlimeAct Gesture(string name, string text, double[] g, double cost, double dur) {
+    return new SlimeAct(name, text, g, cost, D(0,0,0), 300, dur, false, 45); }
   static double[] V(double a, double b, double c, double d, double e, double f, double g) { return new double[] { a, b, c, d, e, f, g }; }
   static double[] D(double p, double a, double d) { return new double[] { p, a, d }; }
 
@@ -103,11 +119,12 @@ public sealed partial class SlimeMind {
   public readonly List<SlimeBranch> Branches = new List<SlimeBranch>();
   public double T, Mood, Resp = 1, S = 0.25, RestLeft, ActSum, PauseSum;
   public double[] X = new double[7], L = new double[16], F = new double[16];
-  public const int FirstMovement = 12, ActionSlots = 24;
-  public readonly SlimeAct[] Choices = new SlimeAct[ActionSlots];
+  public const int FirstMovement = 12, ActionSlots = 24, Places = 36;
+  readonly List<string> unknownActs = new List<string>();
+  public readonly SlimeAct[] Choices = new SlimeAct[Places];
   public readonly string[] MovementData = new string[ActionSlots];
   public readonly long[] MovementSince = new long[ActionSlots];
-  public double[] Q = new double[ActionSlots], Last = new double[ActionSlots], Count = new double[ActionSlots];
+  public double[] Q = new double[Places], Last = new double[Places], Count = new double[Places];
   public int Pos = 8, Target = 8, Seed, Gen, SceneLeft, Pets, Throws, LastAct = -1;
   public bool Sleeping, LastWasAct;
   public double LastActT = -1e9, LastSneeze = 0, LastPet = -1e9;
@@ -171,6 +188,7 @@ public sealed partial class SlimeMind {
 
   public SlimeMind(int seed) {
     Array.Copy(Acts, Choices, Acts.Length);
+    Array.Copy(Gestures, 0, Choices, ActionSlots, Gestures.Length);
     Seed = seed; rg = new Random(seed); Genome = SlimeGenome.Founder(rg);
     Array.Copy(Genome.B, FounderLook, SlimeGenome.VIS);
     for (int i = 0; i < Last.Length; i++) Last[i] = -1e9;
@@ -365,7 +383,7 @@ public sealed partial class SlimeMind {
     public double Seconds;
     public readonly double[] Relief=new double[7];
   }
-  readonly Effect[,] effects=new Effect[ActionSlots,EffectContexts];
+  readonly Effect[,] effects=new Effect[Places,EffectContexts];
   int observing=-1, observedContext;
   readonly double[] initialNeeds=new double[7];
   public int LastEffectAct=-1, LastEffectContext;
@@ -453,14 +471,14 @@ public sealed partial class SlimeMind {
     double[] values = new double[n];
     for (int i = 0; i < n; i++) {
       if (Choices[i] == null) continue;
-      double forecast = guided ? Prediction(i) : double.NaN;
+      double forecast = guided && i < ActionSlots ? Prediction(i) : double.NaN;   // a rede só conhece os 24
       values[i] = double.IsNaN(forecast) ? Value(i) : Clamp(forecast, -1, 1);
       mean += values[i] / available;
       total += Count[i];
     }
     for (int i = 0; i < n; i++) {
       SlimeAct a = Choices[i];
-      if (a == null || (i >= FirstMovement && (Focus || Concentrated || !Present || Ctx == "meet" || Ctx == "video"))) {
+      if (a == null || (i >= FirstMovement && i < ActionSlots && (Focus || Concentrated || !Present || Ctx == "meet" || Ctx == "video"))) {
         v[i] = -99;
         continue;
       }
@@ -572,7 +590,7 @@ public sealed partial class SlimeMind {
 
   double RestFraction(double usual) {
     double pressure=0, failures=0, attempts=0;
-    for (int i=0;i<ActionSlots;i++) {
+    for (int i=0;i<Places;i++) {
       Effect e=effects[i,EffectContext];
       if (e==null) continue;
       attempts+=e.Completed+e.Interrupted;
@@ -636,13 +654,13 @@ public sealed partial class SlimeMind {
     Put(sb, "seed", Seed.ToString(CultureInfo.InvariantCulture));
     Put(sb, "genome", Hex(Genome.B)); Put(sb, "founder", Hex(FounderLook)); Put(sb, "gen", Gen.ToString(CultureInfo.InvariantCulture));
     Put(sb, "t", N(T)); Put(sb, "mood", N(Mood)); Put(sb, "resp", N(Resp)); Put(sb, "s", N(S));
-    Put(sb, "x", Join(X)); Put(sb, "q", Join(Q)); Put(sb, "last", Join(Last)); Put(sb, "count", Join(Count));
+    Put(sb, "x", Join(X)); Put(sb, "q", Join(Head(Q,1))); Put(sb, "last", Join(Head(Last,1))); Put(sb, "count", Join(Head(Count,1)));
     Put(sb, "l", Join(L)); Put(sb, "f", Join(F)); Put(sb, "pos", Pos.ToString(CultureInfo.InvariantCulture));
     Put(sb, "pets", Pets.ToString(CultureInfo.InvariantCulture)); Put(sb, "throws", Throws.ToString(CultureInfo.InvariantCulture));
     Put(sb, "day", Day);
     if (Child != null) {
       Put(sb,"child",Hex(Child.G.B));
-      Put(sb,"childq",Join(Child.Q)); Put(sb,"childw",Join(Child.Wt)); Put(sb,"childl",Join(Child.L));
+      Put(sb,"childq",Join(Head(Child.Q,1))); Put(sb,"childw",Join(Head(Child.Wt,K))); Put(sb,"childl",Join(Child.L));
       Put(sb,"childmood",N(Child.Mood));
       Put(sb,"childphrase",Convert.ToBase64String(Encoding.UTF8.GetBytes(Child.Phrase)));
       Put(sb,"childscore",Child.PhraseScore.ToString(CultureInfo.InvariantCulture));
@@ -656,7 +674,18 @@ public sealed partial class SlimeMind {
     for (int i = FirstMovement; i < ActionSlots; i++) if (MovementData[i] != null)
       Put(sb, "movement"+i, MovementSince[i].ToString(CultureInfo.InvariantCulture)+","+N(Choices[i].Dur)+","+MovementData[i]);
     SaveLearned(sb);
-    if (LastEffectAct>=0)
+    for (int i=ActionSlots;i<ActionSlots+Gestures.Length;i++) {
+      var v=new List<double> { Q[i], Last[i], Count[i] };
+      for (int k=0;k<K;k++) v.Add(Wt[i*K+k]);
+      if (Child!=null) { v.Add(Child.Q[i]); for (int k=0;k<K;k++) v.Add(Child.Wt[i*K+k]); }
+      Put(sb,"act."+Choices[i].Name,Join(v.ToArray()));
+      for (int j=0;j<EffectContexts;j++) {
+        Effect e=effects[i,j];
+        if (e!=null) Put(sb,"act-effect."+Choices[i].Name+"."+j,e.Completed+","+e.Interrupted+","+N(e.Seconds)+","+Join(e.Relief));
+      }
+    }
+    foreach (string line in unknownActs) sb.Append(line).Append("\r\n");
+    if (LastEffectAct>=0 && LastEffectAct<ActionSlots)
       Put(sb,"lastEffect",LastEffectAct+","+LastEffectContext+","+(LastEffectInterrupted ? "1" : "0")+","+Join(BeforeEffect)+","+Join(AfterEffect));
     for (int i=0;i<ActionSlots;i++) for (int j=0;j<EffectContexts;j++) {
       Effect e=effects[i,j];
@@ -664,6 +693,7 @@ public sealed partial class SlimeMind {
     }
     return sb.ToString();
   }
+  static double[] Head(double[] all, int per) { var head=new double[ActionSlots*per]; Array.Copy(all,head,head.Length); return head; }
   static void Put(StringBuilder sb, string k, string v) { sb.Append(k).Append('=').Append(v).Append("\r\n"); }
   static double Num(string s) {
     double v = double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
@@ -672,13 +702,30 @@ public sealed partial class SlimeMind {
   }
   static void Fill(string s, double[] into) {
     string[] p = s.Split(',');
-    if (p.Length != into.Length && !(into.Length == ActionSlots && p.Length == Acts.Length) &&
-        !(into.Length == ActionSlots*K && p.Length == Acts.Length*K)) throw new FormatException();
+    if (p.Length != into.Length && !(into.Length == Places*K && p.Length == 360) && !(into.Length == Places && (p.Length == Acts.Length || p.Length == ActionSlots)) &&
+        !(into.Length == Places*K && (p.Length == Acts.Length*K || p.Length == ActionSlots*K))) throw new FormatException();
     for (int i = 0; i < p.Length; i++) into[i] = Num(p[i]);
   }
   static void Unhex(string s, byte[] into) {
     if (s.Length != 2 * into.Length) throw new FormatException();
     for (int i = 0; i < into.Length; i++) into[i] = Convert.ToByte(s.Substring(2 * i, 2), 16);
+  }
+  void LoadGesture(string key, string value) {
+    string[] part=key.Split('.');
+    int i=Array.FindIndex(Choices,ActionSlots,a => a!=null && a.Name==part[1]);
+    if (i<0) { unknownActs.Add(key+"="+value); return; }
+    var v=Array.ConvertAll(value.Split(','),Num);
+    if (part[0]=="act-effect") {
+      int j=part.Length==3 ? int.Parse(part[2],CultureInfo.InvariantCulture) : -1;
+      if (j<0 || j>=EffectContexts || v.Length!=10) return;
+      var e=new Effect { Completed=(int)Clamp(v[0],0,100000000), Interrupted=(int)Clamp(v[1],0,100000000), Seconds=Clamp(v[2],0,60) };
+      for (int k=0;k<7;k++) e.Relief[k]=Clamp(v[k+3],-1,1);
+      effects[i,j]=e; return;
+    }
+    if (v.Length!=3+K && v.Length!=4+2*K) throw new FormatException();
+    Q[i]=v[0]; Last[i]=v[1]; Count[i]=v[2];
+    Array.Copy(v,3,Wt,i*K,K);
+    if (Child!=null && v.Length==4+2*K) { Child.Q[i]=v[3+K]; Array.Copy(v,4+K,Child.Wt,i*K,K); }
   }
   // null quando o texto esta corrompido.
   public static SlimeMind Parse(string text) {
@@ -736,6 +783,8 @@ public sealed partial class SlimeMind {
         m.Child.Phrase=Encoding.UTF8.GetString(Convert.FromBase64String(d["childphrase"]));
         m.Child.PhraseScore=int.Parse(d["childscore"],CultureInfo.InvariantCulture);
       }
+      // depois do filho: a linha do gesto também guarda o que o filho aprendeu
+      foreach (var pair in d) if (pair.Key.StartsWith("act.",StringComparison.Ordinal) || pair.Key.StartsWith("act-effect.",StringComparison.Ordinal)) m.LoadGesture(pair.Key,pair.Value);
       for (int i=0; i<32 && d.ContainsKey("branch"+i); i++) {
         string[] p=d["branch"+i].Split(',');
         if ((p.Length!=5 && p.Length!=6) || (p[2]!="Pai" && p[2]!="Filho")) throw new FormatException();
@@ -765,7 +814,7 @@ public sealed partial class SlimeMind {
   public static readonly string[] Outcomes = { "carinho", "arremesso", "fruta", "você sair", "digitação" };
   public static readonly string[] Stages = { "broto", "jovem", "adulto", "veterano" };
 
-  public double[] Wt = new double[ActionSlots * K];                 // um peso por ato e característica
+  public double[] Wt = new double[Places * K];                 // um peso por ato e característica
   public double[] Now = new double[K], ActNow = new double[K];
   public double[] Here = new double[SLOTS], Busy = new double[SLOTS], Seen = new double[SLOTS];
   public double SlotTime, SlotHere, SlotBusy; public int Slot = -1;
@@ -957,7 +1006,7 @@ public sealed partial class SlimeMind {
   }
 
   void SaveLearned(StringBuilder sb) {
-    Put(sb, "w", Join(Wt)); Put(sb, "now", Join(Now)); Put(sb, "actnow", Join(ActNow));
+    Put(sb, "w", Join(Head(Wt,K)));   // os gestos vão nas linhas act. Put(sb, "now", Join(Now)); Put(sb, "actnow", Join(ActNow));
     Put(sb, "here", Join(Here)); Put(sb, "busy", Join(Busy)); Put(sb, "seen", Join(Seen));
     Put(sb, "slot", Join(new double[] { Slot, SlotTime, SlotHere, SlotBusy }));
     Put(sb, "assoc", Join(Assoc)); Put(sb, "assocn", Join(AssocN));

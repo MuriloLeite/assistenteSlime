@@ -165,7 +165,7 @@ function Get-SlimeWill($facts) {
 function Start-SlimeWill([datetime]$now) {
     if ($mind) { return }   # com mente, ir ou não é escolha dela (Decide)
     if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.pomo -or $q.st -ne 'idle' -or $context.plan.Count) { return }
-    $stock = 0; if ($q.workshop) { foreach ($i in 0..2) { $stock += $q.workshop.Stock($i) } }
+    $stock = 0; if ($q.workshop) { foreach ($i in 0..9) { $stock += $q.workshop.Stock($i) } }
     $will = Get-SlimeWill @{ hour=$now.Hour; sleepy=$q.sleepy; hunger=$q.hunger; stock=$stock; sees=(Test-SlimeSees); sides=@(Get-SlimeSides).Count
         sinceHome=($now - $context.lastHome).TotalMinutes; sinceExplore=($now - $context.lastExplore).TotalMinutes }
     if ($will) { Set-SlimeWillPlan $will $now }

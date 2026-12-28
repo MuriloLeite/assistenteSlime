@@ -588,6 +588,12 @@ $slimeMeals=@(
     @{bites=@(22,35,48); finish=64; crumbs='#FFC167'; text='Laranja. Até que é fresca.'; note=460},
     @{bites=@(17,26,35); finish=53; crumbs='#AE83DF'; text='Uva. Sem pressa.'; note=710},
     @{bites=@(25,39,50); finish=67; crumbs='#B1D86E'; text='Essa pera estava bem macia.'; note=400}
+    @{bites=@(15,24,33); finish=50; crumbs='#8FD070'; text=''; note=620},
+    @{bites=@(17,27,37); finish=54; crumbs='#F2637E'; text=''; note=680},
+    @{bites=@(24,37,50); finish=66; crumbs='#FFA548'; text=''; note=430},
+    @{bites=@(18,29,40); finish=56; crumbs='#EF5A48'; text=''; note=520},
+    @{bites=@(28,44,58); finish=76; crumbs='#FFA948'; text=''; note=330},
+    @{bites=@(20,30,40); finish=58; crumbs='#FFE27A'; text=''; note=590}
 )
 
 function Set-SlimeFruitBite([int]$bite) {
@@ -597,9 +603,7 @@ function Set-SlimeFruitBite([int]$bite) {
 function Complete-SlimeMeal([int]$fruit) {
     if (-not $q.fruit) { return }
     $q.fruit=$false; $fsc.ScaleX=1; $fsc.ScaleY=1
-    if ($mind -and $q.routine) {
-        $q.hunger=$q.routine.Eat($mind,$fruit,$q.hunger,[bool]$q.twinBite)
-    } else { $q.hunger=0 }
+    Step-SlimeMealHunger $fruit ([bool]$q.twinBite)
     $q.twinBite=$false
     $q.fedAt=[DateTime]::Now.AddMinutes(-3*$q.hunger)
     $q.fruitMemory[$fruit]++

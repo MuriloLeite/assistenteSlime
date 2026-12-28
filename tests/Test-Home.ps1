@@ -19,7 +19,7 @@ $night=@{Running=$false}; $mind=$null; $blob=[Blob]::new(); $cv=@{Visibility='Co
 function New-Work([string]$plots='0,0,0',[string]$stock='0,0,0',[int]$turn=0,[int]$lab=0) {
     $q.workshop=[SlimeWorkshop]::Load("1,5,1,179,$turn,$lab,0,0,-1,0,$plots,$stock",5)
 }
-$q=@{ form=0; hue=0; hunger=0; fedAt=[datetime]::Now; fruitMemory=@(0,0,0,0); reducedMotion=$false; amb=''; dormindo=$false }
+$q=@{ form=0; hue=0; hunger=0; fedAt=[datetime]::Now; fruitMemory=@(0,0,0,0,0,0,0,0,0,0); reducedMotion=$false; amb=''; dormindo=$false }
 function Step($clock,[int]$n=1) { foreach ($i in 1..$n) { Update-SlimeHome $clock } }
 $noon=[datetime]'2026-12-28T14:05:00'
 
@@ -54,18 +54,19 @@ Check 'começar uma experiência ainda não é resultado' ((Get-SlimeHomeReport)
 Check 'apagar as memórias apaga o relato' ($(New-Work; Get-SlimeHomeReport) -eq '')
 
 # chuva
-New-Work '2,0,0'; $q.amb='rain'
+New-Work '1,0,0'; $q.amb='rain'
 Show-SlimeHome; $homeView.timer.Stop()
 Step $noon 60
 Check 'na chuva ele não rega: fica na cadeira' ($homeView.what -eq 'descansar' -and $homeView.spot -eq 'mesa')
 Update-SlimeWorkshop
-Check 'a chuva rega por ele' ($q.workshop.Plot(0) -eq 3)
+Check 'a chuva rega por ele' ($q.workshop.Plot(0) -eq 2)
 New-Work '4,0,0'; Step $noon
 Check 'na chuva ele ainda colhe' ($homeView.what -eq 'trabalhar')
 $q.amb=''; New-Work '4,0,0' '6,0,0'; Step $noon
-Check 'despensa cheia: não finge colher' ($homeView.what -ne 'trabalhar')
+Check 'despensa cheia: não finge colher, vai a outro canteiro' ($homeView.spot -ne 'canteiro0')
+Step $noon 90   # anda até o outro canteiro antes de mexer
 Update-SlimeWorkshop
-Check 'despensa cheia não trava a oficina' ($q.workshop.Next -eq 1)
+Check 'despensa cheia não trava a oficina' ($q.workshop.Plot(1) -eq 1 -and $q.workshop.Plot(0) -eq 4)
 
 # luz
 Check 'manhã, dia, tarde e noite têm luz própria' (@(6,12,18,22 | ForEach-Object { (Get-SlimeHomeLight $_).name } | Select-Object -Unique).Count -eq 4)
@@ -95,6 +96,11 @@ New-Work '0,0,0' '0,1,0'; $q.fruit=$null; $script:fruit=-9; Give-SlimeFruit
 Check 'a fruta sai da geladeira dele' ($fruit -eq 1 -and $q.workshop.Stock(1) -eq 0)
 $script:fruit=-9; Give-SlimeFruit
 Check 'geladeira vazia: não nasce fruta de graça' ($fruit -eq -9 -and $said -match 'plantar')
+$q.fruit=$null; New-Work '0,0,0'; $q.workshop=[SlimeWorkshop]::Load('2,5,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,1,0,0,2,0,0,0,0,0,0,0,0,0,0,2,0',5)
+Step $noon
+Check 'a geladeira mostra as comidas novas' ($q.worldUI.fridge.Text -match 'Abóbora × 2') $q.worldUI.fridge.Text
+$q.hunger=80; Complete-SlimeHomeMeal 8
+Check 'abóbora é refeição inteira' ($q.hunger -eq 0 -and $q.fruitMemory.Count -ge 4 -and $q.workshop.Stock(8) -eq 1)
 $x=$homeView.x; New-Work '4,0,0'; Step $noon 3
 Check 'sem ninguém olhando ele continua andando lá dentro' ($homeView.x -ne $x)
 Close-SlimeHome

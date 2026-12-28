@@ -180,7 +180,7 @@ Canteiros independentes: cada um com seu relógio. **Ele** escolhe o que plantar
 | Morango | 35 min | 3 | lanche que melhora o humor |
 | Cenoura | 45 min | 2 | cozinhar; guarda bem |
 | Tomate | 60 min | 3 | molho e sopa |
-| Maçã, laranja, uva (já existem) | 60 min | 1 | comer ou usar em poção |
+| Maçã, laranja, uva (já existem) | 60 min | 1 | comer |
 | Abóbora | 120 min | 1 | refeição grande, rende 3 |
 | Milho | 90 min | 2 | pipoca quando está entediado |
 
@@ -336,7 +336,7 @@ Uma etapa por vez; cada uma só fecha com a suíte verde e uma conferência sua 
 | **0. Firmar** (feito) | cópias diárias, limites de memória, correções; gestos pela mente e casa no menu | falta você ver ao vivo; commit do que resta |
 | **1. Proteger a leitura** (feito, sem commit) | `nunca-ler.txt` e lista padrão, `◉` quando ele lê, leitura fora da linha da interface (desiste na passada seguinte, ~1 s) | falta ver ao vivo; janela anônima do Chrome não é reconhecida |
 | **2. Um decisor, um sono, uma fome** (feito em parte, sem commit) | sono único na mente; comida só da geladeira; ir para casa e explorar são escolhas da mente; falta: passos do modelo passarem por `Decide` | dormir em casa baixa o sono da mente; sem plantar, não come |
-| **3. Horta nova** (5.2) | culturas com tempos, geladeira por item, migração da horta | cada uma cresce no seu tempo; estoque preservado |
+| **3. Horta nova** (feito, sem commit) | nove comidas com tempos próprios, geladeira por item, abas só de leitura, migração da horta antiga | falta ver ao vivo; receitas e usos são a etapa 4 |
 | **4. Cozinha e sugestões** | receitas; pedidos viram bônus, com recusa legível | prato tira mais fome; cansado recusa mais |
 | **5. Casa por dentro e computador** | cômodos, escolha pela mente, pesquisa na Wikipédia | chega antes de usar; só o assunto sai |
 | **6. Aprender olhando** (3.6) | assunto, opiniões melhores | nada do texto da tela em disco; 20 opiniões avaliadas por você |

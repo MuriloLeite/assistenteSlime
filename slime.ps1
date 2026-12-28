@@ -249,7 +249,8 @@ $q.speechDuration = if ($sv.speechDuration -in '1','2','3') {[double]$sv.speechD
 $q.soundVolume = if ($sv.soundVolume -match '^\d+$') {[int]([FX]::Clamp([int]$sv.soundVolume, 0, 100))} else {0}
 $q.blendVoiceVolume = if ($sv.blendVoiceVolume -in '0','25','50','75','100') { [int]$sv.blendVoiceVolume } else { 100 }
 $q.blendEffectsVolume = if ($sv.blendEffectsVolume -in '0','25','50','75','100') { [int]$sv.blendEffectsVolume } else { 75 }
-$q.fruitMemory = if ($sv.fruitMemory -match '^\d+,\d+,\d+,\d+$') { @($sv.fruitMemory -split ',' | ForEach-Object {[int]$_}) } else { @(0,0,0,0) }
+$q.fruitMemory = @(0,0,0,0,0,0,0,0,0,0)
+if ($sv.fruitMemory -match '^\d+(,\d+){3,9}$') { $i=0; foreach ($n in $sv.fruitMemory -split ',') { $q.fruitMemory[$i++]=[int]$n } }
 $q.playMemory = if ($sv.playMemory -match '^\d+,\d+$') { @($sv.playMemory -split ',' | ForEach-Object {[int]$_}) } else { @(0,0) }
 $q.tasks = [Collections.ArrayList]::new()
 $q.taskManual = $sv.taskManual -eq '1'
@@ -1769,7 +1770,7 @@ $timer.Add_Tick({ try {
             if ($bite -eq 2) { Complete-SlimeMeal $fruit }
             else { Set-SlimeFruitBite ($bite+1) }
         }
-        if ($q.t -eq $meal.finish) { Say $meal.text 82; Heart $cx ($baseY-30*$S) }
+        if ($q.t -eq $meal.finish) { if ($meal.text) { Say $meal.text 82 }; Heart $cx ($baseY-30*$S) }
         if ($q.t -ge $meal.finish+20) { Set-State $(if ($q.pomo -eq 'work') {'focus'} else {'idle'}) }
     }
     'yawn'  {

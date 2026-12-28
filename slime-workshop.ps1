@@ -5,39 +5,22 @@
     $scene.Background=Brush $(if ($lab) { '#E0E3F7' } else { '#D9F1DF' })
     $text=New-SlimeLabel '' 14 '#392856'
     $text.Margin=[Windows.Thickness]::new(0,10,0,6)
-    $toggle=New-SlimeButton 'Pausar atividades'
-    $toggle.Add_Click({ Set-SlimeWorkshop (-not $q.workshop.Enabled) })
-    foreach ($control in $scene,$text,$toggle) { [void]$panel.Children.Add($control) }
-    $view=@{scene=$scene;text=$text;toggle=$toggle}
-    if ($lab) { $ui.lab=$view }
-    else {
-        $ui.crops=$view
-        $row=[Windows.Controls.WrapPanel]::new()
-        $view.buttons=@(foreach ($i in 0..2) {
-            $button=New-SlimeButton $slimeFruitNames[$i]
-            $button.Tag=$i
-            $button.Margin=[Windows.Thickness]::new(0,4,6,6)
-            $button.Add_Click({param($sender,$event) Use-SlimeHarvest ([int]$sender.Tag)})
-            [void]$row.Children.Add($button)
-            $button
-        })
-        [void]$panel.Children.Insert(2,$row)
-    }
+    foreach ($control in $scene,$text) { [void]$panel.Children.Add($control) }
+    $view=@{scene=$scene;text=$text}
+    if ($lab) { $ui.lab=$view } else { $ui.crops=$view }
     $panel
 }
 
 function Update-SlimeWorkshopPanel($ui) {
     $work=$q.workshop
     $key="$($work.Enabled):$($work.LabStage):$($work.Accidents):$($work.Successes):$($work.LastPlot)"
-    foreach ($i in 0..2) { $key+=":$($work.Plot($i)):$($work.Stock($i))" }
+    foreach ($i in 0..2) { $key+=":$($work.Plot($i)):$($work.Crop($i))" }
+    foreach ($i in 0..9) { $key+=":$($work.Stock($i))" }
     if ($ui.workshopKey -eq $key) { return }
     $ui.workshopKey=$key
     $garden=$ui.crops.scene
     $lab=$ui.lab.scene
     $garden.Children.Clear(); $lab.Children.Clear()
-    foreach ($view in $ui.crops,$ui.lab) {
-        $view.toggle.Content=if ($work.Enabled) { 'Pausar atividades' } else { 'Retomar atividades' }
-    }
     Add-SceneTile $garden 0 113 390 32 '#85B798'
     $stages=@('Terra pronta','Semente','Regada','Brotando','Pronta para colher')
     $lines=@(foreach ($i in 0..2) {
@@ -57,15 +40,13 @@ function Update-SlimeWorkshopPanel($ui) {
             Add-SceneTile $garden ($x-16) 49 14 9 '#63AE59'
         }
         if ($stage -eq 4) {
-            $fruit=New-WorldFruitArt $i
+            $fruit=New-WorldFruitArt $work.Crop($i)
             [Windows.Controls.Canvas]::SetLeft($fruit,$x-25); [Windows.Controls.Canvas]::SetTop($fruit,13)
             [void]$garden.Children.Add($fruit)
         }
-        $ui.crops.buttons[$i].Content="$($slimeFruitNames[$i]) × $($work.Stock($i))"
-        $ui.crops.buttons[$i].IsEnabled=$work.Stock($i) -gt 0
-        "$($slimeFruitNames[$i]) · $($stages[$stage])"
+        if ($stage -eq 0) { "Canteiro $($i+1) · $($stages[0])" } else { "$($slimeFruitNames[$work.Crop($i)]) · $($stages[$stage]) · $([SlimeWorkshop]::Minutes($work.Crop($i))) min" }
     })
-    $ui.crops.text.Text=($lines -join "`n")+"`nEscolha uma fruta da colheita para oferecê-la ao Slime."
+    $ui.crops.text.Text=($lines -join "`n")+"`n"+(Get-SlimeFridgeText)
     Add-SceneTile $lab 0 108 390 37 '#8073A5'
     Add-SceneTile $lab 0 108 390 6 '#A89CCD'
     foreach ($x in 60,130,200) {
@@ -97,15 +78,6 @@ function Set-SlimeWorkshop([bool]$enabled) {
     Refresh-World
 }
 
-function Use-SlimeHarvest([int]$index) {
-    if ($q.fruit -or $q.st -eq 'eat' -or $q.dormindo -or $q.quiet) { Say 'Espere a próxima refeição.' 180 1; return }
-    if ($q.workshop.Take($index)) {
-        Spawn-Fruit $index
-        Save-State
-        Refresh-World
-    }
-}
-
 function Update-SlimeWorkshop {
     # em casa (escondido da tela) ele segue trabalhando
     $atHome=$homeView -and -not $night.Running -and (Test-SlimeHomeWorking $q ([datetime]::Now.Hour)) -and
@@ -121,6 +93,6 @@ function Update-SlimeWorkshop {
             $q.shake=7
         }
     } elseif ($action -eq 'horta' -and $q.workshop.LastCropStage -eq 4) {
-        Add-SlimeDiary ('Colhi uma fruta na horta. '+$slimeFruitNames[$q.workshop.LastPlot]+'.')
+        Add-SlimeDiary ('Colhi uma fruta na horta. '+$slimeFruitNames[$q.workshop.LastCrop]+'.')
     }
 }

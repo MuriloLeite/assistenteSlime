@@ -62,7 +62,7 @@ function Add-WorldFocus([int]$minutes) {
 
 $slimeFormNames = @('Normal','Mago','Fada','Dragão','Unicórnio','Fantasma','Cogumelo')
 $slimeFormXP = @(0,20,60,130,250,400,600)
-$slimeFruitNames = @('Maçã','Laranja','Uva','Pera')
+$slimeFruitNames = @('Maçã','Laranja','Uva','Pera','Alface','Morango','Cenoura','Tomate','Abóbora','Milho')
 
 function Get-SlimeTraditions {
     if (-not $q.routine) { return $q.refuge.Tradition }
@@ -281,7 +281,7 @@ function New-WorldGardenArt {
 
 function New-WorldFruitArt([int]$index, [int]$bite = 0) {
     $scene=[Windows.Controls.Canvas]::new(); $scene.Width=50; $scene.Height=42
-    $color=@('#D74968','#EC8B2E','#8155B4','#7DAF45')[$index]
+    $color=@('#D74968','#EC8B2E','#8155B4','#7DAF45','#6FBF5A','#E0405F','#F08A24','#D93A2B','#E8871E','#F2C83B')[$index]
     Add-SceneTile $scene 26 4 5 9 '#4E6443'
     Add-SceneTile $scene 30 4 9 5 '#76A358'
     if ($index -eq 2) {
@@ -292,7 +292,7 @@ function New-WorldFruitArt([int]$index, [int]$bite = 0) {
             Add-SceneTile $scene ($pair[0]+2) ($pair[1]+2) 3 3 '#C5A6F1'
         }
     } else {
-        $topWidth=if ($index -eq 3) {14} else {24}
+        $topWidth=if ($index -in 3,6,9) {14} elseif ($index -eq 8) {36} else {24}
         Add-SceneTile $scene (25-$topWidth/2) 12 $topWidth 11 $color
         Add-SceneTile $scene 10 21 30 13 $color
         Add-SceneTile $scene 15 34 20 5 $color

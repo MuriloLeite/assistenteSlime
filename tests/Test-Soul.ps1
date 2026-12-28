@@ -12,7 +12,7 @@ $folder=Join-Path $work 'cerebro\dados'
 [void][IO.Directory]::CreateDirectory($folder)
 Copy-Item "$root\cerebro\alma.py","$root\cerebro\banco.py" "$work\cerebro"
 try {
-    [IO.File]::WriteAllLines("$work\estado.txt",@('version=1','claude=1','internet=1','privacidade=aberto','observeWindow=1'))
+    [IO.File]::WriteAllLines("$work\estado.txt",@('version=1','claude=1','internet=1','privacidade=aberto','observeWindow=1','lerTela=1'))
     [IO.File]::WriteAllText("$work\vida.txt",([SlimeMind]::new(11)).Save())
     [IO.File]::WriteAllText("$work\notas.txt",'Texto de teste')
     [IO.File]::WriteAllText("$work\lembretes.txt",'[]')
@@ -58,7 +58,7 @@ b.fechar()
         (Get-FileHash "$folder\redes\filho.bin").Hash)
     $settings=[IO.File]::ReadAllText("$stage\estado.txt")
     Check 'acessos excluídos' ($settings -match 'internet=0' -and $settings -match 'claude=0' -and
-        $settings -match 'privacidade=fechado' -and -not (Test-Path "$stage\cerebro\dados\config.json"))
+        $settings -match 'privacidade=fechado' -and $settings -match 'lerTela=0' -and -not (Test-Path "$stage\cerebro\dados\config.json"))
     & $python -B "$work\cerebro\alma.py" validar "$stage\cerebro\dados\vida.db"
     Check 'banco sem pastas nem concessões' ($LASTEXITCODE -eq 0)
     [IO.File]::WriteAllText("$work\notas.txt",'Estado anterior')

@@ -67,7 +67,7 @@ $life.Delivered()
 $life.Advance(.0625)
 $life.Run($blob,'idle',0,0,0,0,0,$false)
 if ($life.Reply -le 0 -or $blob.Glow -le $life.Glow) { throw 'Reação à entrega' }
-$life.Advance(.25)
+$life.Advance(.25); $life.Advance(.25)
 $life.Show($blob)
 if ($life.Orbit -or $life.Reply -or $blob.coreX -ne [math]::Round($life.CoreX) -or $blob.coreY -ne [math]::Round($life.CoreY)) {
     throw 'Pensamento residual'

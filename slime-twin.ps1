@@ -59,8 +59,10 @@ function Remove-Twin {
 }
 
 function Twin-Say($text, [int]$frames = 90) {
-    if (-not $twin -or $q.quiet) { return }
+    if (-not $twin -or $q.quiet -or -not (Test-SlimeSpeakable 0 ($q.commandSpeech -or $mindFree))) { return }
     if ($brain.council -and $brain.council.index -eq 2) { return }
+    if (-not $mindFree -and -not $q.commandSpeech -and $twin.lineAt -and $q.fr - $twin.lineAt -lt 1800) { return }
+    $twin.lineAt = $q.fr
     if ($mind.Child -and -not $twin.familyTalk) {
         $score = switch ($twin.mode) { 'chat' { 4 } 'hug' { 3 } 'five' { 2 } default { 1 } }
         $mind.RecordPhrase($text,$score)

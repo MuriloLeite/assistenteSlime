@@ -69,12 +69,16 @@ $wallTrail = [Windows.Shapes.Path]::new(); $wallTrail.IsHitTestVisible = $false
 $wallShine = [Windows.Shapes.Path]::new(); $wallShine.IsHitTestVisible = $false; $wallShine.StrokeThickness = 1.5
 $wallThread = [Windows.Shapes.Path]::new(); $wallThread.IsHitTestVisible = $false; $wallThread.StrokeThickness = 0.8
 $bt = [Windows.Controls.TextBlock]::new(); $bt.FontSize=12; $bt.FontWeight='Bold'; $bt.Foreground = Brush '#222222'; $bt.TextWrapping = 'Wrap'; $bt.MaxWidth = 260
-$bubble = [Windows.Controls.Border]::new(); $bubble.Background=[Windows.Media.Brushes]::White; $bubble.CornerRadius=[Windows.CornerRadius]::new(7)
-$bubble.Padding=[Windows.Thickness]::new(6,1,6,1); $bubble.BorderBrush = Brush '#444444'; $bubble.BorderThickness=[Windows.Thickness]::new(1.5); $bubble.Child=$bt
+$bubble = [SpeechBubble]::new(); $bubble.Background=[Windows.Media.Brushes]::White; $bubble.Visibility='Collapsed'
+$thought = [SpeechBubble]::new(); $thought.Drops=$true; $thought.Background=$bubble.Background; $thought.Width=42; $thought.Height=22; $thought.Visibility='Collapsed'
+$bubble.Padding=[Windows.Thickness]::new(6,1,6,1); $bubble.BorderThickness=[Windows.Thickness]::new(1.5); $bubble.Child=$bt
 $zzz = [Windows.Controls.TextBlock]::new(); $zzz.FontSize=16; $zzz.FontWeight='Bold'; $zzz.Foreground = Brush '#BFD7FF'
 $stars = @(); foreach ($i in 0..2) { $tb = [Windows.Controls.TextBlock]::new(); $tb.Text = [string][char]0x2605; $tb.FontSize = 14; $tb.Foreground = Brush '#FFD84A'; $stars += $tb }
-foreach ($e in $wallTrail,$wallShine,$wallThread,$shadow,$img) { [void]$cv.Children.Add($e) }; foreach ($e in $stars) { [void]$cv.Children.Add($e) }
-foreach ($e in $bubble,$zzz) { [void]$cv.Children.Add($e) }
+# luz do núcleo no chão: um degradê, sem efeito de desfoque
+$haloInk = [Windows.Media.RadialGradientBrush]::new(); foreach ($at in 0,.45,1) { [void]$haloInk.GradientStops.Add([Windows.Media.GradientStop]::new([Windows.Media.Colors]::Transparent,$at)) }
+$halo = [Windows.Shapes.Ellipse]::new(); $halo.Fill=$haloInk; $halo.IsHitTestVisible=$false; $halo.Visibility='Collapsed'
+foreach ($e in $wallTrail,$wallShine,$wallThread,$shadow,$halo,$img) { [void]$cv.Children.Add($e) }; foreach ($e in $stars) { [void]$cv.Children.Add($e) }
+foreach ($e in $thought,$bubble,$zzz) { [void]$cv.Children.Add($e) }
 $emo = [Windows.Controls.TextBlock]::new(); $emo.FontSize=20; $emo.FontWeight='Bold'; $emo.Visibility='Collapsed'; [void]$cv.Children.Add($emo)
 $lines = @(); foreach ($i in 0..3) { $r0 = [Windows.Shapes.Rectangle]::new(); $r0.Width=2; $r0.RadiusX=1; $r0.RadiusY=1; $r0.Fill=[Windows.Media.Brushes]::White; $r0.Opacity=0; $lines += $r0; [void]$cv.Children.Add($r0) }
 $rings = New-Object System.Collections.ArrayList
@@ -131,6 +135,8 @@ Enable-SlimeFileDrop
 . (Join-Path $PSScriptRoot 'slime-body.ps1')
 . (Join-Path $PSScriptRoot 'slime-brain.ps1')
 . (Join-Path $PSScriptRoot 'slime-caixa.ps1')
+. (Join-Path $PSScriptRoot 'slime-context.ps1')
+. (Join-Path $PSScriptRoot 'slime-home.ps1')
 $gel=New-GelEffects
 $focusBadge=New-SlimeFocusBadge
 [void]$cv.Children.Add($focusBadge.card)
@@ -168,7 +174,7 @@ function Save-State {
         $q.world.stories=$q.refuge.Goals.Stories.Save()
     }
     $linesOrder = 'taskManual=' + [int]$q.taskManual
-    $lines = @('version=1', ('xp=' + $q.xp.ToString([Globalization.CultureInfo]::InvariantCulture)), ('fed=' + $q.fedAt.Ticks),
+    $lines = @('version=1', ('xp=' + $q.xp.ToString([Globalization.CultureInfo]::InvariantCulture)), ('fed=' + $q.fedAt.Ticks), ('sleepy=' + [int]$q.sleepy), ('lerTela=' + [int]$q.lerTela),
         ('bday=' + $q.bday), ('weather=' + [int]$q.weather), ('last=' + $q.lastDay), ('mood=' + $q.mood.ToString([Globalization.CultureInfo]::InvariantCulture)),
         ('waterMin=' + $q.waterMin), ('postMin=' + $q.postMin), ('manualQuiet=' + [int]$q.manualQuiet), ('dormindo=' + [int]$q.dormindo), ('claude=' + [int]$q.claude), ('internet=' + [int]$q.internet), ('privacidade=' + $q.privacidade), ('contrato=' + [int]$q.contract),
         ('observeWindow=' + [int]$q.observeWindow), ('observeTyping=' + [int]$q.observeTyping), ('observeCopy=' + [int]$q.observeCopy),
@@ -191,6 +197,8 @@ $sv = Read-SlimeData $stateFile ${function:ConvertFrom-SlimeState}
 if (-not $sv) { $sv = @{} }
 $q.xp = $(if ($sv.xp) { [double]::Parse($sv.xp,[Globalization.CultureInfo]::InvariantCulture) } else { 0.0 })
 $q.xp0 = $q.xp; $q.startAt = [DateTime]::Now
+$q.sleepy = if ($sv.sleepy -match '^\d{1,3}$') { [math]::Min(100.0, [double]$sv.sleepy) } else { 0.0 }
+$q.lerTela = $sv.lerTela -ne '0'
 $q.fedAt = $(if ($sv.fed) { [DateTime]::new([int64]$sv.fed) } else { [DateTime]::Now.AddMinutes(-30) })
 $q.bday = [string]$sv.bday; $q.weather = ($sv.weather -ne '0'); $q.lastDay = [string]$sv.last; $q.lvl = Get-Lvl
 if ($sv.mood) { $q.mood = [FX]::Clamp([double]$sv.mood, 0, 100) }
@@ -295,8 +303,10 @@ function Update-DownloadWatcher {
     }
     return $changed
 }
-function Say($text, $frames, $priority = 0, $delivery = $null, [switch]$movement) {
+function Say($text, $frames, $priority = 0, $delivery = $null, [switch]$movement, [switch]$generated) {
     if ($q.commandSpeech) { $priority = 3 }
+    # conversa à toa só sai se o modelo escreveu; frase pronta fica para comando e aviso
+    if (-not (Test-SlimeSpeakable $priority ($generated -or $movement -or $mindFree))) { return }
     if ($cv.Visibility -eq 'Collapsed' -or [string]::IsNullOrWhiteSpace([string]$text)) { return }
     if ($q.quiet -and -not $q.commandSpeech) { return }
     if ($q.fr -le $q.sayUntil -and $priority -lt $q.speechPriority) { return }
@@ -307,18 +317,6 @@ function Say($text, $frames, $priority = 0, $delivery = $null, [switch]$movement
     } elseif (-not (Test-SlimeSpeech $text $priority ([ref]$mode))) { return }
     if (-not $delivery) { $delivery=[guid]::NewGuid().ToString('N') }
     $joke=-1
-    if ($priority -lt 1 -and $q.tone -ne 1 -and $text -is [string] -and $text.Length -lt 70 -and $text.EndsWith('.')) {
-        $chance=if ($mind) { [int]($mind.Character[3]/2) } else { 25 }
-        if ($rnd.Next(100) -lt $chance) {
-            $lines=@('Sem pressão.','Seguimos.','Que surpresa.','Genial.')
-            $choices=if ($q.tone -eq 0) { 0,1 } else { 2,3 }
-            $available=@($choices | Where-Object { -not $mind -or $mind.CanJoke($_) })
-            if ($available.Count) {
-                $joke=$available[$rnd.Next($available.Count)]
-                $text += ' ' + $lines[$joke]
-            }
-        }
-    }
     $sample = $priority -eq 0 -and $mode -eq 'spontaneous' -and $brain.experiment -and -not $q.dormindo -and -not $q.quiet
     if ($sample) {
         $trial = $brain.experiment
@@ -340,6 +338,8 @@ function Log-Err([string]$where, $err) {
     $errAt[$where] = $n
     try { Add-Content "$env:TEMP\slime-err.log" ("{0} [{1}] {2}" -f $q.fr, $where, $err.Exception.Message) } catch { }
 }
+try { $copies = Join-Path $PSScriptRoot 'cerebro\dados\copias'; if ($sv -and $sv.version) { Copy-SlimeDaily $stateFile $copies }
+      Remove-SlimeOldMoments (Join-Path $PSScriptRoot 'cerebro\dados\momentos') } catch { Log-Err 'Copias' $_ }
 function Set-SlimeScale([double]$scale) { $q.preferredScale = $scale; Apply-SlimeScale }
 function Apply-SlimeScale {
     $script:S = $q.preferredScale * $q.splitMul
@@ -357,6 +357,7 @@ function Apply-SlimeScale {
 function Update-SlimeContrast {
     if ($q.highContrast) { $bubble.Background=Brush '#151B22'; $bt.Foreground=Brush '#FFFFFF' }
     else { $bubble.Background=Brush '#FFFFFF'; $bt.Foreground=Brush '#222222' }
+    $thought.Background=$bubble.Background
 }
 function Move-SlimeMonitor([string]$deviceName) {
     $screen = [Windows.Forms.Screen]::AllScreens | Where-Object { $_.DeviceName -eq $deviceName } | Select-Object -First 1
@@ -481,6 +482,7 @@ function Set-State($new) {
   if ($old -eq 'hop' -and $q.routine) { $q.routine.Cancel() }
   $impactForecast.Clear()
   $life.Prepare($null, 0, $false)
+  if ($old -eq 'pensar' -and $new -ne 'pensar' -and $life) { $life.Thinking = $false }
   $q.st = $new; $q.t = 0; $q.sub = 0; $q.subT = 0; $q.happy = $false
   if ($new -notin 'inflate','float') { $q.ball = 0.0; $q.bv = 0.0 }; $q.bub = 0.0
   if ($new -ne 'portal') { $q.scl = 1.0; $q.spin = 0.0; $q.pAt = 0.0; $q.pBt = 0.0 }; if ($new -ne 'potion') { $q.bottle = 0 }; if ($new -ne 'cast') { $q.mct = 0.0 }
@@ -488,10 +490,24 @@ function Set-State($new) {
   [FX]::Vis($zzz, $new -eq 'sleep')
   switch ($new) {
     'idle'    { $q.left = 110 + $rnd.Next(200) }
-    'hop'     { $q.hops = 2 + $rnd.Next(4); $q.hopV = (9 + 3*$rnd.NextDouble()) * $(if ($q.mood -lt 30) { 0.75 } else { 1.0 }); $q.hopVx = 2 + 1.5*$rnd.NextDouble(); if ($rnd.Next(2)) { $q.dir = -$q.dir } }
+    'hop'     { $q.hops = 2 + $rnd.Next(4); $q.hopV = (9 + 3*$rnd.NextDouble()) * $(if ($q.mood -lt 30 -or $q.hunger -ge 70 -or $q.sleepy -ge 70) { 0.7 } else { 1.0 }); $q.hopVx = 2 + 1.5*$rnd.NextDouble(); if ($rnd.Next(2)) { $q.dir = -$q.dir } }
     'excited' { $q.hops = 3 + $rnd.Next(3); $q.hopV = 7.5; $q.hopVx = 0; $q.happy = $true }
     'boing'   { $q.hops = 1; $q.hopV = 13; $q.hopVx = 0; $q.happy = ($q.mood -ge 30); Mood 1 }
     'wave'    { $q.left = 140 }
+    'espiar'  { $q.left = 160 }
+    'farejar' { $q.left = 150; if ($rnd.Next(2)) { $q.dir = -$q.dir } }
+    'sacudir' { $q.left = 55 }
+    'derreter' { $q.left = 230 }
+    'sol'     { $q.left = 260 }
+    'tremer'  { $q.left = 110 }
+    'pensar'  { $q.left = 220; if ($life) { $life.Thinking = $true } }
+    'ver'     { $q.left = 200 }
+    'tocar'   { $q.left = 120; $q.dir = $(if ($q.x -lt ($minX+$maxX)/2) { -1 } else { 1 }) }
+    'ouvir'   { $q.left = 170 }
+    'provar'  { $q.left = 110 }
+    'cochilar' { $q.left = 300 }
+    'respirar' { $q.left = 200 }
+    'entrar'  { $q.left = 30 }
     'stretch' { $q.left = 110 }
     'cast'    { $q.mct = 1.0 }
     'flutter' { $q.fh = 90 + $rnd.Next(140); $q.left = 300 + $rnd.Next(150); $q.vh = 1.0; if ($rnd.Next(2)) { $q.dir = -$q.dir } }
@@ -504,7 +520,6 @@ function Set-State($new) {
     'look'    { $q.left = 150 }
     'kiss'    { $q.left = 100 }
     'dance'   { $q.left = 260 }
-    'yawn'    { Say (@('Sono. Normal.','Bocejo. Não leve para o lado pessoal.')[$rnd.Next(2)]) 60 }
     'nest'    {
         $q.nestFrom=$q.x; $q.nestTo=Get-SlimeSleepSpot
         $q.nestFrames=[math]::Max(58,[math]::Ceiling([math]::Abs($q.nestTo-$q.nestFrom)/(3*$S)))
@@ -515,7 +530,7 @@ function Set-State($new) {
         }
     }
     'eat'     { $q.fruitFalling=$false; $q.fruitAngle=0; Set-SlimeFruitBite $(if ($q.twinBite) {1} else {0}) }
-    'float'   { $q.fh = 140 + $rnd.Next([int][math]::Max(60, [math]::Min(300, $gy0 - 330))); $q.left = 330 + $rnd.Next(220); $q.vh = 0.5; if ($rnd.Next(2)) { $q.dir = -$q.dir }; Say 'Subindo. Sem motivo especial.' 60 }
+    'float'   { $q.fh = 140 + $rnd.Next([int][math]::Max(60, [math]::Min(300, $gy0 - 330))); $q.left = 330 + $rnd.Next(220); $q.vh = 0.5; if ($rnd.Next(2)) { $q.dir = -$q.dir } }
     'morph'   { $q.morphFrom = [int]$q.form }
     'type'    { $q.cxs = 22.0 }
     'focus'   { $q.cxs = 22.0 }
@@ -539,6 +554,7 @@ function Start-Ceil {
 }
 function Start-Wall($side) {
   $side = [int]$side
+  if (Try-SlimeCross $side) { return }
   $speed = [math]::Abs($q.vx)
   $tangent=-$q.vh
   $impact = if ($speed -lt 6) { 0 } elseif ($speed -lt 14) { 1 } else { 2 }
@@ -576,22 +592,6 @@ function Add-Experience([double]$amount) {
 function Mood($d) { Send-SlimeMood $d; $o = $q.mood; $q.mood = [FX]::Clamp($o + $d, 0, 100)
   if ($d -gt 0) { Add-Experience ($d * 0.25) }
   if ($o -lt 80 -and $q.mood -ge 80) { Emo ([string][char]0x2665) '#FF5C7A' 90 } elseif ($o -ge 25 -and $q.mood -lt 25) { Emo ([string][char]0x2026) '#9FD8FF' 120 } }
-function Speak($happy, $neutral, $sad) {
-    $l = if ($q.mood -ge 65) { $happy } elseif ($q.mood -lt 35) { @('Um descanso cairia bem.','Ninguém repara em mim há um tempo.','Sigo aqui. Como sempre.') } else { $neutral }
-    if ($q.tone -eq 0) { $l += @('Sem pressa. Eu espero.','Está tudo em ordem por aqui.','Respira. O resto espera.','Pode seguir no seu ritmo.') }
-    if ($q.tone -eq 2) { $l += @('Mais um dia produtivo. Para alguém.','Continue. Eu só observo.','Você tem um sistema muito particular de organização.','Impressionante a quantidade de abas abertas.') }
-    if ($q.personality -eq 'carinhoso') { $l += @('Você até que é boa companhia.','Pode ficar por aqui, não atrapalha.','Gosto de ter alguém por perto. Só isso.') }
-    if ($q.personality -eq 'sonolento') { $l += @('Um cochilo resolveria muita coisa.','Sonhei que não tinha prazo para nada.','Descansar também é produtivo.') }
-    if ($q.personality -eq 'curioso') { $l += @('O que será que você está fazendo aí?','Tem algo novo para ver hoje?','Alguma coisa interessante deve acontecer.') }
-    $choices = @($l | Where-Object { $_ -notin $q.recentSpeech })
-    if ($choices.Count -eq 0) { $choices = @($l) }
-    $phrase = $choices[$rnd.Next($choices.Count)]
-    $delivery=[guid]::NewGuid().ToString('N')
-    Say $phrase 90 0 $delivery
-    if ($q.speechDelivery -ceq $delivery) {
-        $q.recentSpeech = @(@($q.recentSpeech) + $phrase | Select-Object -Last 5)
-    }
-}
 function Tear($px, $py) { if ($q.reducedMotion) { return }; $e = [Windows.Shapes.Ellipse]::new(); $e.Width=4; $e.Height=6; $e.Fill = Brush '#8FD3FF'; $e.Opacity = 0.9; [void]$cv.Children.Add($e)
   [void]$drops.Add(@{ el=$e; x=$px; y=$py; vx=0.0; vy=0.2; life=45; ret=$false; on=$false }) }
 function Ring($px, $py, $color, $mw, $fl) { if ($q.reducedMotion) { return }; $e = [Windows.Shapes.Ellipse]::new(); $e.Stroke = Brush $color; $e.StrokeThickness = 3; [void]$cv.Children.Add($e)
@@ -941,7 +941,7 @@ function New-SlimeInteractionMenu {
                 'magic' { Fantasy }
                 'world' { Open-World }
                 'stars' { Open-StarGame }
-                'hide' { Hide-Slime }
+                'hide' { Request-SlimeHide }
                 { $_ -in 'press','pinball','trampoline' } { Toggle-SlimeToy $sender.Tag }
             }
         })
@@ -1185,7 +1185,10 @@ function Run-Cmd($t) {
   elseif ($t -match '^tarefas$') { Open-Tasks }
   elseif ($t -match '^(casa|refugio|cantinho|mochila|jardim|album)$') { Open-World }
   elseif ($t -match '^estrelas$') { Open-StarGame }
-  elseif ($t -match '^(esconder|ocultar|some)$') { Hide-Slime }
+  elseif ($t -match '^(esconder|ocultar|some)$') { Request-SlimeHide }
+  elseif ($t -match '^(n[aã]o (?:ler|leia|olhe) (?:a )?(?:minha )?tela)$') { $q.lerTela = $false; $q.nextSave=[datetime]::Now; Say 'Não leio mais a sua tela.' 220 1 }
+  elseif ($t -match '^((?:ler|leia|olhe) (?:a )?(?:minha )?tela)$') { $q.lerTela = $true; $q.nextSave=[datetime]::Now; Say 'Leio a janela em uso. Fica só neste computador.' 260 1 }
+  elseif ($t -match '^outra tela$') { if (-not (Try-SlimeCross -1) -and -not (Try-SlimeCross 1)) { Say 'Só tem esta tela.' 180 1 } }
   elseif ($t -match '^(aparecer|mostrar|volta)$') { Show-Slime }
   elseif ($t -match '^liquidificador(?:\s+(on|off))?$') { if ($Matches[1] -eq 'off' -or (-not $Matches[1] -and $q.blenderOpen)) { Hide-Blender } else { Show-Blender } }
   elseif ($t -eq 'soltar' -and $q.st -eq 'blend') { Press-BlenderButton }
@@ -1377,6 +1380,7 @@ function Tick-Assistant {
   $q.refuge.Goals.Paused=[bool]($q.quiet -or $q.pomo -eq 'work' -or $mind.Focus -or $mind.Concentrated -or $q.ctx -in 'meet','video')
   $q.refuge.Advance([datetime]::UtcNow)
   try { Update-SlimeWorkshop } catch { Log-Err 'Atividades do Refúgio' $_ }
+  try { Update-SlimeContext } catch { Log-Err 'Update-SlimeContext' $_ }
   $now = [DateTime]::Now; $h = $now.Hour; $key = $now.ToString('yyyyMMdd')
   Move-SlimeMonitor $q.monitorName
   if ($q.observeWindow) { try { Check-Window } catch { Log-Err 'Check-Window' $_ } }
@@ -1428,9 +1432,14 @@ function Tick-Assistant {
   if ($sp -and -not $done.ContainsKey($sp + $now.Year)) { $done[$sp + $now.Year] = 1; Queue-Alert (@{ natal='Feliz Natal. Sim, eu também ganho presente.'; anonovo='Feliz Ano Novo. As metas de antes continuam valendo.'; halloween='Halloween. Doce ou travessura, escolha com cuidado.'; namorados='Dia dos Namorados. Eu estou bem sozinho.'; aniv='Parabéns. Mais um ano e a lista de tarefas só cresce.' }[$sp]) 'cheer' }
   $q.hunger = $q.routine.Hunger(($now - $q.fedAt).TotalMinutes)
   $canAskForFood = -not $q.refuge.Goals.Paused -and $q.st -notin 'eat','nest','sleep','wake','focus'
-  if ($q.hunger -ge 60 -and $canAskForFood -and -not $q.fruit -and -not $q.fdrag) { Spawn-Fruit }
+  if ($q.hunger -ge 60 -and $canAskForFood -and -not $q.fruit -and -not $q.fdrag -and $cv.Visibility -ne 'Collapsed') {
+      $own = Get-SlimeFood; if ($own -ge 0 -and $q.workshop.Take($own)) { Spawn-Fruit $own } }
   if ($q.hunger -ge 60 -and $canAskForFood -and ($q.fr - $q.growlAt) -gt 18000) { $q.growlAt = $q.fr; Say (@('Minha fome já virou assunto.','Estou esperando comida. Sem pressão.','Tem uma fruta aí, ou vai ficar só olhando?')[$rnd.Next(3)]) 160; $q.shake = 10 }
-  if ($q.hunger -ge 80) { $q.mood = [FX]::Clamp($q.mood - 0.1, 0, 100) }
+  # o desconto vai também para a mente: ela regrava o humor a cada segundo
+  if ($q.hunger -ge 60) { $d = if ($q.hunger -ge 80) { -0.1 } else { -0.05 }; Send-SlimeMood $d; $q.mood = [FX]::Clamp($q.mood + $d, 0, 100) }
+  $asleep = ($homeView -and $homeView.what -eq 'dormir') -or $q.st -in 'sleep','cochilar'
+  $q.sleepy = Step-SlimeSleepy $q.sleepy $asleep 1
+  if ($q.sleepy -ge 60) { Send-SlimeMood -0.05; $q.mood = [FX]::Clamp($q.mood - 0.05, 0, 100) }
   $dk = $now.ToString('yyyyMMdd'); if ($q.lastDay -ne $dk) { if ($q.lastDay) { Queue-Alert 'Novo dia. As pendências continuam onde você deixou.' 'cheer' }; $q.lastDay = $dk; Add-Experience 8; Save-State }
   if ($now -ge $q.nextSave) { if ($q.taskFocusId) { Sync-SlimeTaskTime $now; Refresh-Tasks }; Save-State; $q.nextSave = $now.AddMinutes(1) }
   if ($now -ge $q.waterAt) { $q.waterAt = $now.AddMinutes($(if ($q.quiet) { 5 } else { $q.waterMin })); if (-not $q.quiet) { Queue-Alert (@('Beba água. Você não é um cacto.','Água. Agora, de preferência.','Hidratação em atraso.')[$rnd.Next(3)]) 'water' } }
@@ -1447,7 +1456,6 @@ function Tick-Assistant {
     else { $q.pomo=''; Set-SlimeTaskLink ''; Update-Silence; Queue-Alert 'Pausa encerrada. De volta ao trabalho.' 'bell' }
     Save-State; Refresh-Tasks
   }
-  if ($q.observeCopy) { $cs = [W]::GetClipboardSequenceNumber(); if ($cs -ne $q.clipSeq) { if (-not $q.quiet -and $q.clipSeq -ne 0 -and ($q.fr - $q.clipAt) -gt 1200) { $q.clipAt = $q.fr; Say (@('Copiou algo. Não li, juro.','Copiado. Cole com moderação.','Área de transferência atualizada.')[$rnd.Next(3)]) 90; Emo ([string][char]0x2726) '#FFD84A' 60 }; $q.clipSeq = $cs } }
   if ($now -ge $q.nextBattery) { $q.nextBattery = $now.AddSeconds(10); try { Check-Battery } catch { Log-Err 'Check-Battery' $_ } }
   $downloadsChanged=Update-DownloadWatcher
   if ($q.observeDownloads -and ($downloadsChanged -or $now -ge $q.nextDownloads)) {
@@ -1465,6 +1473,9 @@ function Next-State {
   if ($mind -and $mind.ObservingEffect -and $q.st -eq $mindAct) { $mind.FinishEffect($false) }
   if ($q.pomo -eq 'work') { Set-State 'focus'; return }
   if ($q.quiet -or $q.fixed -or $ledgeSpec) { Set-State 'idle'; return }   # com bordas de teste ele fica parado
+  # gestos do dia a dia: a mente ainda não os conhece (docs/plano-vontade.md, fase 1)
+  if (-not $context.plan.Count -and -not ($q.keySeen -or $q.ctx -in 'meet','video' -or ($mind -and ($mind.Typing -or $mind.Sleeping))) -and $rnd.Next(100) -lt 30) {
+      Set-State ('pensar','ver','tocar','ouvir','provar','cochilar','respirar','espiar','farejar','sacudir','derreter','sol')[$rnd.Next(12)]; return }
   if (Invoke-SlimeWill) { return }
   $r = $rnd.Next(100)
   if ($q.personality -eq 'sonolento' -and $r -lt 35) { Set-State 'yawn'; return }
@@ -1472,7 +1483,7 @@ function Next-State {
   if ($r -lt 20) { Set-State 'hop' } elseif ($r -lt 26) { Set-State 'idle' } elseif ($r -lt 33) { Set-State 'wave' }
   elseif ($r -lt 39) { Set-State 'stretch' } elseif ($r -lt 45) { Set-State 'excited' } elseif ($r -lt 52) { Set-State 'look' }
   elseif ($r -lt 56) { Set-State 'kiss' } elseif ($r -lt 59) { Set-State 'sneeze' } elseif ($r -lt 67) { Set-State 'dance' }
-  elseif ($r -lt 73) { Set-State 'inflate' } else { Fantasy } }
+  elseif ($r -lt 73) { Set-State 'inflate' } elseif ($r -lt 95) { Set-State ('pensar','ver','tocar','ouvir','provar','cochilar','respirar','espiar','farejar','sacudir','derreter','sol')[$rnd.Next(12)] } else { Fantasy } }
 . (Join-Path $PSScriptRoot 'slime-mind.ps1')
 . (Join-Path $PSScriptRoot 'slime-acts.ps1')
 Initialize-SlimeMind
@@ -1491,7 +1502,7 @@ $timer.Add_Tick({ try {
   $hk = $ctrlAlt -and (([W]::GetAsyncKeyState(0x4C) -band 0x8000) -ne 0)
   $hideKey = $ctrlAlt -and (([W]::GetAsyncKeyState(0x48) -band 0x8000) -ne 0)
   $hideClick = $hideKey -and -not $q.phide; $q.phide = $hideKey
-  if ($hideClick) { if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Hide-Slime } }
+  if ($hideClick) { if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Request-SlimeHide } }
   $hkc=$hk -and -not $q.phk; $q.phk=$hk
   if ($cv.Visibility -eq 'Collapsed') {
       if ($q.st -eq 'movement') { Set-State 'idle' }
@@ -1506,6 +1517,14 @@ $timer.Add_Tick({ try {
   $m = $win.PointFromScreen([Windows.Point]::new($pt.X,$pt.Y)); $mx = $m.X; $my = $m.Y
   $simDown = $null
   if ($simMode) { $pointer = Get-SimulatedPointer; $mx = $pointer.x; $my = $pointer.y; $simDown = $pointer.down }
+  if ($q.drag -and -not $simMode) {   # arrastado para a outra tela, vai junto
+      $under=[Windows.Forms.Screen]::FromPoint([Drawing.Point]::new($pt.X,$pt.Y))
+      if ($under.DeviceName -ne $q.monitorName) {
+          Move-SlimeAcross $under $q.x $true
+          $m = $win.PointFromScreen([Windows.Point]::new($pt.X,$pt.Y)); $mx = $m.X; $my = $m.Y
+          $q.x = [FX]::Clamp($mx - $q.dox, $minX, $maxX); $q.pmx = $mx; $q.pmy = $my
+      }
+  }
   $msp = [math]::Abs($mx-$q.pmx) + [math]::Abs($my-$q.pmy)
   if ($msp -gt 2) { $q.lastInput = $fr }
   $q.pmx = $mx; $q.pmy = $my
@@ -1621,7 +1640,7 @@ $timer.Add_Tick({ try {
   elseif ($st0 -in 'idle','hop' -and ($fr-$q.lastInput) -gt 18000 -and -not ($mind -and $mind.Expecting)) { Set-State 'yawn' }
 
   # Quieto e sem companhia, um quadro em cada dois (dormindo, três em cada quatro) só escuta o mouse: o corpo mal se mexe e o custo cai junto.
-  if ($fr % $(if ($q.st -eq 'sleep') {4} else {2}) -and $q.st -in 'idle','sleep','focus' -and $q.t -gt 60 -and -not ($want -or $life.Thinking -or $life.Orbit -or $life.Reply -or $blob.PetStrength -or $twin -or $q.fruitFalling -or $rings.Count -or $drops.Count -or $motes.Lively) -and
+  if ($fr % $(if ($q.st -eq 'sleep') {4} else {2}) -and $q.st -in 'idle','sleep','focus' -and $q.t -gt 60 -and -not ($want -or $life.Thinking -or $life.Orbit -or $life.Reply -or $bubble.Moving -or $thought.Moving -or $blob.PetStrength -or $twin -or $q.fruitFalling -or $rings.Count -or $drops.Count -or $motes.Lively) -and
       $q.h -lt 1 -and $q.shake -le 0 -and $q.wob -lt .25 -and $q.mcs -lt .01 -and $q.pAs -lt .01 -and $q.pBs -lt .01 -and $fr -gt $q.emoUntil) { $q.owed++; return }
   $dt = 1 + $q.owed; $q.owed = 0
   $motes.Off = $q.reducedMotion -or $q.pomo -eq 'work'
@@ -1638,7 +1657,6 @@ $timer.Add_Tick({ try {
     'idle'  {
               if ($q.mood -gt 75) { $mouth=3; $blush=1 }
               elseif ($q.mood -lt 30) { $mouth=7; $syT=0.9+$air*($life.Breath-.4); if ($q.mood -lt 22 -and $rnd.Next(70) -eq 0) { Tear ($cx + $(if ($rnd.Next(2)) { 10 } else { -12 })) ($baseY - 9*$q.sy*$S) } }
-              if ($q.t -eq 45 -and -not $q.quiet -and $rnd.Next(4) -eq 0) { Speak @('Dia aceitável.','Hoje estou de bom humor. Aproveite.','Nada a reclamar, por enquanto.','Se quiser brincar, é agora.') @('Hm.','Mais um dia na tela.','Estou só observando.','Tudo calmo. Suspeito.') @('Estou meio para baixo.','Silêncio demais por aqui.','Não vou fingir que está tudo bem.','Um pouco de atenção não faria mal.') }
               if ($q.t -gt $q.left) { Next-State } }
     'hop'   { }
     'excited' { }
@@ -1649,7 +1667,7 @@ $timer.Add_Tick({ try {
     'inflate' { $eyeDx=0.0; $q.bub=0.0
               if ($q.t -lt 25) { $syT=1.25; $tipT=0.15; $eye=2; $mouth=1 }                      # inspira, esticando
               else { $tt = $q.t-25; $k = [int][math]::Min(2, [math]::Floor($tt/38)); $syT=1.0
-                if ($tt % 38 -eq 0 -and $tt -lt 114) { $q.wob = 1.0; $q.bv += 0.04; $q.shake = 6; if ($tt -eq 0) { Say 'Hm.' 70 } }
+                if ($tt % 38 -eq 0 -and $tt -lt 114) { $q.wob = 1.0; $q.bv += 0.04; $q.shake = 6 }
                 $q.bv = ($q.bv + (@(0.34,0.67,1.0)[$k] - $q.ball)*0.09)*0.8; $q.ball = [FX]::Clamp($q.ball + $q.bv, 0, 1.04)
                 if ($tt -lt 114) { $eye=2; $mouth=1; $blush=1; if ($k -eq 2) { $eye=3 } } else { $eye=0; $mouth=0; $blush=1 }
                 if ($q.t -gt 130) { $q.h += ($q.t-130)*0.01 } }
@@ -1702,7 +1720,7 @@ $timer.Add_Tick({ try {
               else { $eye=0; $mouth=0 }
               if ($q.t -gt 95) { Mood 1; Next-State } }
     'gallop' { $eye=1; $mouth=3; $blush=1; $q.x += $q.dir*5.0; $q.h = 14*[math]::Abs([math]::Sin($q.t*0.28)); $syT = 1.0 + 0.12*[math]::Cos($q.t*0.56); $leanT = $q.dir*0.28
-              if ($q.x -gt $maxX) { $q.x = $maxX; $q.dir = -1 } elseif ($q.x -lt $minX) { $q.x = $minX; $q.dir = 1 }
+              if ($q.x -gt $maxX) { if (-not ($rnd.Next(2) -and (Try-SlimeCross 1))) { $q.x = $maxX; $q.dir = -1 } } elseif ($q.x -lt $minX) { if (-not ($rnd.Next(2) -and (Try-SlimeCross -1))) { $q.x = $minX; $q.dir = 1 } }
               if ($q.t % 2 -eq 0) { $rb4 = @('#FF6B6B','#FFD84A','#7BE88B','#6BB8FF'); foreach ($j in 0..3) { $motes.Add($cx - $q.dir*14, $baseY - 10*$S - $q.h*0.3 + ($j-1.5)*7, 0, -0.1, 40, 8, $rb4[$j], 0.0, $false) } }
               if ($q.t % 7 -eq 0) { $motes.Add($fxs, $fys, ($rnd.NextDouble()-0.5)*2, -1, 35, 5, '#FFFFFF', 0.03, $true) }
               if ($q.t -gt $q.left) { $q.h = 0; Set-State 'excited'; Say 'Ok, já deu.' 70 } }
@@ -1782,6 +1800,20 @@ $timer.Add_Tick({ try {
     'dance' { $eye=1; $mouth=3; $blush=1; $leanT=0.35*[math]::Sin($q.t/9); $syT=0.88+0.14*[math]::Sin($q.t/4.5+1.0); $q.x = [FX]::Clamp($q.x + 0.9*[math]::Cos($q.t/18), $minX, $maxX)
               if ($q.t % 55 -eq 1) { Emo ([string][char]$(if ($rnd.Next(2)) { 0x266A } else { 0x266B })) '#7FB8FF' 50 }
               if ($q.t -gt $q.left) { Next-State } }
+    'espiar' { $syT=1.38; $eye=0; $mouth=0; $eyeDx=[math]::Round(2.5*[math]::Sin($q.t/22)); $leanT=0.3*[math]::Sin($q.t/22); if ($q.t -gt $q.left) { Next-State } }
+    'farejar' { $syT=0.8+0.07*[math]::Sin($q.t/3); $leanT=0.22*$q.dir; $eyeDx=1.5*$q.dir; $eyeDy=1.0; $mouth=1; $q.x=[FX]::Clamp($q.x + 0.6*$q.dir, $minX, $maxX); if ($q.t -gt $q.left) { Next-State } }
+    'sacudir' { $eye=2; $mouth=5; $leanT=0.45*[math]::Sin($q.t*1.3); if ($q.t -eq 10 -or $q.t -eq 30) { Droplets 6 $cx ($baseY - 18*$S) '#CFF3FF' $false }; if ($q.t -gt $q.left) { Next-State } }
+    'derreter' { if ($q.t -lt 180) { $syT=1.0-0.62*[math]::Min(1.0, $q.t/90); $eye=2; $mouth=0 } else { $syT=1.25; $eye=0; $mouth=1; if ($q.t -eq 180) { $q.wob=1.0 } }; if ($q.t -gt $q.left) { Next-State } }
+    'sol' { $syT=0.74+0.03*[math]::Sin($q.t/16); $eye=1; $mouth=3; $blush=1; $leanT=0.1; if ($q.t -gt $q.left) { Next-State } }
+    'tremer' { $syT=0.86; $eye=2; $mouth=5; $leanT=0.07*[math]::Sin($q.t*2.4); if ($q.t -gt $q.left) { Next-State } }
+    'entrar' { $syT=1.15; $eye=1; $mouth=3; $q.scl=[math]::Max(0.05, 1 - $q.t/$q.left); if ($q.t -ge $q.left) { Set-State 'idle'; Enter-SlimeHome ([datetime]::Now) } }
+    'pensar' { $eye=0; $mouth=0; $eyeDx=1.5; $eyeDy=-1.0; $leanT=0.08; $syT=1.04+0.02*[math]::Sin($q.t/20); if ($q.t -eq 20) { Emo '...' '#9FF4FF' 90 }; if ($q.t -gt $q.left) { Next-State } }
+    'ver' { $eye=0; $mouth=0; $eyeDx=2.5*[math]::Sign($mx-$cx); $eyeDy=-0.6*[int]($my -lt $baseY-60*$S); $leanT=0.14*[math]::Sign($mx-$cx); $syT=1.12; if ($q.t -gt $q.left) { Next-State } }
+    'tocar' { $p=[math]::Max(0.0, [math]::Sin($q.t/12.0)); $eye=0; $mouth=1; $eyeDx=2*$q.dir; $leanT=0.5*$p*$q.dir; $syT=1.0-0.12*$p; if ($q.t -eq 19 -or $q.t -eq 94) { Ring ($cx + 15*$S*$q.dir) ($baseY - 8*$S) '#CFF3FF' 40 .5 }; if ($q.t -gt $q.left) { Next-State } }
+    'ouvir' { $eye=2; $mouth=0; $leanT=0.28; $syT=1.18+0.02*[math]::Sin($q.t/8); if ($q.t -gt $q.left) { Next-State } }
+    'provar' { $eyeDy=1.0; $mouth=$(if (($q.t % 30) -lt 15) { 1 } else { 0 }); $leanT=0.2*$q.dir; $syT=0.78; $eye=$(if ($q.t -gt 70) { 2 } else { 0 }); if ($q.t -gt $q.left) { Next-State } }
+    'cochilar' { $eye=2; $mouth=0; $u=($q.t % 100)/100.0; $syT=0.9-0.14*$u; $leanT=0.18*$u; if ($q.t -eq $q.left) { $q.wob=0.8 }; if ($q.t -gt $q.left) { Next-State } }
+    'respirar' { $eye=2; $mouth=0; $syT=1.0+0.16*[math]::Sin($q.t/16.0); if ($q.t -gt $q.left) { Next-State } }
     'nest' {
         $u=[FX]::Clamp($q.t/$q.nestFrames, 0, 1); $ease=$u*$u*(3-2*$u)
         $q.x=$q.nestFrom+($q.nestTo-$q.nestFrom)*$ease
@@ -1810,7 +1842,6 @@ $timer.Add_Tick({ try {
     }
     'pet'   { $syT=1-.04*$blob.PetStrength; $leanT=$blob.PetLean; $eye = $(if ($q.t -lt 8) { 0 } elseif ($q.t -gt 90 -or $q.mood -gt 80) { 5 } else { 1 }); $mouth=3; $blush=1
               if ($petStart) { Send-SlimeEvent 'pet'; Mood 1.2; $q.playMemory[1]++; Play-SlimeSound 740 }
-              if ($q.t -eq 3) { Speak @('Pode continuar.','Isso é agradável, admito.','Não pare agora.') @('Hm. Tolerável.','Ok, isso ajuda.','Pode ser.') @('Obrigado. Eu precisava.','Faz tempo que ninguém fazia isso.','Valeu.') }
               if ($hov -and ($petStart -or $fr % 14 -eq 0) -and $blob.PetActive) { Heart ($mx + $rnd.Next(-12,12)) ($my - 18) }
               if ($q.mood -lt 35 -and $fr % 40 -eq 0) { Tear ($cx + $(if ($rnd.Next(2)) { 10 } else { -12 })) ($baseY - 9*$q.sy*$S) }
               if (-not $blob.PetActive) { Set-State 'idle' } }
@@ -2196,16 +2227,35 @@ $timer.Add_Tick({ try {
   $shadow.Height = (2.1 + 1.4*([FX]::Clamp(1 - $shadowHeight/180, 0, 1)))*$S
   $shadow.Opacity = if ($q.st -in 'wall','peel','ceil','blend') { 0 } else { 0.28*$spriteOpacity*([FX]::Clamp(1 - $shadowHeight/240, 0.05, 1)) }
   [Windows.Controls.Canvas]::SetLeft($shadow, $q.x - $shadow.Width/2); [Windows.Controls.Canvas]::SetTop($shadow, $gy0 - 3)
+  $glow = $life.Halo*(1 - [math]::Min(1.0,$shadowHeight/240))
+  if ($q.st -in 'wall','peel','ceil','blend') { $glow = 0 }
+  [FX]::Vis($halo, $glow -gt .02)
+  if ($glow -gt .02) {
+      if ($q.haloColor -ne $blob.LightColor) {
+          $q.haloColor = $blob.LightColor; $r = $q.haloColor -shr 16; $g = ($q.haloColor -shr 8) -band 255; $b = $q.haloColor -band 255
+          foreach ($i in 0..2) { $haloInk.GradientStops[$i].Color = [Windows.Media.Color]::FromArgb(@(230,120,0)[$i],$r,$g,$b) }
+      }
+      $halo.Width = 52*$S; $halo.Height = 9*$S; $halo.Opacity = [math]::Round($glow,2)
+      [Windows.Controls.Canvas]::SetLeft($halo, $q.x - 26*$S); [Windows.Controls.Canvas]::SetTop($halo, $gy0 - 5.5*$S)
+  }
   if ($focusBadge.card.Visibility -eq 'Visible') {
       $badgeX=if ($q.x+143 -lt $sw) {$q.x+34} else {$q.x-139}
       [Windows.Controls.Canvas]::SetLeft($focusBadge.card,([FX]::Clamp($badgeX, 3, [math]::Max(3,$sw-106))))
       [Windows.Controls.Canvas]::SetTop($focusBadge.card,([math]::Max(5,($baseY-40))))
   }
-  if ($fr -gt $q.sayUntil) { [FX]::Vis($bubble, $false) }
-  else { if ($q.st -eq 'blend') { Set-BlenderSpeechPosition }
-    elseif ($q.st -eq 'ceil') { [Windows.Controls.Canvas]::SetLeft($bubble, [math]::Max(0.0,$q.x - $bubble.ActualWidth/2)); [Windows.Controls.Canvas]::SetTop($bubble, 19*$q.sy*$S + 14) }
-    elseif ($q.st -eq 'wall') { [Windows.Controls.Canvas]::SetLeft($bubble, $(if ($q.side -lt 0) { 40 } else { $sw - 40 - $bubble.ActualWidth })); [Windows.Controls.Canvas]::SetTop($bubble, $q.py - 50) }
-    else { [Windows.Controls.Canvas]::SetLeft($bubble, [math]::Max(0.0,$q.x - $bubble.ActualWidth/2)); [Windows.Controls.Canvas]::SetTop($bubble, $baseY - $hd - 14 - [math]::Max(28, $bubble.ActualHeight)) } }
+  $speaking = $fr -le $q.sayUntil
+  $musing = -not $speaking -and -not $q.quiet -and $q.st -notin 'blend','sleep' -and ($life.Orbit -ge 1 -or ($q.reducedMotion -and $life.Thinking))
+  if ($speaking) { [FX]::Vis($thought, $false) } elseif ($musing) { [FX]::Vis($thought, $true) }
+  $talk = if ($bubble.Visibility -eq 'Visible') { $bubble } elseif ($thought.Visibility -eq 'Visible') { $thought } else { $null }
+  if ($talk) {
+    $talk.Tone($(if ($q.highContrast) { $blob.Pale } else { $blob.Outline }))
+    $head = ([Blob]::BY - $blob.Top)*$S
+    if ($q.st -eq 'blend') { Set-BlenderSpeechPosition; $bubble.PointDown($q.blenderX) }
+    elseif ($q.st -eq 'ceil') { $talk.Under($q.x, $head, $sw) }
+    elseif ($q.st -eq 'wall') { $talk.Beside($(if ($q.side -lt 0) { 0 } else { $sw }), $head, $q.py, $sw) }
+    else { $talk.Place($q.x, $baseY - $visualLift, $head, 12*$q.sxv*$S, $sw) }
+    $talk.Tick($(if ($talk -eq $bubble) { $speaking } else { $musing }), $dt, $q.reducedMotion)
+  }
   if ($fr -gt $q.emoUntil) { [FX]::Vis($emo, $false) } else { [FX]::Vis($emo, $true); [Windows.Controls.Canvas]::SetLeft($emo, $q.x + 12*$S); [Windows.Controls.Canvas]::SetTop($emo, $baseY - $hd - 36 - 3*[math]::Sin($fr/4)) }
   $fs = (-not $q.reducedMotion -and $q.st -eq 'fall' -and $q.vh -lt -11)
   if ($fs -or $q.fastFall) { $q.fastFall = $fs; foreach ($i in 0..3) { $l = $lines[$i]
@@ -2281,21 +2331,27 @@ $assistantTimer.Add_Tick({
     try { Tick-Assistant } catch { Write-Warning 'Falha na atualização da agenda ou das preferências.' }
 })
 function Show-Slime {
+    $context.going = $null
     if ($cv.Visibility -ne 'Collapsed') { return }
+    $context.selfHome = $null
     $q.hiddenUntil = [DateTime]::MinValue
     $cv.Visibility = 'Visible'
     $timer.Interval=[TimeSpan]::FromMilliseconds(16)
     $menuHide.Text = 'Esconder'
     Update-Silence
-    Say @('Voltei. Nada mudou, pelo visto.','Pronto. Estava ouvindo tudo.','De volta. Foi um bom silêncio.')[$rnd.Next(3)] 160 1
+    Close-SlimeHome
 }
 # Some da tela e continua ativo, até ser chamado de volta: Ctrl+Alt+H, ícone da bandeja, comando "aparecer" ou abrir o Slime de novo.
-function Hide-Slime {
+function Hide-Slime([switch]$self) {
+    $context.going = $null
+    $context.selfHome = $null   # quem manda esconder manda ficar; se ele foi por conta própria, Enter-SlimeHome marca a volta
     if ($cv.Visibility -eq 'Collapsed') { return }
     Stop-SlimeSpeechReaction
-    Close-SlimeFile
-    Close-SlimeMeetingPanels
-    if ($brain.score) { $brain.score.Close() }
+    if (-not $self) {   # indo sozinho para casa, não fecha o que a pessoa está usando
+        Close-SlimeFile
+        Close-SlimeMeetingPanels
+        if ($brain.score) { $brain.score.Close() }
+    }
     if ($q.st -eq 'blend') { Hide-Blender }
     if ($q.toy) { Close-SlimeToy }
     $q.hiddenUntil = [DateTime]::MaxValue
@@ -2312,7 +2368,8 @@ function Hide-Slime {
     if ($q.st -eq 'drag') { Set-State 'fall' }
     $menuHide.Text = 'Mostrar Slime'
     Update-Silence
-    if (-not $q.hideTip) { $q.hideTip = $true; $tray.ShowBalloonTip(5000, 'Slime escondido', 'Continuo ativo. Ctrl+Alt+H me traz de volta.', 'None') }
+    Show-SlimeHome
+    if (-not $self -and -not $q.hideTip) { $q.hideTip = $true; $tray.ShowBalloonTip(5000, 'Slime escondido', 'Continuo ativo. Ctrl+Alt+H me traz de volta.', 'None') }
 }
 $tray = [Windows.Forms.NotifyIcon]::new()
 $tray.Icon = [Drawing.SystemIcons]::Information
@@ -2350,7 +2407,7 @@ $menuQuiet.Add_Click({
 $menuSplit = $tray.ContextMenuStrip.Items.Add('Dividir ou juntar')
 $menuSplit.Add_Click({ if ($twin) { Join-Slime } else { Split-Slime } })
 $menuHide = $tray.ContextMenuStrip.Items.Add('Esconder')
-$menuHide.Add_Click({ if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Hide-Slime } })
+$menuHide.Add_Click({ if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Request-SlimeHide } })
 $menuExit = $tray.ContextMenuStrip.Items.Add('Sair')
 $menuExit.Add_Click({ $win.Close() })
 $tray.Add_DoubleClick({ if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Open-Agenda } })
@@ -2386,6 +2443,7 @@ try {
     try { Stop-SlimeBrain } catch { Log-Err 'Stop-SlimeBrain' $_ }
     $tray.Visible = $false
     $tray.Dispose()
+    Close-SlimeHome
     Stop-DownloadWatcher
     Stop-BlenderAudio
     if ($q.soundPlayer) { $q.soundPlayer.Dispose() }

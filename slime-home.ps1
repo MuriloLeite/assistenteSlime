@@ -1,0 +1,373 @@
+﻿# A casa: o lugar dele. Enquanto está escondido da tela, ele planta, colhe, come do que colheu e dorme aqui.
+$homeView = $null
+$homeLog = $null      # o que aconteceu desde que a casa abriu; continua valendo depois de fechar
+$homeTints = @{}
+$homeFruitColors = '#D74968','#EC8B2E','#8155B4'
+
+# O que ele quer fazer agora. facts: hour, minute, hunger, stock (frutas guardadas), due, next, rain.
+function Get-SlimeHomePlan($facts) {
+    if ($facts.hour -ge 23 -or $facts.hour -lt 7) { return @{ what='dormir'; spot='porta' } }
+    if ($facts.hunger -ge 50 -and $facts.stock -gt 0) { return @{ what='comer'; spot='mesa' } }
+    if ($facts.sleepy -ge 60) { return @{ what='dormir'; spot='porta' } }
+    if ($facts.due) {
+        $spot = 'bancada'; if ($facts.next -lt 3) { $spot = "canteiro$($facts.next)" }
+        return @{ what='trabalhar'; spot=$spot }
+    }
+    if ($facts.minute % 30 -ge 25) { return @{ what='dormir'; spot='porta' } }
+    if ($facts.rain) { return @{ what='descansar'; spot='mesa' } }
+    $walk = @('mesa','canteiro0','mesa','canteiro1','mesa','canteiro2')   # descansa na cadeira e de vez em quando olha a horta
+    @{ what='descansar'; spot=$walk[[int][math]::Floor($facts.minute / 3) % $walk.Count] }
+}
+
+# A fruta que ele pegaria: a de que tem mais guardada. -1 se não colheu nada.
+function Get-SlimeFood {
+    if (-not $q.workshop) { return -1 }
+    $best = -1; $most = 0
+    foreach ($i in 0..2) { if ($q.workshop.Stock($i) -gt $most) { $best = $i; $most = $q.workshop.Stock($i) } }
+    $best
+}
+
+# Silêncio pedido, reunião e foco param a casa. Esconder só o tira da tela.
+function Test-SlimeHomeWorking($state, [int]$hour) {
+    -not ($state.manualQuiet -or $state.contextQuiet -or $state.pomo -eq 'work' -or $state.dormindo -or $hour -ge 23 -or $hour -lt 7)
+}
+
+# A tarefa da vez dispensa a ida dele: a chuva já rega, e com a despensa cheia não há onde guardar.
+function Test-SlimeHomeSkip($work,[string]$weather) {
+    $i=$work.Next; if ($i -gt 2) { return $false }
+    $stage=$work.Plot($i)
+    ($weather -eq 'rain' -and $stage -in 1,2,3) -or ($stage -eq 4 -and $work.Stock($i) -ge [SlimeWorkshop]::Capacity)
+}
+
+function Add-SlimeHomeEvent([string]$action) {
+    if (-not $homeLog) { return }
+    $work=$q.workshop
+    if ($action -eq 'estouro') { $homeLog.accidents++ }
+    elseif ($action -eq 'laboratorio' -and $work.LabStage -eq 2) { $homeLog.successes++ }
+    elseif ($action -eq 'horta' -and $work.LastCropStage -eq 4) {
+        $homeLog.harvest[$work.LastPlot]++
+        if ($homeView) { $homeView.carry=$work.LastPlot }   # falta levar até a despensa
+    }
+}
+
+# Fatos para o modelo de linguagem, não uma fala. '' se nada aconteceu ou se as memórias foram apagadas.
+function Get-SlimeHomeReport {
+    if (-not $homeLog -or $homeLog.work -ne $q.workshop) { return '' }
+    $count={ param($n) @(foreach ($i in 0..2) { if ($n[$i]) { "$($n[$i]) $($slimeFruitNames[$i].ToLower())$(if ($n[$i] -gt 1) {'s'})" } }) -join ', ' }
+    $facts=@()
+    if ($t=& $count $homeLog.harvest) { $facts+="colheita: $t" }
+    if ($t=& $count $homeLog.meals) { $facts+="refeições: $t" }
+    if ($homeLog.successes) { $facts+="experiências que deram certo: $($homeLog.successes)" }
+    if ($homeLog.accidents) { $facts+="poções que estouraram: $($homeLog.accidents)" }
+    $facts -join '; '
+}
+
+function Get-SlimeHomeLight([int]$hour) {
+    if ($hour -ge 19 -or $hour -lt 5) { @{ name='noite'; tint='#1A2350'; amount=.5; lamp=$true } }
+    elseif ($hour -lt 9) { @{ name='manhã'; tint='#FFC9A0'; amount=.22; lamp=$false } }
+    elseif ($hour -ge 17) { @{ name='tarde'; tint='#E0703A'; amount=.28; lamp=$false } }
+    else { @{ name='dia'; tint='#FFFFFF'; amount=0; lamp=$false } }
+}
+
+function Get-SlimeHomeColor([string]$hex,$light) {
+    if (-not $light.amount) { return $hex }
+    $key="$($light.name)$hex"
+    if (-not $homeTints[$key]) {
+        $mix=foreach ($at in 1,3,5) {
+            $c=[Convert]::ToInt32($hex.Substring($at,2),16); $t=[Convert]::ToInt32($light.tint.Substring($at,2),16)
+            [int]($c + ($t-$c)*$light.amount)
+        }
+        $homeTints[$key]='#{0:X2}{1:X2}{2:X2}' -f $mix
+    }
+    $homeTints[$key]
+}
+
+# Um bloco da cena na cor da hora.
+function Add-HomeTile($canvas,[double]$x,[double]$y,[double]$w,[double]$h,[string]$color) {
+    Add-SceneTile $canvas $x $y $w $h (Get-SlimeHomeColor $color $homeView.light)
+}
+
+function Add-HomeFruit($canvas,[double]$x,[double]$y,[int]$fruit) {
+    $color=$homeFruitColors[$fruit]
+    if ($fruit -eq 2) {
+        Add-HomeTile $canvas $x ($y+1) 9 4 $color; Add-HomeTile $canvas ($x+1.5) ($y+5) 6 3 $color; Add-HomeTile $canvas ($x+3) ($y+8) 3 2 $color
+        Add-HomeTile $canvas ($x+1) ($y+2) 2 2 '#C5A6F1'; Add-HomeTile $canvas ($x+5) ($y+2) 2 2 '#C5A6F1'
+    } else {
+        Add-HomeTile $canvas ($x+1) $y 7 9 $color; Add-HomeTile $canvas $x ($y+1) 9 7 $color; Add-HomeTile $canvas ($x+2) ($y+2) 2 2 '#FFF1BC'
+    }
+    Add-HomeTile $canvas ($x+4) ($y-2) 2 3 '#4E6443'
+}
+
+function New-SlimeHome {
+    $w=[Windows.Window]::new()
+    $w.WindowStyle='None'; $w.AllowsTransparency=$true; $w.Background=[Windows.Media.Brushes]::Transparent
+    $w.Topmost=$true; $w.ShowInTaskbar=$false; $w.ShowActivated=$false; $w.Width=396; $w.Height=130
+    $w.Title='Casa do Slime'; $w.ToolTip='Clique para chamar o Slime. Botão direito fecha a casa.'
+    $scene=[Windows.Controls.Canvas]::new(); $scene.Background=[Windows.Media.Brushes]::Transparent
+    $w.Content=$scene
+    $w.Add_MouseLeftButtonUp({ Show-Slime })
+    $w.Add_MouseRightButtonUp({ Close-SlimeHome })
+    $image=[Windows.Controls.Image]::new(); $image.Width=$FW; $image.Height=$FH
+    [Windows.Media.RenderOptions]::SetBitmapScalingMode($image,'NearestNeighbor')
+    $bmp=[Windows.Media.Imaging.WriteableBitmap]::new($FW,$FH,96,96,[Windows.Media.PixelFormats]::Pbgra32,$null)
+    $image.Source=$bmp
+    $view=@{ window=$w; scene=$scene; back=[Windows.Controls.Canvas]::new(); fx=[Windows.Controls.Canvas]::new()
+             plants=@(foreach ($i in 0..2) { $c=[Windows.Controls.Canvas]::new(); $c.RenderTransform=[Windows.Media.SkewTransform]::new(0,0,168+52*$i,106); $c })
+             fall=[Windows.Controls.Canvas]::new(); light=$null; weather=''; carry=-1; storing=0
+             body=[Blob]::new(); image=$image; bmp=$bmp; x=25.0; frame=0; key=''; worked=0; eating=0; what=''; spot='porta'; inside=$false }
+    $view.fall.RenderTransform=[Windows.Media.TranslateTransform]::new()
+    $sky=[Windows.Controls.Canvas]::new(); $sky.Width=158; $sky.Height=94; $sky.ClipToBounds=$true; [void]$sky.Children.Add($view.fall)
+    [Windows.Controls.Canvas]::SetLeft($sky,162); [Windows.Controls.Canvas]::SetTop($sky,18)
+    foreach ($el in @($view.back) + $view.plants + $image + $sky + $view.fx) { $el.IsHitTestVisible=$false; [void]$scene.Children.Add($el) }
+    $view.timer=[Windows.Threading.DispatcherTimer]::new()
+    $view.timer.Interval=[TimeSpan]::FromMilliseconds(100)
+    $view.timer.Add_Tick({ try { Update-SlimeHome } catch { Log-Err 'Update-SlimeHome' $_ } })
+    $view
+}
+
+function Get-SlimeHomeX([string]$spot) {
+    switch ($spot) { 'porta' { 25 } 'despensa' { 114 } 'mesa' { 128 } 'bancada' { 322 } default { 144 + 52*[int]$spot.Substring(8) } }
+}
+
+# Comeu uma fruta da despensa.
+function Complete-SlimeHomeMeal([int]$fruit) {
+    if (-not $q.workshop.Take($fruit)) { return }
+    if ($mind -and $q.routine) { $q.hunger=$q.routine.Eat($mind,$fruit,$q.hunger,$false) } else { $q.hunger=0 }
+    $q.fedAt=[DateTime]::Now.AddMinutes(-3*$q.hunger)
+    $q.fruitMemory[$fruit]++
+    if ($homeLog) { $homeLog.meals[$fruit]++ }
+    Mood 6; Add-Experience 5; Save-State
+}
+
+# O corpo de verdade: mesma cor, forma e chapéu, piscando, quicando e mastigando.
+function Draw-SlimeHomeBody($view,[bool]$moving,[int]$dir) {
+    $b=$view.body; $f=$view.frame; if ($q.reducedMotion) { $f=10 }
+    $b.form=$q.form; $b.hue=$q.hue; $b.cx=32; $b.t=$f*4; $b.wobPh=$f*2
+    if ($blob) { $b.cap=$blob.cap; $b.accessory=$blob.accessory; $b.wf=$blob.wf; $b.skin=$blob.skin }
+    $sy=1.0 + .03*[math]::Sin($f/7.0)
+    if ($moving -and -not $q.reducedMotion) { $sy=1.0 + .18*[math]::Sin($f*1.1) }
+    elseif ($view.what -eq 'trabalhar' -and -not $q.reducedMotion) { $sy=1.0 - .12*[math]::Abs([math]::Sin($f/3.0)) }
+    $b.sy=$sy; $b.sx=1/[math]::Sqrt($sy)
+    $b.lean=0.0; if ($moving) { $b.lean=.18*$dir } elseif ($view.what -eq 'trabalhar') { $b.lean=.14 }
+    $b.eye=0; $b.mouth=0; $b.blush=0; $b.eyeDx=0; $b.eyeDy=0; $b.lid=0; $b.armR=0; $b.armL=0
+    if ($f % 45 -lt 2) { $b.lid=2 }
+    if ($moving) { $b.eyeDx=2*$dir }
+    elseif ($view.what -eq 'trabalhar') { $b.eyeDx=2; $b.eyeDy=1; $b.armR=1; $b.armRA=-.1 + .35*[math]::Sin($f/3.0) }
+    elseif ($view.what -eq 'guardar') { $b.eyeDx=-2; $b.eyeDy=-1; $b.mouth=3 }
+    elseif ($view.what -eq 'comer') { $b.mouth=@(1,0)[[int](($f % 6) -ge 3)]; $b.blush=1; $b.eyeDx=1.5 }
+    elseif ($view.what -eq 'descansar') { $b.mouth=3; $b.eyeDx=[math]::Round(1.6*[math]::Sin($f/23.0)) }
+    [void]$b.Paint($view.bmp)
+    $hop=0; if ($moving -and -not $q.reducedMotion) { $hop=[math]::Abs([math]::Sin($f*.55))*9 }
+    [Windows.Controls.Canvas]::SetLeft($view.image,$view.x - 32)
+    if (-not $moving -and $view.spot -eq 'mesa') { $hop=8 }   # sentado na cadeira
+    [Windows.Controls.Canvas]::SetTop($view.image,112 - [Blob]::BY - $hop)
+}
+
+# Ferramentas e efeitos do que ele está fazendo.
+function Draw-SlimeHomeAction($view,[bool]$moving) {
+    $fx=$view.fx
+    $f=$view.frame; if ($q.reducedMotion) { $f=0 }
+    $x=$view.x
+    if ($view.inside) {
+        foreach ($i in 0..2) {
+            $rise=($f/2 + $i*9) % 27
+            $z=New-SlimeLabel 'z' (9+$i*2) '#E8F4FF'
+            [Windows.Controls.Canvas]::SetLeft($z,62 + $rise/2); [Windows.Controls.Canvas]::SetTop($z,44 - $rise); [void]$fx.Children.Add($z)
+        }
+        return
+    }
+    if ($view.what -eq 'guardar') {           # leva na cabeça e joga para dentro da despensa
+        $p=$view.storing/10.0
+        Add-HomeFruit $fx ($x - 4.5 - 20*$p) (76 + 14*$p - 16*[math]::Sin([math]::PI*$p)) $view.carry
+        return
+    }
+    if ($moving) { return }
+    if ($view.what -eq 'comer') {
+        $fruit=Get-SlimeFood
+        if ($fruit -ge 0) {
+            $art=New-WorldFruitArt $fruit ([math]::Min(2,[int][math]::Floor($view.eating/15)))
+            $art.RenderTransform=[Windows.Media.ScaleTransform]::new(.45,.45)
+            [Windows.Controls.Canvas]::SetLeft($art,$x+7); [Windows.Controls.Canvas]::SetTop($art,82 - $(if ($f % 6 -lt 3) {2} else {0})); [void]$fx.Children.Add($art)
+        }
+        return
+    }
+    if ($view.what -ne 'trabalhar' -or $view.spot -eq 'bancada') { return }
+    $i=[int]$view.spot.Substring(8); $plot=$x + 24; $stage=$q.workshop.Plot($i)
+    if ($stage -eq 0) {                       # semeia
+        Add-HomeTile $fx ($x+14) 84 8 8 '#C9A36B'
+        foreach ($n in 0..2) { $d=($f + $n*4) % 12; Add-HomeTile $fx ($plot - 6 + $n*5) (88 + $d*1.4) 3 3 '#E8D29A' }
+    } elseif ($stage -eq 4) {                 # colhe
+        Add-HomeTile $fx ($x+12) 102 18 9 '#B07A45'; Add-HomeTile $fx ($x+15) 97 12 5 '#D99A5B'
+        $drop=$f % 14
+        Add-HomeFruit $fx ($plot - $drop/2) (72 + $drop*2) $i
+    } else {                                  # rega
+        $tilt=[math]::Sin($f/6.0)*2
+        Add-HomeTile $fx ($x+12) (78+$tilt) 12 9 '#7FA8C9'; Add-HomeTile $fx ($x+23) (80+$tilt) 7 3 '#7FA8C9'; Add-HomeTile $fx ($x+14) (75+$tilt) 7 3 '#5E83A3'
+        foreach ($n in 0..3) { $d=($f*2 + $n*7) % 22; Add-HomeTile $fx ($plot + 5 + ($n % 2)*4) (84 + $d + $tilt) 2 4 '#8FD3FF' }
+    }
+}
+
+# O que se mexe sozinho: clima, frasco, fumaça e plantas ao vento.
+function Draw-SlimeHomeAir($view,[bool]$moving) {
+    $fx=$view.fx; $lab=$q.workshop.LabStage
+    $f=$view.frame; if ($q.reducedMotion) { $f=0 }
+    foreach ($i in 0..2) {
+        $view.plants[$i].RenderTransform.AngleX=if ($q.reducedMotion) { 0 } else { 3*[math]::Sin($f/9.0 + $i*1.3) }
+    }
+    if ($lab -eq 3) {
+        foreach ($i in 0..3) {
+            $rise=($f + $i*13) % 52; $size=6 + $rise/6
+            Add-HomeTile $fx (365 - $size/2 + 5*[math]::Sin($rise/8.0 + $i)) (76 - $rise) $size ($size*.7) '#9F92B7'
+            $fx.Children[$fx.Children.Count-1].Opacity=.85*(1 - $rise/56)
+        }
+    } elseif ($lab -eq 1 -or ($view.spot -eq 'bancada' -and $view.what -eq 'trabalhar' -and -not $moving)) {
+        foreach ($i in 0..3) {
+            $rise=($f*1.5 + $i*8) % 32
+            Add-HomeTile $fx (363 + 4*[math]::Sin(($f+$i*4)/4.0)) (90 - $rise) 4 4 $(if ($rise -lt 12) { '#F0DCFF' } else { '#C9F3FF' })
+        }
+    }
+    if ($view.weather) {
+        $view.fall.RenderTransform.Y=($f*@{ rain=7; snow=1.6; leaf=1.8; petal=1.4 }[$view.weather]) % 90
+        $view.fall.RenderTransform.X=if ($view.weather -eq 'rain') { 0 } else { 4*[math]::Sin($f/14.0) }
+    }
+}
+
+# Gotas, flocos, folhas ou pétalas num desenho que se repete a cada 90 px: por quadro, só desliza (criar blocos é caro).
+function Draw-SlimeHomeFall($view) {
+    $c=$view.fall; $c.Children.Clear(); if (-not $view.weather) { return }
+    foreach ($i in 0..$(if ($view.weather -in 'rain','snow') { 13 } else { 4 })) {
+        $x=4 + ($i*61 + $i*$i*23) % 150; $w=3; $h=3
+        $color=switch ($view.weather) { 'rain' { $w=1.5; $h=6; '#8FD3FF' } 'snow' { '#FFFFFF' } 'leaf' { @('#E8923A','#C9552B','#D9A441')[$i % 3] } default { @('#FFB8D0','#FFFFFF','#FFD8E8')[$i % 3] } }
+        foreach ($top in -90,0) { Add-SceneTile $c $x ($top + ($i*29) % 90) $w $h $color }
+    }
+}
+
+# Macieira, laranjeira baixa e larga, parreira na estaca. Cada uma cresce do seu jeito.
+function Draw-SlimeHomePlant($c,[int]$i,[int]$stage) {
+    $c.Children.Clear(); $x=168+52*$i
+    if ($stage -eq 0) { return }
+    if ($stage -eq 1) { Add-HomeTile $c ($x-3) 102 6 4 '#C9A36B'; return }
+    if ($i -eq 0) {
+        if ($stage -eq 2) { Add-HomeTile $c ($x-1) 94 3 12 '#8A6242'; Add-HomeTile $c ($x-5) 90 11 6 '#63AE59'; return }
+        Add-HomeTile $c ($x-2) 86 4 20 '#8A6242'
+        Add-HomeTile $c ($x-9) 68 18 20 '#479654'; Add-HomeTile $c ($x-13) 72 26 12 '#479654'; Add-HomeTile $c ($x-8) 70 9 5 '#63AE59'
+        if ($stage -eq 4) { Add-HomeFruit $c ($x-10) 76 0; Add-HomeFruit $c ($x+2) 72 0 }
+    } elseif ($i -eq 1) {
+        if ($stage -eq 2) { Add-HomeTile $c ($x-7) 99 14 7 '#2F7F5B'; Add-HomeTile $c ($x-4) 96 8 3 '#58A878'; return }
+        Add-HomeTile $c ($x-16) 90 32 14 '#2F7F5B'; Add-HomeTile $c ($x-12) 84 24 6 '#2F7F5B'; Add-HomeTile $c ($x-9) 86 10 4 '#58A878'
+        if ($stage -eq 3) { foreach ($at in @(-11,94),@(-1,89),@(8,95)) { Add-HomeTile $c ($x+$at[0]) $at[1] 4 4 '#FFF6E8' } }
+        else { Add-HomeFruit $c ($x-13) 92 1; Add-HomeFruit $c ($x+3) 88 1 }
+    } else {
+        $top=if ($stage -eq 2) { 88 } else { 68 }
+        Add-HomeTile $c ($x-12) $top 3 (106-$top) '#A98058'; Add-HomeTile $c ($x+9) $top 3 (106-$top) '#A98058'; Add-HomeTile $c ($x-14) $top 28 3 '#A98058'
+        Add-HomeTile $c ($x-1) ($top+2) 2 (104-$top) '#5E8C3A'; Add-HomeTile $c ($x-7) ($top+8) 7 5 '#8DBB4A'
+        if ($stage -eq 2) { return }
+        Add-HomeTile $c ($x-12) 65 10 6 '#8DBB4A'; Add-HomeTile $c ($x+2) 66 10 6 '#77A63D'; Add-HomeTile $c ($x+1) 88 7 5 '#77A63D'
+        if ($stage -eq 4) { Add-HomeFruit $c ($x-10) 74 2; Add-HomeFruit $c ($x+2) 75 2 }
+    }
+}
+
+function Draw-SlimeHomeScene($view,$stock) {
+    $b=$view.back; $b.Children.Clear(); $work=$q.workshop; $snow=$view.weather -eq 'snow'
+    Add-HomeTile $b 0 112 396 14 '#5E8C68'
+    if ($snow) { Add-HomeTile $b 0 112 396 3 '#F4F8FF' }
+    if ($view.weather -eq 'rain') { foreach ($x in 158,234,300) { Add-HomeTile $b $x 116 22 3 '#8FC4DC' } }
+    if ($view.weather -in 'rain','snow') {
+        $cloud=if ($snow) { '#E3EAF3' } else { '#8C9DB3' }
+        Add-HomeTile $b 172 10 140 7 $cloud; Add-HomeTile $b 188 5 44 5 $cloud; Add-HomeTile $b 246 2 46 8 $cloud
+    }
+    # casa
+    Add-HomeTile $b 8 62 62 50 '#D9B48A'
+    foreach ($i in 0..4) {
+        Add-HomeTile $b (4+7*$i) (56-7*$i) (70-14*$i) 8 '#A4495A'
+        if ($snow) { Add-HomeTile $b (4+7*$i) (55-7*$i) $(if ($i -eq 4) { 14 } else { 7 }) 3 '#F4F8FF'; Add-HomeTile $b (67-7*$i) (55-7*$i) 7 3 '#F4F8FF' }
+    }
+    Add-HomeTile $b 16 80 20 32 $(if ($view.inside) { '#4A3228' } else { '#6B4A3A' })
+    if ($view.inside) { Add-SceneTile $b 44 72 18 16 '#FFE08A' } else { Add-HomeTile $b 44 72 18 16 '#A9D8EE' }
+    # despensa: uma prateleira por fruta
+    Add-HomeTile $b 75 78 30 34 '#8A5A44'
+    foreach ($i in 0..2) {
+        Add-HomeTile $b 77 (80+10*$i) 26 8 '#5B3B2E'
+        for ($n=0; $n -lt $stock[$i]; $n++) { Add-HomeTile $b (78+4*$n) (84+10*$i) 3 4 @('#FF8FA3','#FFB15C','#C79BFF')[$i] }
+    }
+    # cadeira
+    Add-HomeTile $b 113 86 4 26 '#8C5E3C'; Add-HomeTile $b 113 104 30 3 '#A9744A'; Add-HomeTile $b 139 107 4 5 '#8C5E3C'; Add-HomeTile $b 117 102 25 3 '#D98BA0'
+    # lampião
+    if ($view.light.lamp) {
+        $halo=[Windows.Shapes.Ellipse]::new(); $halo.Width=80; $halo.Height=80; $halo.IsHitTestVisible=$false
+        $halo.Fill=[Windows.Media.RadialGradientBrush]::new([Windows.Media.Color]::FromArgb(130,255,217,138),[Windows.Media.Color]::FromArgb(0,255,217,138))
+        [Windows.Controls.Canvas]::SetLeft($halo,107); [Windows.Controls.Canvas]::SetTop($halo,24); [void]$b.Children.Add($halo)
+    }
+    Add-HomeTile $b 146 68 2 44 '#4B4658'; Add-HomeTile $b 141 57 12 2 '#4B4658'
+    if ($view.light.lamp) { Add-SceneTile $b 142 59 10 9 '#FFE9A8' } else { Add-HomeTile $b 142 59 10 9 '#D5DCE4' }
+    # horta
+    foreach ($i in 0..2) {
+        Add-HomeTile $b (150+52*$i) 106 36 8 $(if ($view.weather -eq 'rain') { '#6B4334' } else { '#8A5A44' })
+        Draw-SlimeHomePlant $view.plants[$i] $i $work.Plot($i)
+    }
+    Draw-SlimeHomeFall $view
+    # bancada
+    Add-HomeTile $b 336 96 54 6 '#8073A5'; Add-HomeTile $b 341 102 5 12 '#8073A5'; Add-HomeTile $b 380 102 5 12 '#8073A5'
+    $potion=if ($work.LabStage -eq 3) { '#65577A' } elseif ($work.LabStage -eq 2) { '#83E2A9' } else { '#C091F8' }
+    Add-HomeTile $b 362 74 6 8 '#F7F6FF'; Add-HomeTile $b 358 82 14 14 $potion; Add-HomeTile $b 360 84 2 5 '#FFFFFF'
+}
+
+# Canto direito da tela dele, apoiada no chão. Em pixels: cada tela pode ter sua escala.
+function Move-SlimeHome($w) {
+    if (-not $w.IsVisible) { $w.Left=$win.Left + $sw - $w.Width - 12; $w.Top=$win.Top + $floorY - $w.Height; return }
+    $corner=$win.PointToScreen([Windows.Point]::new($sw - 12,$floorY)); $right=[int]$corner.X; $bottom=[int]$corner.Y
+    $hwnd=[Windows.Interop.WindowInteropHelper]::new($w).Handle; $rect=[W+Rect]::new()
+    foreach ($try in 1..2) {   # ao trocar de escala o tamanho muda, e a primeira conta fica velha
+        if (-not [W]::GetWindowRect($hwnd,[ref]$rect) -or ($rect.Right -eq $right -and $rect.Bottom -eq $bottom)) { return }
+        [void][W]::SetWindowPos($hwnd,[IntPtr]::Zero,$right - ($rect.Right-$rect.Left),$bottom - ($rect.Bottom-$rect.Top),0,0,0x15)
+    }
+}
+
+function Update-SlimeHome([datetime]$now=[datetime]::Now) {
+    $view=$homeView; if (-not $view) { return }
+    $work=$q.workshop
+    if ($view.frame++ % 10 -eq 0) { Move-SlimeHome $view.window }
+    $view.light=Get-SlimeHomeLight $now.Hour; $view.weather=[string]$q.amb
+    $stock=@(foreach ($i in 0..2) { $work.Stock($i) })
+    $due=$work.Due -and (Test-SlimeHomeWorking $q $now.Hour) -and -not (Test-SlimeHomeSkip $work $view.weather)
+    $plan=Get-SlimeHomePlan @{ hour=$now.Hour; minute=$now.Minute; hunger=$q.hunger; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; sleepy=$q.sleepy; rain=$view.weather -eq 'rain' }
+    if ($view.carry -ge 0) { $plan=@{ what='guardar'; spot='despensa' } }
+    if ($view.what -ne $plan.what -or $view.spot -ne $plan.spot) { $view.what=$plan.what; $view.spot=$plan.spot; $view.worked=0; $view.eating=0; $view.storing=0 }
+    $dx=(Get-SlimeHomeX $plan.spot) - $view.x
+    $step=3; if ($q.reducedMotion) { $step=396 }
+    $view.x+=[math]::Sign($dx)*[math]::Min([math]::Abs($dx),$step)
+    $moving=[math]::Abs($dx) -gt 1
+    if (-not $moving) {
+        if ($plan.what -eq 'trabalhar') { $view.worked++ }
+        if ($plan.what -eq 'comer' -and ++$view.eating -ge 45) { $view.eating=0; Complete-SlimeHomeMeal (Get-SlimeFood) }
+        if ($plan.what -eq 'guardar' -and ++$view.storing -gt 10) { $view.carry=-1; $view.storing=0 }
+    }
+    # a fruta que ele ainda carrega não está na prateleira
+    $shelf=@(foreach ($i in 0..2) { $work.Stock($i) - [int]($view.carry -eq $i) })
+    # dormindo, ele entra: some da grama e a janela acende
+    $view.inside=$plan.what -eq 'dormir' -and -not $moving
+    $view.image.Visibility=if ($view.inside) { 'Hidden' } else { 'Visible' }
+    $key="$($view.inside)|$($work.Plot(0))$($work.Plot(1))$($work.Plot(2))|$($work.LabStage)|$shelf|$($view.light.name)|$($view.weather)"
+    if ($view.key -ne $key) { $view.key=$key; Draw-SlimeHomeScene $view $shelf }
+    $view.timer.Interval=[TimeSpan]::FromMilliseconds($(if ($view.inside) { 250 } else { 100 }))   # dormindo, quase nada muda
+    Draw-SlimeHomeBody $view $moving ([math]::Sign($dx))
+    $view.fx.Children.Clear()
+    if ($view.what -ne 'guardar' -or $view.carry -ge 0) { Draw-SlimeHomeAction $view $moving }
+    Draw-SlimeHomeAir $view $moving
+}
+
+function Show-SlimeHome {
+    if (-not $q.workshop) { return }
+    Close-SlimeHome
+    $script:homeView=New-SlimeHome
+    $script:homeLog=@{ work=$q.workshop; harvest=@(0,0,0); meals=@(0,0,0); successes=0; accidents=0 }
+    Update-SlimeHome
+    if (-not $env:MASCOTE_TEST) { $homeView.window.Show(); Move-SlimeHome $homeView.window }
+    $homeView.timer.Start()
+}
+
+function Close-SlimeHome {
+    if (-not $homeView) { return }
+    $view=$homeView; $script:homeView=$null
+    $view.timer.Stop(); $view.window.Close()
+}

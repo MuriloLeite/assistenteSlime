@@ -90,6 +90,13 @@ class TesteBanco(unittest.TestCase):
         self.assertTrue(b.perdeu)
         self.assertEqual(b.executar('select count(*) from fatos').fetchone()[0], 0)
 
+    def test_monologo_com_mais_de_90_dias_sai(self):
+        b = self.abrir()
+        for quando in ('2026-09-01T10:00:00', '2026-12-20T10:00:00'):
+            b.executar('insert into monologo(quando,vi) values(?,?)', (quando, 'x'))
+        b.copiar(datetime.date(2026, 12, 28))
+        self.assertEqual([r[0] for r in b.executar('select quando from monologo')], ['2026-12-20T10:00:00'])
+
     def test_guarda_7_copias_e_apagar_fato_limpa_todas(self):
         b = self.abrir()
         i = self.fato(b, 'segredoraro')

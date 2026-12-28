@@ -50,7 +50,7 @@ function Read-Log($case, [string]$file) { $path = Join-Path $case.dir $file; if 
 function Test-NoErrors($case) { $errs = @(Read-Log $case 'slime-err.log' | Select-Object -First 2); Check "$($case.name): sem erros" ($errs.Count -eq 0) ($errs -join ' | ') }
 
 $groups = [ordered]@{
-    corpo      = 'idle,hop,excited,boing,wave,stretch,pet,fall,splat,sneeze,giggle'
+    corpo      = 'idle,hop,excited,boing,wave,stretch,pet,fall,splat,sneeze,giggle,espiar,farejar,sacudir,derreter,sol,tremer,pensar,ver,tocar,ouvir,provar,cochilar,respirar'
     cerebro    = 'idle,cmddorme,idle,cmdacorda,idle'
     movimento  = 'movementtest,movementstop,idle'
     esconder   = 'idle,cmddividir,hide,hidetyping,idle'

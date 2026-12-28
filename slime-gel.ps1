@@ -156,17 +156,6 @@ function Invoke-GelDistress([int]$force, [string]$place) {
     $gel.lastCry=$q.fr
     $gel.lastVoice=$voice
     Play-GelVoice $voice $toyImpact
-    if ($force -eq 2 -or $gel.strain -gt .53) {
-        $phrases=switch ($place) {
-            'press' { 'Isso aperta.'; 'Já deu de apertar.' }
-            'pinball' { 'De novo não.'; 'Eu não fui feito para isso.' }
-            'trampoline' { 'Subir é fácil. O resto, nem tanto.'; 'Mais uma vez? Sério?' }
-            'shake' { 'Tudo girando. Obrigado por nada.'; 'Me põe no chão.' }
-            'poke' { 'Eu vi esse dedo.'; 'Você tem um hobby, pelo menos?'; 'Para.' }
-            default { 'Doeu.'; 'Isso foi desnecessário.'; 'Anotei. Vou lembrar.' }
-        }
-        Say $phrases[$gel.facePhase%$phrases.Count] 55 2
-    }
 }
 
 function Play-GelVoice([string]$voice,[bool]$impact=$false) {
@@ -436,8 +425,6 @@ function Start-SlimeToy {
     $q.vx=0; $q.vh=0
     switch ($toy.kind) {
         'press' { Say 'Segure a placa para apertar. Se tiver coragem.' 105 1 }
-        'pinball' { Say 'Amortecedores. Excelente ideia.' 90 1 }
-        'trampoline' { Say 'Vou cair de barriga. Previsível.' 90 1 }
     }
     Set-State 'toy'
 }
@@ -505,7 +492,6 @@ function Update-SlimeToy([bool]$down) {
         if ($u -ge 1) {
             $q.vh=0; $q.vx=0; $q.h=0
             Start-SlimeLanding 11
-            Say 'Minhas bochechas não merecem isso.' 72 2
         }
         return $pose
     }

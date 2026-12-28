@@ -92,6 +92,7 @@ function Receive-SlimeMessage($m) {
     }
     elseif ($m.tipo -eq 'arquivo') { Receive-SlimeFile $m }
     elseif ($m.tipo -eq 'movimento') { Receive-SlimeMovement $m }
+    elseif ($m.tipo -eq 'espontaneo') { Receive-SlimeImpulse $m }
     elseif ($m.tipo -eq 'emocao' -and $mind) { $mind.Feel([int]$m.tipo_emocao) }
     elseif ($m.tipo -eq 'linhagem_lista') { Open-SlimeText 'Lembranças da família' ([string]$m.texto) }
     elseif ($m.tipo -eq 'linhagem' -and $mind.Child -and $m.geracao -eq ($mind.Gen+1)) {
@@ -287,7 +288,7 @@ function Update-SlimeIntentions([DateTime]$now) {
         if ($i.quer -eq 'responder') { $q.commandSpeech = $true; if (-not $i.split) { $i.text = Split-SlimeReply $i.text; $i.split = $true } }
         $delivery=[guid]::NewGuid().ToString('N')
         if ($group.Count -eq 1) { $speech=$i.text }
-        try { Say $speech $(if ($i.quer -eq 'responder') { 600 } else { 300 }) $(if ($i.quer -eq 'avisar') { 1 } else { 0 }) $delivery } finally { $q.commandSpeech = $false }
+        try { Say $speech $(if ($i.quer -eq 'responder') { 600 } else { 300 }) $(if ($i.quer -eq 'avisar') { 1 } else { 0 }) $delivery -generated } finally { $q.commandSpeech = $false }
         if ($q.speechDelivery -ceq $delivery) {
             foreach ($item in $group) { Complete-SlimeIntention $item $now }
             return

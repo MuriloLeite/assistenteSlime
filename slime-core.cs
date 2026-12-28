@@ -82,6 +82,102 @@ public class Motes : FrameworkElement {
  public void Clear() { visuals.Clear(); all.Clear(); }
 }
 
+// Balão de fala: corpo e rabicho num traço só. O rabicho fica fora da área do texto, então o tamanho e o clique não mudam.
+public class SpeechBubble : Border {
+ public const double Tail = 8, Gap = 4;
+ public bool Drops;                       // três gotas pulsando no lugar do texto
+ public int Side { get; private set; }    // lado do rabicho: 1 embaixo, 2 em cima, 3 esquerda, 4 direita
+ public double Tip { get; private set; }  // ponta do rabicho ao longo desse lado
+ public bool Moving { get { return Visibility == Visibility.Visible && (level < 1 || leaving || Drops); } }
+ static readonly Geometry drop = Shape();
+ readonly ScaleTransform pop = new ScaleTransform(1, 1);
+ Pen edge = Line(0x444444);
+ int edgeColor = 0x444444, beat;
+ double level, clock, headSeen;
+ bool leaving, still;
+ public SpeechBubble() { RenderTransform = pop; }
+ static Geometry Shape() { var g = Geometry.Parse("M 0,-1.45 C .35,-.75 1,-.35 1,.2 A 1,1 0 1 1 -1,.2 C -1,-.35 -.35,-.75 0,-1.45 Z"); g.Freeze(); return g; }
+ static Pen Line(int c) {
+  var b = new SolidColorBrush(Color.FromRgb((byte)(c>>16), (byte)(c>>8), (byte)c)); b.Freeze();
+  var p = new Pen(b, 1.5) { LineJoin = PenLineJoin.Round }; p.Freeze(); return p;
+ }
+ public void Tone(int color) { if (color == edgeColor) return; edgeColor = color; edge = Line(color); InvalidateVisual(); }
+ protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e) {
+  base.OnPropertyChanged(e);
+  if (e.Property == VisibilityProperty) { level = 0; clock = 0; leaving = false; Opacity = 0; }
+ }
+ void Fit() { if (!IsMeasureValid || !IsArrangeValid || ActualWidth <= 0) UpdateLayout(); }
+ void Point(int side, double at) {
+  double length = side < 3 ? ActualWidth : ActualHeight;
+  at = Math.Round(FX.Clamp(at, 3, Math.Max(3, length - 3)) * 2) / 2;
+  if (side != Side || at != Tip) { Side = side; Tip = at; InvalidateVisual(); }
+  if (side < 3) { pop.CenterX = at; pop.CenterY = side == 1 ? ActualHeight + Tail : -Tail; }
+  else { pop.CenterY = at; pop.CenterX = side == 3 ? -Tail : ActualWidth + Tail; }
+ }
+ // Quem posicionou foi outro (liquidificador): só o rabicho.
+ public void PointDown(double x) { Fit(); Point(1, x - Canvas.GetLeft(this)); }
+ // x e pés dele, altura da cabeça e meia largura. Sem espaço em cima, o balão vai para o lado.
+ public void Place(double x, double foot, double head, double half, double screen) {
+  Fit();
+  headSeen = level <= 0 ? head : headSeen + (head - headSeen) * .25;
+  double top = foot - headSeen - Tail - 2 - ActualHeight;
+  if (top < Gap) { Beside(x, half, foot - headSeen / 2, screen); return; }
+  double left = FX.Clamp(x - ActualWidth / 2, Gap, Math.Max(Gap, screen - Gap - ActualWidth));
+  Canvas.SetLeft(this, left); Canvas.SetTop(this, top); Point(1, x - left);
+ }
+ public void Under(double x, double head, double screen) {
+  Fit();
+  double left = FX.Clamp(x - ActualWidth / 2, Gap, Math.Max(Gap, screen - Gap - ActualWidth));
+  Canvas.SetLeft(this, left); Canvas.SetTop(this, head + Tail + 2); Point(2, x - left);
+ }
+ public void Beside(double x, double half, double middle, double screen) {
+  Fit();
+  double left = x + half + Tail + 2; int side = 3;
+  if (left + ActualWidth > screen - Gap) { left = Math.Max(Gap, x - half - Tail - 2 - ActualWidth); side = 4; }
+  double top = Math.Max(Gap, middle - ActualHeight / 2);
+  Canvas.SetLeft(this, left); Canvas.SetTop(this, top); Point(side, middle - top);
+ }
+ // Entra em 9 quadros, passando um pouco do tamanho; sai em 10, só desbotando.
+ public void Tick(bool on, double frames, bool reduced) {
+  if (Visibility != Visibility.Visible) return;
+  still = reduced; leaving = !on;
+  level = on ? Math.Min(1, level + frames / 9) : Math.Max(0, level - frames / 10);
+  if (!on && level <= 0) { Visibility = Visibility.Collapsed; return; }
+  Opacity = on ? Math.Min(1, level * 2) : Math.Min(Opacity, level);
+  double u = level - 1, s = on && !reduced && level < 1 ? 1 + .81 * u * u * u + .51 * u * u : 1;
+  if (pop.ScaleX != s) { pop.ScaleX = s; pop.ScaleY = s; }
+  if (Drops && !reduced) { clock += frames; int now = (int)(clock / 3); if (now != beat) { beat = now; InvalidateVisual(); } }
+ }
+ protected override void OnRender(DrawingContext dc) {
+  const double i = .75, r = 7;
+  double w = ActualWidth - i, h = ActualHeight - i;
+  if (w < 2 * r || h < 2 * r) return;
+  double length = Side < 3 ? ActualWidth : ActualHeight, b = Math.Min(5, length / 2 - r);
+  double at = FX.Clamp(Tip, i + r + b, Math.Max(i + r + b, length - i - r - b));
+  var corner = new Size(r, r);
+  var g = new StreamGeometry();
+  using (var c = g.Open()) {
+   c.BeginFigure(new Point(i + r, i), true, true);
+   if (Side == 2) { c.LineTo(new Point(at - b, i), true, true); c.LineTo(new Point(Tip, -Tail), true, true); c.LineTo(new Point(at + b, i), true, true); }
+   c.LineTo(new Point(w - r, i), true, true); c.ArcTo(new Point(w, i + r), corner, 0, false, SweepDirection.Clockwise, true, true);
+   if (Side == 4) { c.LineTo(new Point(w, at - b), true, true); c.LineTo(new Point(w + Tail, Tip), true, true); c.LineTo(new Point(w, at + b), true, true); }
+   c.LineTo(new Point(w, h - r), true, true); c.ArcTo(new Point(w - r, h), corner, 0, false, SweepDirection.Clockwise, true, true);
+   if (Side == 1) { c.LineTo(new Point(at + b, h), true, true); c.LineTo(new Point(Tip, h + Tail), true, true); c.LineTo(new Point(at - b, h), true, true); }
+   c.LineTo(new Point(i + r, h), true, true); c.ArcTo(new Point(i, h - r), corner, 0, false, SweepDirection.Clockwise, true, true);
+   if (Side == 3) { c.LineTo(new Point(i, at + b), true, true); c.LineTo(new Point(-Tail, Tip), true, true); c.LineTo(new Point(i, at - b), true, true); }
+   c.LineTo(new Point(i, i + r), true, true); c.ArcTo(new Point(i + r, i), corner, 0, false, SweepDirection.Clockwise, true, true);
+  }
+  g.Freeze();
+  dc.DrawGeometry(Background, edge, g);
+  if (!Drops) return;
+  for (int k = 0; k < 3; k++) {
+   double wave = still ? .5 : .5 + .5 * Math.Sin(beat * .33 - k * 1.1), size = 2.1 + 1.1 * wave;
+   dc.PushTransform(new MatrixTransform(size, 0, 0, size, ActualWidth / 2 + (k - 1) * 10, ActualHeight / 2 + .8));
+   dc.PushOpacity(.45 + .55 * wave); dc.DrawGeometry(edge.Brush, null, drop); dc.Pop(); dc.Pop();
+  }
+ }
+}
+
 public static class BlenderAudio {
  public static byte[] Reaction(int pitch, double seconds, int volume, bool shout, bool impact) {
   const int rate=22050;
@@ -234,7 +330,12 @@ public class Blob {
   public double faceLagX, faceLagY, highlightLag, eyeSpread, fluid, fluidFlow, fluidVolume;
   int[] b = new int[W*H];
   public int stage, orbit; public int[] skin;                                  // pele herdada: base, luz, sombra, contorno (0xRRGGBB)
-  public double breath, beat, coreX, coreY, coreR, night, heat;    // camadas de vida (slime-life.cs)
+  public double breath, beat, coreX, coreY, coreR, night, dusk, heat, think, pulse, wave;    // camadas de vida (slime-life.cs)
+  public int hatX, hatY;                              // folga do chapéu: ele chega depois do corpo
+  public int Top { get; private set; }                // primeira linha pintada acima do centro (cabeça ou chapéu)
+  public int Outline { get { return pl[4]; } }
+  public int Pale { get { return pl[1]; } }
+  public int LightColor { get { return Lerp(pl[2], pulse>0 ? 0xFFE9A0 : 0x9FF4FF, .45); } }
   public double dreamStretch, dreamGlow;
   public int dreamTint;
   public bool Expression;
@@ -312,14 +413,24 @@ public class Blob {
   // Luz dentro do gel, atrás do rosto: só tinge o que já é corpo.
   void Core(){
     if(coreR<=.05||Hs<8) return;
-    double kx=Cl(.45)+coreX, ky=BY-Hs*.42+coreY, r=coreR*(1+.18*beat)*(1+.08*stage), far=r*2.3, fl=Math.Min(1,Hs/16);
+    double kx=Cl(.45)+coreX, ky=BY-Hs*.42+coreY, r=coreR*(1+.18*beat)*(1+.08*stage)*(1+.45*think), far=r*(2.3+.7*think), fl=Math.Min(1,Hs/16);
     for(int y=(int)(ky-far*fl-1);y<=(int)(ky+far*fl+1);y++) for(int x=(int)(kx-far*1.12-1);x<=(int)(kx+far*1.12+1);x++){
       int c=At(x,y); if(c<1||c>3) continue; double dx=(x+.5-kx)/1.12, dy=(y+.5-ky)/fl;
       if(dreamStretch>0) { dx /= 1+dreamStretch; dy *= 1+dreamStretch; }
       double d=Math.Sqrt(dx*dx+dy*dy);
       if(d<r) Px(x,y,CoreMid); else if(d<r*1.5) Px(x,y,((x+y)&1)==0?CoreMid:Halo+c-1); else if(d<r*1.9) Px(x,y,Halo+c-1); else if(d<far&&((x+y)&1)==0) Px(x,y,Halo+c-1); }
     for(int i=0;i<orbit;i++){ double a=(t/4)*.14+i*2*Math.PI/orbit; int ox=(int)(kx+Math.Cos(a)*r*2.7), oy=(int)(ky+Math.Sin(a)*r*1.7*fl);
-      int c=At(ox,oy); if(c>=1&&c<=3) Px(ox,oy,CoreMid); } }
+      int c=At(ox,oy); if(c>=1&&c<=3) Px(ox,oy,CoreMid); }
+    if(think>0||pulse>0) Spread(kx,ky); }
+  // Pensando, a luz toma o gel; ao responder, um anel sai do núcleo. O pontilhado é fixo no corpo: a borda anda sem chuviscar.
+  static readonly int[] bayer={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
+  void Spread(double kx,double ky){
+    double reach=4+12*think, front=2+15*wave;
+    for(int y=0;y<(int)BY;y++) for(int x=0;x<W;x++){
+      int c=b[y*W+x]; if(c<1||c>3) continue;
+      double dx=x+.5-kx, dy=y+.5-ky, d=Math.Sqrt(dx*dx+dy*dy);
+      double lit=Math.Max(1.25*think*(1-d/reach), pulse*(1-Math.Abs(d-front)/6));
+      if(lit>(bayer[(y&3)*4+(x&3)]+.5)/16) b[y*W+x]=Halo+c-1; } }
   static int Lerp(int a,int b,double k){
     int r=(int)(((a>>16)&255)*(1-k)+((b>>16)&255)*k), g=(int)(((a>>8)&255)*(1-k)+((b>>8)&255)*k), bl=(int)((a&255)*(1-k)+(b&255)*k);
     return (r<<16)|(g<<8)|bl; }
@@ -488,7 +599,7 @@ public class Blob {
         Cap(ax,ay,notchX,notchY,.7,.7,Ember); Cap(notchX,notchY,bx2,by2,.7,.7,Ember);
         Px((int)tx,(int)ty,Shine); } } }
   void Hat(){
-    double tx=Cl(0.95), ty=BY-Hs*0.92, bw=Math.Max(7.0,Ws*0.34), peak=Math.Max(2,ty-15);
+    double tx=Cl(0.95)+hatX, ty=BY-Hs*0.92+hatY, bw=Math.Max(7.0,Ws*0.34), peak=Math.Max(2,ty-15);
     Tri(tx-bw-1,ty+2,tx+bw+1,ty+2,tx+4,peak,Ink);
     Tri(tx-bw+1,ty,tx+bw-1,ty,tx+4,peak+2,Violet);
     Tri(tx+1,ty,tx+bw-1,ty,tx+4,peak+3,Ink);
@@ -526,7 +637,7 @@ public class Blob {
       Disc(x,y,3.2-i*.2,Violet); Disc(x-.3,y-.4,2.5-i*.2,mc[i]); Px((int)x-1,(int)y-1,Ivory); }
     }
   void Cap(){
-    double tx=Cl(0.95), ty=BY-Hs*0.92, bw=Math.Max(6.0,Ws*0.3);
+    double tx=Cl(0.95)+hatX, ty=BY-Hs*0.92+hatY, bw=Math.Max(6.0,Ws*0.3);
     switch(cap){
       case 1:
       case 2: {
@@ -609,7 +720,7 @@ public class Blob {
       Tri(x-1,y+1,x-4,y+7,x-1,y+5,Berry); Tri(x+1,y+1,x+4,y+7,x+1,y+5,Rose);
       Disc(x,y,2.1,Bronze); Disc(x,y,1.4,Gold); Px((int)x-1,(int)y-1,Shine);
     } else if(accessory==2){
-      double x=Cl(1),y=BY-Hs-2;
+      double x=Cl(1)+hatX,y=BY-Hs-2+Math.Max(-1,hatY);   // a coroa só encosta: mais que isso ela se solta
       if(form==1||form==6||cap>0){ y=Math.Max(8,y-8); }
       Rect((int)x-8,(int)y-4,17,6,Bronze); Rect((int)x-7,(int)y-3,15,4,Gold);
       for(int i=-1;i<=1;i++){
@@ -705,8 +816,11 @@ public class Blob {
     // cor escolhida, poção e formas valem mais que a pele herdada
     if(skin!=null&&skin.Length==4&&hue==0&&form==0) for(int i=0;i<4;i++) pl[1+i]=skin[i];
     if(heat>0){ pl[1]=Lerp(pl[1],0xFFE2C4,.22*heat); pl[2]=Lerp(pl[2],0xE7A07A,.14*heat); }
+    if(dusk>0){ pl[1]=Lerp(pl[1],0xFFC795,.24*dusk); pl[2]=Lerp(pl[2],0xE88F62,.17*dusk); pl[3]=Lerp(pl[3],0x9A4F6B,.18*dusk); pl[4]=Lerp(pl[4],0x4A2750,.22*dusk); }
     if(night>0) for(int i=1;i<=4;i++) pl[i]=Lerp(pl[i],0x0E1733,.26*night);     // madrugada: o corpo escurece e o núcleo aparece
     if(coreR>0){ double glow=.34+.22*beat+.22*night+(Expression ? .14*Glow : 0); int light=Lerp(0xFFF2B8,0xFFFFFF,.25*beat);
+      if(think>0){ light=Lerp(light,0x9FF4FF,think); glow=Math.Min(1,glow+.55*think); }
+      if(pulse>0) glow=Math.Min(1,glow+.5*pulse);
       if(dreamTint!=0){ light=Lerp(dreamTint,0xFFFFFF,dreamGlow); glow=Math.Min(1,glow+dreamGlow*.4); }
       pl[CoreMid]=Lerp(pl[1],light,Math.Min(1,glow+.2)); for(int i=0;i<3;i++) pl[Halo+i]=Lerp(pl[1+i],light,Math.Min(.8,glow*.55)); }
     Array.Clear(b,0,b.Length); Ws=W0*sx; Hs=H0*sy; Ws=Math.Min(Ws,56);
@@ -732,11 +846,12 @@ public class Blob {
       Accessory();
       if(glasses>0) Glasses(); if(snack>0) Snack(); if(bottle>0) Bottle();
     }
-    Array.Clear(o,0,o.Length);
+    Array.Clear(o,0,o.Length); Top=(int)BY;
     for(int y=0;y<H;y++) for(int x=0;x<W;x++){
       int c=b[y*W+x];
       if(c==0 && (OutlineSource(At(x-1,y)) || OutlineSource(At(x+1,y)) || OutlineSource(At(x,y-1)) || OutlineSource(At(x,y+1)))) c=4;
-      if(c==0) continue; int v=pl[c], i=(y*W+x)*4; int a0=c<alpha.Length?alpha[c]:255; int opacity=form==5 ? a0*72/100 : a0; o[i]=(byte)(v&255); o[i+1]=(byte)((v>>8)&255); o[i+2]=(byte)((v>>16)&255); o[i+3]=(byte)opacity;
+      if(c==0) continue; if(y<Top&&Math.Abs(x-cx)<=10) Top=y;
+      int v=pl[c], i=(y*W+x)*4; int a0=c<alpha.Length?alpha[c]:255; int opacity=form==5 ? a0*72/100 : a0; o[i]=(byte)(v&255); o[i+1]=(byte)((v>>8)&255); o[i+2]=(byte)((v>>16)&255); o[i+3]=(byte)opacity;
       // pre-multiplica o alfa (Pbgra32)
       int a=opacity; o[i]=(byte)(o[i]*a/255); o[i+1]=(byte)(o[i+1]*a/255); o[i+2]=(byte)(o[i+2]*a/255); }
   }

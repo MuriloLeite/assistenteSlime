@@ -10,13 +10,25 @@ public class Life {
   Approach=frames>1 && frames<=6 ? target : null;
   Brace=Approach==null || reduced ? 0 : (7-frames)/5.0;
  }
- public double V = .2, A = .3, Energy = 1, Heat, Night, Dir;
+ public double V = .2, A = .3, Energy = 1, Heat, Night, Dusk, Dir;
  public bool Asleep, Still;                               // dormindo; movimento reduzido
  public double Fuel = 1;
  public bool Thinking { get; set; }
  public double Orbit { get; private set; }
  public double Reply { get; private set; }
- double phase;
+ // Brilho do halo no chão: segue o pensamento e pulsa na resposta.
+ public double Halo { get { return Still || Asleep ? 0 : Math.Max(Orbit*(.8+.2*Math.Sin(phase*.9)), Reply>0 ? Math.Sin(Math.PI*Reply) : 0); } }
+ double phase, hatX, hatY, hatVx, hatVy;
+ int hatPx, hatPy;
+ bool hatHeld;
+ static double Smooth(double a, double b, double x) { x=Math.Max(0,Math.Min(1,(x-a)/(b-a))); return x*x*(3-2*x); }
+ // Luz do dia por hora (0 a 24), sem degrau: entardecer quente, noite que chega aos poucos e amanhecer mais claro.
+ public static double NightAt(double hour) {
+  return hour<12 ? 1-Smooth(5,7,hour) : .5*Smooth(18,21,hour)+.5*Smooth(21.5,24,hour);
+ }
+ public static double DuskAt(double hour) {
+  return hour<12 ? .6*Smooth(5,6.5,hour)*(1-Smooth(7,9,hour)) : Smooth(16.5,18.3,hour)*(1-Smooth(19,21,hour));
+ }
  public void Delivered() {
   if(!Thinking && !Still && !Asleep) Reply=1;
  }
@@ -54,7 +66,14 @@ public class Life {
    // A velocidade e o raio diminuem juntos. A fase não salta entre pedidos.
    Orbit=Thinking ? Math.Min(1,Orbit+8*h) : Math.Max(0,Orbit-5*h);
    phase+=7*h*Orbit;
-   Reply=Thinking ? 0 : Math.Max(0,Reply-4*h);
+   Reply=Thinking ? 0 : Math.Max(0,Reply-2.2*h);
+  }
+  if (Still || hatHeld) { hatX=hatY=hatVx=hatVy=0; }
+  else {                                                  // mola frouxa: atrasa, passa um pouco e assenta
+   hatVx-=h*(420*hatX+16*hatVx); hatVy-=h*(420*hatY+16*hatVy);
+   hatX+=h*hatVx; hatY+=h*hatVy;
+   if (Math.Abs(hatX)>2) { hatX=2*Math.Sign(hatX); hatVx=0; }
+   if (hatY<-3) { hatY=-3; hatVy=0; } else if (hatY>2) { hatY=2; hatVy=0; }
   }
   v += (V - v) * h / .35; a += (Math.Min(1, A + .25 * Heat) - a) * h / .22;
   double blend = Math.Min(1, h*6);
@@ -120,14 +139,26 @@ public class Life {
   Lean = .028 * CoreX;
  }
 
+ // Só muda de pixel com folga, para não tremer entre dois.
+ static int Settle(double value, int shown) { return Math.Abs(value-shown)>.65 ? (int)Math.Round(value) : shown; }
+
+ // Velocidade do corpo. O chapéu recebe o contrário de cada arranque ou parada.
+ public void Move(double x, double height, double dt, string state, bool reduced) {
+  Asleep = state == "sleep"; Still = reduced;
+  hatHeld = state == "wall" || state == "peel" || state == "ceil" || state == "blend";
+  double oldX = BodyVx, oldY = BodyVy;
+  if (placed && dt > .001 && dt < .25) {
+   BodyVx = (x - px) / dt / 10; BodyVy = (ph - height) / dt / 10;
+   hatVx -= 1.3*Math.Max(-60,Math.Min(60,BodyVx-oldX)); hatVy -= 1.8*Math.Max(-60,Math.Min(60,BodyVy-oldY));
+  } else { BodyVx = 0; BodyVy = 0; }
+  px = x; ph = height; placed = true;
+ }
+
  // Uma chamada por quadro: avança o relógio e escreve no corpo. O olhar só é assumido nos estados em repouso.
  public void Run(Blob b, string state, double x, double height, double eyeDx, double eyeDy, int dir, bool reduced) {
   double now = clock.Elapsed.TotalSeconds, dt = now - last; last = now;
-  Asleep = state == "sleep"; Still = reduced;
+  Move(x, height, dt, state, reduced);
   Dir = state == "gallop" || state == "flutter" || state == "hop" ? dir : 0;
-  if (placed && dt > .001 && dt < .25) { BodyVx = (x - px) / dt / 10; BodyVy = (ph - height) / dt / 10; }
-  else { BodyVx = 0; BodyVy = 0; }
-  px = x; ph = height; placed = true;
   bool gaze = state == "idle" || state == "wave" || state == "pet";
   if (gaze && (eyeDx != 0 || eyeDy != 0)) { AimX = eyeDx; AimY = eyeDy; }
   else if (gaze || Asleep) AimX = double.NaN;
@@ -184,6 +215,7 @@ public class Life {
    b.coreX=Math.Round(CoreX+(2.5*Math.Cos(phase)-CoreX)*Orbit);
    b.coreY=Math.Round(CoreY+(1.8*Math.Sin(phase)-CoreY)*Orbit);
   }
+  b.think = Still || Asleep ? 0 : Math.Round(Orbit*(.8+.2*Math.Sin(phase*.9))*8)/8;
   b.dreamStretch = b.dreamGlow = 0; b.dreamTint = 0;
   double[] frame = Dream;
   if (Asleep && !Still && frame != null) {
@@ -194,6 +226,10 @@ public class Life {
    b.dreamTint = imagined ? 0xC993FF : (frame[1] < 0 ? 0x7EE5FF : 0xFFCA80);
    if (imagined) b.dreamStretch = .28 + .16*Math.Sin(clock.Elapsed.TotalSeconds*4);
   }
-  b.night = Night; b.heat = Math.Round(Heat * 8) / 8;
+  b.pulse = Still || Asleep || Reply<=0 ? 0 : Math.Round(Math.Sin(Math.PI*Reply)*8)/8;
+  b.wave = b.pulse>0 ? 1-Reply : 0;
+  hatPx = Settle(hatX,hatPx); hatPy = Settle(hatY,hatPy);
+  b.hatX = hatPx; b.hatY = hatPy;
+  b.night = Night; b.dusk = Dusk; b.heat = Math.Round(Heat * 8) / 8;
  }
 }

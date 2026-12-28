@@ -56,6 +56,13 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 - **Dividir:** `dividir` (ou menu do botão direito) cria um segundo Slime de metade do tamanho. Arraste o pequeno para cima do outro, ou use `juntar`, para voltar a um só.
 - **Botão direito:** alimentar, trocar skin, liquidificador, surpresa mágica, refúgio, colher estrelas, prensa de gelatina, pinball, cama elástica e esconder.
 - **Esconder:** ele some da tela, mas segue ativo; lembretes chegam pela notificação do Windows. Volta com Ctrl+Alt+H, pela bandeja (duplo clique) ou abrindo o Slime de novo.
+- **Casa:** enquanto escondido, ele vive numa casinha no canto: anda até os canteiros, semeia, rega e colhe (cerca de uma hora de atividade por fruta), come da própria despensa quando tem fome, tira sonecas e dorme lá das 23h às 7h. Ninguém precisa cuidar de nada. Clique nela para chamar o Slime; botão direito fecha a casa.
+- **Vontade própria:** ele só percebe o que está na tela dele. Por isso explora a outra tela, e vai sozinho para casa quando a horta chama, quando tem fome ou à noite, e volta depois de 12 a 20 minutos (ou às 7h). A horta só anda quando ele está lá. Se você mandar esconder, ele fica escondido até ser chamado.
+- **Fome e sono:** pesam no humor e deixam os pulos fracos. A comida vem só da horta, então ele precisa plantar. Com sono, vai dormir em casa.
+- **Esconder:** ele vai andando para casa e fica lá até ser chamado. Pedir de novo faz sumir na hora.
+- **Ler a tela:** ele lê o texto visível da janela em uso, na tela onde está, para opinar. Vai só para o modelo local e não é gravado; campos de senha são ignorados. Comandos: `não ler tela` e `ler tela`.
+- **Duas telas:** arraste, jogue contra a borda ou espere ele pular até lá; `outra tela` leva direto.
+- **Iniciativa:** o modelo local (`qwen3.5:4b`, pelo Ollama) decide quando falar, o que dizer e que gesto fazer, a partir do estado dele. Sem o modelo, ele fica calado; só comandos e avisos têm texto pronto. Nada disso sai do computador.
 - **Fantasia:** formas de mago, fada, dragão e unicórnio, chapéus por estação, poção que muda a cor, portal e bola de chiclete.
 - **Assistente:** lembretes, agenda, tarefas, notas, pomodoro, avisos de água e postura, reação à janela ativa, bateria, downloads e ao copiar.
 - **Vínculo:** fome (arraste a frutinha até ele), níveis que liberam formas, estações do ano e datas especiais.

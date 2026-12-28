@@ -1,0 +1,311 @@
+﻿# Falas por situação e passagem entre telas. As funções Get-* são puras (tests/Test-Context.ps1).
+$context = @{ said=@{}; input=-1; lastActive=$null; since=$null; away=0; next=[datetime]::Now.AddMinutes(3); asked=$null
+              hiddenAt=$null; home=$null; selfHome=$null; going=$null; goingUntil=[datetime]::MinValue; lastHome=[datetime]::Now; lastExplore=[datetime]::Now; memory=@(); plan=@(); planUntil=[datetime]::MinValue; wait=[datetime]::MinValue; toyUntil=$null }
+
+# $facts: home (minutos em casa, se acabou de voltar para a tela), away (minutos de ausência que acabou agora), work (minutos sem pausa), sees (a pessoa está ao alcance da vista).
+function Get-SlimeRemark($facts, $said, [datetime]$now) {
+    if ($facts.home) { return @{ key='casa'; fact="passei $([int]$facts.home) minutos na minha casa e acabei de voltar para a tela" } }
+    foreach ($at in $said.Values) { if (($now - $at).TotalMinutes -lt 20) { return $null } }
+    $ready = { param($key, $minutes) -not $said.ContainsKey($key) -or ($now - $said[$key]).TotalMinutes -ge $minutes }
+    if (-not $facts.sees) { return $null }   # ele só comenta o que o corpo dele percebe
+    if ($facts.away -ge 10) { return @{ key='volta'; fact="a pessoa voltou depois de $([int]$facts.away) minutos fora" } }
+    if ($facts.work -ge 90 -and (& $ready 'pausa' 60)) { return @{ key='pausa'; fact="a pessoa está há $([int]$facts.work) minutos sem pausa" } }
+    if (($now.Hour -ge 23 -or $now.Hour -lt 5) -and (& $ready 'noite' 480)) { return @{ key='noite'; fact='é tarde da noite e a pessoa continua no computador' } }
+}
+
+# A vista dele é a tela onde está: a pessoa só existe se o ponteiro ou a janela em uso estiverem nela. Nada além de qual tela.
+function Test-SlimeSees {
+    $screen = [Windows.Forms.Screen]
+    $screen::FromPoint([Windows.Forms.Cursor]::Position).DeviceName -eq $q.monitorName -or
+        $screen::FromHandle([W]::GetForegroundWindow()).DeviceName -eq $q.monitorName
+}
+
+function Get-SlimeNeighbor($screens, [string]$current, [int]$side) {
+    $here = @($screens | Where-Object { $_.DeviceName -eq $current })[0]
+    if (-not $here) { return $null }
+    $a = $here.Bounds
+    @($screens | Where-Object {
+        $b = $_.Bounds
+        $_.DeviceName -ne $current -and $b.Y -lt $a.Y + $a.Height -and $a.Y -lt $b.Y + $b.Height -and
+            $(if ($side -lt 0) { $b.X + $b.Width -eq $a.X } else { $b.X -eq $a.X + $a.Width })
+    })[0]
+}
+
+# Leva o Slime para a outra tela sem perder o movimento. $side: -1 esquerda, 1 direita.
+function Move-SlimeAcross($screen, [double]$x, [bool]$dragged) {
+    $h = $q.h; $vx = $q.vx; $vh = $q.vh; $dir = $q.dir
+    Move-SlimeMonitor $screen.DeviceName
+    if ($q.monitorName -ne $screen.DeviceName) { return }
+    $q.x = [FX]::Clamp($x, $minX, $maxX); $q.h = [math]::Max(0.0, [math]::Min($h, $gy0 - 60)); $q.dir = $dir
+    if ($dragged) { $q.drag = $true; Set-State 'drag' }
+    elseif ($q.h -gt 1 -or [math]::Abs($vx) -gt 1) { $q.vx = $vx; $q.vh = $vh; Set-State 'fall' }
+    else { Set-State 'hop' }
+}
+
+function Try-SlimeCross([int]$side) {
+    if ($q.fixed -or $simMode) { return $false }   # as simulações de arremesso valem para uma tela só
+    $screen = Get-SlimeNeighbor ([Windows.Forms.Screen]::AllScreens) $q.monitorName $side
+    if (-not $screen) { return $false }
+    $edge = [double]::MaxValue; if ($side -gt 0) { $edge = 0 }
+    Move-SlimeAcross $screen $edge $false
+    return $true
+}
+
+# Os lados que têm outra tela.
+function Get-SlimeSides {
+    if ($q.fixed -or $simMode) { return }
+    foreach ($side in -1,1) { if (Get-SlimeNeighbor ([Windows.Forms.Screen]::AllScreens) $q.monitorName $side) { $side } }
+}
+
+function Get-SlimePlace([double]$x, [double]$left, [double]$right) {
+    $part = ($x - $left) / [math]::Max(1, $right - $left)
+    if ($part -lt .33) { 'esquerda' } elseif ($part -gt .67) { 'direita' } else { 'centro' }
+}
+
+# ---- memória curta, só enquanto o programa está aberto: o que ele fez e disse por vontade própria
+function Add-SlimeMemory([string]$text, [string]$line='') {
+    $context.memory = @(@($context.memory) + @{ at=[datetime]::Now; text=$text; line=$line } | Select-Object -Last 24)
+}
+function Get-SlimeMemory($memory, [datetime]$now) {
+    foreach ($item in $memory) { "há $([int]($now - $item.at).TotalMinutes) min: $($item.text)" }
+}
+
+# Corretor do Windows: palavra que não existe ("Ateitei") vira silêncio. Sem o dicionário instalado, deixa passar.
+function Test-SlimeSpelling([string]$text) {
+    $box = [Windows.Controls.TextBox]::new()
+    $box.Language = [Windows.Markup.XmlLanguage]::GetLanguage('pt-BR'); $box.SpellCheck.IsEnabled = $true
+    $box.Text = $text -replace '\bslime\b', ''
+    $box.GetNextSpellingErrorCharacterIndex(0, 'Forward') -lt 0
+}
+
+# ---- a sequência que o modelo compôs
+$slimeSteps = @{ pular='boing'; acenar='wave'; olhar='look'; dancar='dance'; espreguicar='stretch'; inflar='inflate'
+                 espiar='espiar'; farejar='farejar'; sacudir='sacudir'; derreter='derreter'; sol='sol'; tremer='tremer'
+                 pensar='pensar'; ver='ver'; tocar='tocar'; ouvir='ouvir'; provar='provar'; cochilar='cochilar'; respirar='respirar' }
+$slimeDid = @{ pular='pulou'; acenar='acenou'; olhar='olhou em volta'; dancar='dançou'; espreguicar='se espreguiçou'; inflar='inflou e flutuou'
+    espiar='espiou'; farejar='farejou o chão'; sacudir='se sacudiu'; derreter='derreteu de tédio'; sol='ficou tomando sol'; tremer='tremeu de frio'
+    pensar='ficou pensando'; ver='ficou olhando'; tocar='cutucou a tela'; ouvir='ficou escutando'; provar='provou o chão'; cochilar='cochilou'; respirar='respirou fundo'
+    ir_para_casa='foi para casa'; esperar='ficou parado'; ir_esquerda='foi para a esquerda'; ir_centro='foi para o centro'; ir_direita='foi para a direita'
+    ir_outra_tela='foi para a outra tela'; usar_brinquedo='brincou no brinquedo' }
+
+function Test-SlimeBusy { $q.quiet -or $q.dormindo -or $q.drag -or $cv.Visibility -eq 'Collapsed' }
+function Stop-SlimePlan { $context.plan = @(); $context.asked = $null }
+
+# Vai pulando até $to. Falso se já está perto.
+function Start-SlimeWalk([double]$to) {
+    $distance = $to - $q.x
+    if ([math]::Abs($distance) -lt 60) { return $false }
+    Set-State 'hop'
+    $q.hopV = 10.5; $air = 2*$q.hopV/.6 + 1   # quadros no ar por pulo
+    $q.hops = [int][math]::Ceiling([math]::Abs($distance)/(5*$air)); $q.hopVx = [math]::Abs($distance)/($q.hops*$air)
+    $q.dir = [math]::Sign($distance)
+    $true
+}
+
+# Verdadeiro quando o passo terminou de ser iniciado; falso quando ainda precisa chegar perto e tentar de novo.
+function Invoke-SlimeStep([string]$step, [datetime]$now) {
+    if ($step -eq 'esperar') { $context.wait = $now.AddSeconds(4) }
+    elseif ($slimeSteps[$step]) { Set-State $slimeSteps[$step] }
+    elseif ($step -eq 'ir_outra_tela') {
+        $side = Get-SlimeSides | Sort-Object { [math]::Abs($q.x - $(if ($_ -lt 0) { $minX } else { $maxX })) } | Select-Object -First 1
+        if (-not $side -or $perch.On) { return $true }
+        if (Start-SlimeWalk $(if ($side -lt 0) { $minX + 70 } else { $maxX - 70 })) { return $false }
+        if (Try-SlimeCross $side) { $q.dir = $side }
+    }
+    elseif ($step -eq 'ir_para_casa') {
+        if ($perch.On) { return $true }
+        if (Start-SlimeWalk ($maxX - 20)) { return $false }   # a casa fica no canto direito
+        Set-State 'entrar'
+    }
+    elseif ($step -eq 'usar_brinquedo') {
+        $toy = $q.toy
+        if (-not $toy -or $toy.active -or $perch.On) { return $true }
+        $distance = $toy.x - $q.x; $side = [math]::Sign($distance)
+        if ([math]::Abs($distance) -gt 150*$ou -and (Start-SlimeWalk ($toy.x - $side*120*$ou))) { return $false }
+        # sobe acima da borda e desce dentro dele; a borda é a de Test-SlimeToyLanding
+        $rim = @{ press=148; pinball=173; trampoline=57 }[$toy.kind]*$ou
+        Set-State 'hop'
+        $q.hops = 1; $q.hopV = [math]::Sqrt(1.2*($rim + 24*$ou)); $q.dir = $(if ($side) { $side } else { 1 })
+        $q.hopVx = [math]::Abs($distance)/($q.hopV/.6 + [math]::Sqrt(48*$ou/.6))
+        $context.toyUntil = $now.AddSeconds(14)
+    }
+    else {
+        $part = @{ ir_esquerda=.12; ir_centro=.5; ir_direita=.88 }[$step]
+        if ($part) { [void](Start-SlimeWalk ($minX + $part*($maxX - $minX))) }
+    }
+    $true
+}
+
+# Uma vez por segundo: começa o próximo passo quando o anterior acabou.
+function Step-SlimePlan([datetime]$now) {
+    if ($context.toyUntil -and $now -gt $context.toyUntil) {
+        # a prensa só solta quando alguém manda; se ele entrou sozinho, sai sozinho
+        if ($q.st -eq 'toy' -and -not $q.toy.pressing) { Complete-SlimeToy }
+        $context.toyUntil = $null
+    }
+    if (-not $context.plan.Count) { return }
+    if ((Test-SlimeBusy) -or $q.fixed -or $now -gt $context.planUntil) { Stop-SlimePlan; return }
+    if ($now -lt $context.wait -or $q.st -ne 'idle' -or $q.h -ge 2) { return }
+    $step = $context.plan[0]
+    if (Invoke-SlimeStep $step $now) {
+        $context.plan = @($context.plan | Select-Object -Skip 1)
+        Add-SlimeMemory $slimeDid[$step]
+    }
+}
+
+# ---- vontade própria, movida por necessidade: limitado ao corpo, ele precisa ir até as coisas
+function Get-SlimeWill($facts) {
+    if ($facts.hour -ge 23 -or $facts.hour -lt 7) { return 'casa' }
+    if ($facts.sleepy -ge 60) { return 'casa' }
+    # com fome vai comer; sem comida, volta logo para plantar
+    if ($facts.sinceHome -ge 30 -or ($facts.hunger -ge 50 -and ($facts.stock -gt 0 -or $facts.sinceHome -ge 5))) { return 'casa' }
+    if ($facts.sinceExplore -ge 8 -or ($facts.sinceExplore -ge 4 -and -not $facts.sees)) { return 'explorar' }
+}
+
+function Start-SlimeWill([datetime]$now) {
+    if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.pomo -or $q.st -ne 'idle' -or $context.plan.Count) { return }
+    $stock = 0; if ($q.workshop) { foreach ($i in 0..2) { $stock += $q.workshop.Stock($i) } }
+    $will = Get-SlimeWill @{ hour=$now.Hour; sleepy=$q.sleepy; hunger=$q.hunger; stock=$stock; sees=(Test-SlimeSees); sides=@(Get-SlimeSides).Count
+        sinceHome=($now - $context.lastHome).TotalMinutes; sinceExplore=($now - $context.lastExplore).TotalMinutes }
+    if (-not $will) { return }
+    if ($will -eq 'casa') { $context.plan = @('ir_para_casa') }
+    else {
+        $context.lastExplore = $now
+        $far = 'ir_esquerda'; if ($q.x -lt ($minX + $maxX)/2) { $far = 'ir_direita' }
+        if (@(Get-SlimeSides).Count) { $far = 'ir_outra_tela' }
+        $context.plan = @($far, ('espiar','farejar','espiar')[$rnd.Next(3)])
+    }
+    $context.planUntil = $now.AddMinutes(2); $context.wait = [datetime]::MinValue
+}
+
+# Mandado esconder, ele vai andando para casa. Sem como andar, ou pedindo de novo, some na hora.
+function Request-SlimeHide {
+    if ($cv.Visibility -eq 'Collapsed') { return }
+    if ($context.going -or $forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.st -in 'blend','toy') { Hide-Slime; return }
+    $context.going = $true; $context.goingUntil = [datetime]::Now.AddSeconds(15)
+    $context.plan = @('ir_para_casa'); $context.planUntil = $context.goingUntil; $context.wait = [datetime]::MinValue
+    if ($q.h -lt 2) { Set-State 'idle' }
+}
+
+# 0 a 100: sobe 1 a cada 6 minutos acordado, desce 2 por minuto dormindo.
+function Step-SlimeSleepy([double]$sleepy, [bool]$asleep, [double]$seconds) {
+    $change = $seconds/360; if ($asleep) { $change = -$seconds/30 }
+    [math]::Max(0.0, [math]::Min(100.0, $sleepy + $change))
+}
+
+# ---- ler a janela em uso, só para o modelo local: em memória, nunca gravado, nunca enviado para fora
+function Limit-SlimeScreenText([string]$text) {
+    $clean = $text -replace '[\w.+-]+@[\w-]+(\.[\w-]+)+', '[email]' -replace '\b(?=\S*\d)[A-Za-z0-9_\-]{24,}\b', '[código]' -replace '\d[\d .\-/]{5,}\d', '[número]' -replace '\s+', ' '
+    $clean = $clean.Trim()
+    $clean.Substring(0, [math]::Min(600, $clean.Length))
+}
+
+function Read-SlimeWindowText([IntPtr]$handle) {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $auto = [Windows.Automation.AutomationElement]
+    $window = $auto::FromHandle($handle); if (-not $window) { return '' }
+    $pattern = $null
+    $element = $auto::FocusedElement
+    if ($element -and $element.Current.IsPassword) { return '' }
+    if (-not $element -or $element.Current.ProcessId -ne $window.Current.ProcessId -or
+        -not $element.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+        $text = [Windows.Automation.PropertyCondition]::new($auto::IsTextPatternAvailableProperty, $true)
+        $element = $window.FindFirst([Windows.Automation.TreeScope]::Subtree, $text)
+        if (-not $element -or $element.Current.IsPassword -or -not $element.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) { return '' }
+    }
+    @($pattern.GetVisibleRanges() | ForEach-Object { $_.GetText(1500) }) -join ' '
+}
+
+# Só a janela da frente, e só se ela estiver na tela dele.
+function Get-SlimeScreenText {
+    try {
+        $handle = [W]::GetForegroundWindow()
+        if ([Windows.Forms.Screen]::FromHandle($handle).DeviceName -ne $q.monitorName) { return '' }
+        Limit-SlimeScreenText (Read-SlimeWindowText $handle)
+    } catch { '' }
+}
+
+# Chegou na porta: entra por conta própria e sabe quando sai.
+function Enter-SlimeHome([datetime]$now) {
+    if ($context.going) { Hide-Slime; return }   # foi a pedido: fica até ser chamado
+    Hide-Slime -self
+    $until = $now.AddMinutes($rnd.Next(12, 20))
+    if ($now.Hour -ge 23) { $until = $now.Date.AddDays(1).AddHours(7) } elseif ($now.Hour -lt 7) { $until = $now.Date.AddHours(7) }
+    $context.selfHome = $until
+}
+
+# Chamada uma vez por segundo: só pensa quando há um motivo ou de tempos em tempos.
+function Update-SlimeContext {
+    $now = [datetime]::Now
+    Step-SlimePlan $now
+    if ($context.going -and $now -gt $context.goingUntil) { Hide-Slime }
+    if ($cv.Visibility -eq 'Collapsed' -and $context.selfHome -and $now -ge $context.selfHome -and $q.sleepy -le 30) {
+        Show-Slime; $q.x = $maxX - 20; $context.lastHome = $now   # sai pela mesma porta
+    }
+    if ($cv.Visibility -eq 'Collapsed') {
+        if (-not $context.hiddenAt) { $context.hiddenAt = $now; Stop-SlimePlan }
+        return
+    }
+    if ($context.hiddenAt) {
+        $minutes = ($now - $context.hiddenAt).TotalMinutes; $context.hiddenAt = $null
+        # escondido, ele não via a pessoa: esse tempo não é ausência dela
+        $context.input = $q.lastInput; $context.lastActive = $now
+        if ($minutes -ge 5 -or -not $context.since) { $context.since = $now }
+        if ($minutes -ge 2) {
+            $did = ''
+            if (Get-Command Get-SlimeHomeReport -ErrorAction SilentlyContinue) {
+                try { $did = @(Get-SlimeHomeReport) -join '; ' } catch { Log-Err 'Get-SlimeHomeReport' $_ }
+            }
+            $context.home = @{ minutes=$minutes; at=$now; did=$did.Substring(0, [math]::Min(300, $did.Length)) }
+        }
+    }
+    if ($context.home -and ($now - $context.home.at).TotalMinutes -gt 5) { $context.home = $null }
+    Start-SlimeWill $now
+    if ($context.input -ne $q.lastInput) {
+        if ($context.lastActive) {
+            $gap = ($now - $context.lastActive).TotalMinutes
+            if ($gap -ge 5) { $context.since = $now }
+            if ($gap -ge 10 -and $q.observeTyping) { $context.away = $gap }
+        }
+        if (-not $context.since) { $context.since = $now }
+        $context.input = $q.lastInput; $context.lastActive = $now
+    }
+    if (-not $context.lastActive -or ($now - $context.lastActive).TotalMinutes -ge 5) { return }
+    if ((Test-SlimeBusy) -or $context.plan.Count -or -not $brain.channel -or $q.fr -le $q.sayUntil) { return }
+    $sees = Test-SlimeSees
+    $work = 0; if ($sees) { $work = ($now - $context.since).TotalMinutes }
+    $screen = ''; if ($sees -and $q.lerTela -and $q.ctx -notin 'meet','video') { $screen = [string](Get-SlimeScreenText) }
+    $remark = Get-SlimeRemark @{ home=$(if ($context.home) { $context.home.minutes }); away=$context.away; work=$work; sees=$sees } $context.said $now
+    # sem motivo novo, de tempos em tempos ele pensa por conta própria
+    if (-not $remark -and $now -lt $context.next) { return }
+    # nada daqui sai do computador, e mesmo assim: sem títulos de janela, arquivos, notas ou lembretes
+    $state = @{
+        fato=$(if ($remark) { $remark.fact } else { 'nada de novo; momento livre' })
+        luz=$(if ($now.Hour -lt 5) { 'madrugada' } elseif ($now.Hour -lt 12) { 'manhã' } elseif ($now.Hour -lt 18) { 'tarde' } else { 'noite' })
+        humor_de_0_a_100=[int]$q.mood; fome_de_0_a_100=[int]$q.hunger; minutos_sem_pausa=[int]$work
+        atividade_da_pessoa=$(if ($sees) { [string]@{ sheet='em uma planilha'; code='programando'; doc='escrevendo um documento'; chat='conversando' }[[string]$q.ctx] } else { '' })
+        posicao=(Get-SlimePlace $q.x $minX $maxX); outras_telas=@(Get-SlimeSides).Count -gt 0
+        brinquedo_aberto=$(if ($q.toy) { [string]$slimeToyNames[$q.toy.kind] } else { '' })
+        na_tela=$screen
+        memoria=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) $now) }
+    if ($remark) {
+        if ($remark.key -eq 'casa' -and $context.home.did) { $state.em_casa = $context.home.did }
+        $context.said[$remark.key] = $now; $context.away = 0; $context.home = $null
+    }
+    $context.next = $now.AddMinutes($rnd.Next(5, 12)); $context.asked = $now
+    Send-Brain @{ tipo='espontaneo'; estado=$state; falas=@($context.memory | Where-Object { $_.line } | ForEach-Object { $_.line }) }
+}
+
+# O que o modelo decidiu: dizer, fazer, os dois ou nada.
+function Receive-SlimeImpulse($m) {
+    if (-not $context.asked -or ([datetime]::Now - $context.asked).TotalMinutes -gt 2) { return }
+    $context.asked = $null
+    if (Test-SlimeBusy) { return }
+    if ($m.fala -and (Test-SlimeSpelling ([string]$m.fala))) {
+        $before = $q.speechDelivery
+        Say ([string]$m.fala) 320 0 -generated
+        if ($q.speechDelivery -ne $before) { Add-SlimeMemory "disse `"$($m.fala)`"" ([string]$m.fala) }
+    }
+    $context.plan = @($m.passos | Where-Object { $_ -and $slimeDid.ContainsKey([string]$_) } | Select-Object -First 4)
+    $context.planUntil = [datetime]::Now.AddMinutes(2); $context.wait = [datetime]::MinValue
+}

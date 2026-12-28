@@ -129,3 +129,33 @@ function Set-SlimeReminderStatus($items, [string]$id, [string]$status, [DateTime
     }
     $item
 }
+
+# ---- cópia diária (7 dias) dos arquivos sem os quais ele perde a vida
+function Copy-SlimeDaily([string]$path, [string]$folder, [datetime]$now=[datetime]::Now) {
+    if (-not [IO.File]::Exists($path)) { return }
+    $name=[IO.Path]::GetFileNameWithoutExtension($path)
+    [void][IO.Directory]::CreateDirectory($folder)
+    $target=Join-Path $folder ($name+'-'+$now.ToString('yyyy-MM-dd')+'.txt')
+    if ([IO.File]::Exists($target)) { return }
+    [IO.File]::Copy($path,$target)
+    @([IO.Directory]::GetFiles($folder,"$name-*.txt") | Sort-Object -Descending | Select-Object -Skip 7) | ForEach-Object { [IO.File]::Delete($_) }
+}
+
+# Traz de volta a cópia mais nova que o $parser consegue ler. Devolve o que ele leu.
+function Restore-SlimeCopy([string]$path, [string]$folder, [scriptblock]$parser) {
+    if (-not [IO.Directory]::Exists($folder)) { return }
+    $name=[IO.Path]::GetFileNameWithoutExtension($path)
+    foreach ($copy in @([IO.Directory]::GetFiles($folder,"$name-*.txt") | Sort-Object -Descending)) {
+        $value=& $parser ([IO.File]::ReadAllText($copy))
+        if ($value) { [IO.File]::Copy($copy,$path,$true); return $value }
+    }
+}
+
+function Remove-SlimeOldMoments([string]$folder, [datetime]$now=[datetime]::Now) {
+    if (-not [IO.Directory]::Exists($folder)) { return }
+    $oldest=$now.AddYears(-1).ToString('yyyy-MM-dd')
+    foreach ($file in [IO.Directory]::GetFiles($folder,'*.bin')) {
+        $day=[IO.Path]::GetFileNameWithoutExtension($file)
+        if ($day -match '^\d{4}-\d{2}-\d{2}$' -and $day -lt $oldest) { [IO.File]::Delete($file) }
+    }
+}

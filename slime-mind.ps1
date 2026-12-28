@@ -13,6 +13,7 @@ $mindFree = [bool]($env:MASCOTE_TEST -or $env:MASCOTE_FORCE)
 $mindTalk = @{ touch=-99999 }
 $senses = [SlimeSenses]::new()
 $momentFolder = Join-Path $PSScriptRoot 'cerebro\dados\momentos'
+$copyFolder = Join-Path $PSScriptRoot 'cerebro\dados\copias'
 $momentAt = 0.0; $momentT = 0.0; $momentEvent = $false; $momentSpoke = $false; $thinDay = ''
 $momentReaction = 0; $speechBoundary = $false
 . (Join-Path $PSScriptRoot 'slime-diary.ps1')
@@ -31,13 +32,17 @@ function Initialize-SlimeMind {
         }
         if ([IO.File]::Exists($mindFile)) {
             $script:mind = [SlimeMind]::Parse([IO.File]::ReadAllText($mindFile))
+            $away = ([DateTime]::Now - [IO.File]::GetLastWriteTime($mindFile)).TotalSeconds
+            if (-not $mind) {
+                Move-Item -LiteralPath $mindFile -Destination (Join-Path $PSScriptRoot ('vida.corrompida-' + [DateTime]::Now.ToString('yyyyMMddHHmmss') + '.txt')) -Force
+                $script:mind = Restore-SlimeCopy $mindFile $copyFolder { param($text) [SlimeMind]::Parse($text) }
+                if ($mind) { Add-SlimeDiary 'Meu arquivo estragou. Voltei de uma cópia.' }
+            }
             if ($mind) {
                 # o tempo com o app fechado conta como sono
-                $away = ([DateTime]::Now - [IO.File]::GetLastWriteTime($mindFile)).TotalSeconds
                 $mind.Step($away, [DateTime]::Now.TimeOfDay.TotalHours, $true, $true, $q.hunger/100.0)
                 $mind.Sleeping = $false
-            } else {
-                Move-Item -LiteralPath $mindFile -Destination (Join-Path $PSScriptRoot ('vida.corrompida-' + [DateTime]::Now.ToString('yyyyMMddHHmmss') + '.txt')) -Force
+                Copy-SlimeDaily $mindFile $copyFolder
             }
         }
         if (-not $mind) { $script:mind = New-SlimeMind; Add-SlimeDiary 'Primeiro dia registrado.'; Save-SlimeMind }
@@ -54,17 +59,19 @@ function Save-SlimeMind {
     if (-not $mind) { return }
     if ($night) { $night.SaveFamily() }
     Write-SlimeFile $mindFile $mind.Save()
+    Copy-SlimeDaily $mindFile $copyFolder
     Save-SlimeInstinct
     $script:mindSaved = $mindClock.Elapsed.TotalSeconds
 }
 
-# ---- falas: aviso, comando e resposta a toque passam; conversa espontânea é rara
+# ---- falas: aviso e comando passam; o resto só sai se foi o modelo que escreveu
+function Test-SlimeSpeakable([int]$priority, [bool]$generated) { $generated -or $priority -ge 1 }
 function Test-SlimeSpeech([string]$text, [int]$priority, [ref]$mode) {
     if ($mode) { $mode.Value='other' }
     if ($mindFree -or $priority -ge 1 -or $q.commandSpeech) { return $true }
     if ($q.quiet) { return $false }
     if ($q.fr - $mindTalk.touch -lt 150 -or $q.st -in 'drag','pet','flinch','eat','giggle','toy','blend') {
-        if ($q.fr - $mindTalk.react -lt 1200 -and $null -ne $mindTalk.react) { return $false }
+        if ($q.fr - $mindTalk.react -lt 3600 -and $null -ne $mindTalk.react) { return $false }
         if ($mode) { $mode.Value='touch' }
         return $true
     }
@@ -112,6 +119,7 @@ function Send-SlimeState([string]$old, [string]$new) {
     elseif ($new -eq 'startle') { Send-SlimeEvent 'startle' }
     elseif ($new -in 'type','focus' -and $mindAct -and $old -eq $mindAct) { Send-SlimeEvent 'interrupt' }
     if ($new -eq 'flinch' -and $old -ne 'flinch') { Send-SlimeEvent 'flinch' }
+    if ($new -in 'drag','pet','flinch' -and $context) { Stop-SlimePlan }   # mexeram nele: esquece o que ia fazer
     if ($new -in 'drag','pet','flinch') { $mindTalk.touch = $q.fr; $senses.Mark('touch') }
     elseif ($new -eq 'sleep') { $script:adjustBeforeSleep = $true; try { Save-SlimeMind } catch { Log-Err 'Save-SlimeMind' $_ } }
 }
@@ -174,6 +182,7 @@ function Send-SlimeEvent([string]$kind) {
 
 # $true quando a mente já escolheu o próximo estado
 function Invoke-SlimeWill {
+    if ($context.plan.Count) { Set-State 'idle'; return $true }   # no meio de uma sequência dele: Step-SlimePlan segue
     if (-not $mind) { return $false }
     Sync-SlimeMood
     if ($mind.Sleeping) { $script:mindAct = 'sleep'; Set-State 'yawn'; return $true }
@@ -472,6 +481,7 @@ function Invoke-SlimeMindCommand([string]$text) {
     if ($t -match '^mente$') { Open-SlimeText 'Mente do Slime' (Get-SlimeMindText); return $true }
     if ($t -match '^memorias\s+limpar(?:\s+agora)?$') {
         [IO.File]::Delete($mindFile); [IO.File]::Delete($diaryFile)
+        if ([IO.Directory]::Exists($copyFolder)) { [IO.Directory]::GetFiles($copyFolder,'*.txt') | ForEach-Object { [IO.File]::Delete($_) } }
         if ([IO.Directory]::Exists($momentFolder)) { [IO.Directory]::Delete($momentFolder, $true) }
         Reset-SlimeRoutine
         Reset-SlimeSleepMemory

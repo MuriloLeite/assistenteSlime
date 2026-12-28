@@ -142,6 +142,8 @@ class Banco:
             con.execute('update estado set valor=? where chave=?', (json.dumps(dados), chave))
 
     def copiar(self, hoje):
+        # o monólogo não precisa durar mais que três meses
+        self.executar('delete from monologo where quando<?', ((hoje - datetime.timedelta(days=90)).isoformat(),))
         destino = os.path.join(self.copias, f'vida-{hoje.isoformat()}.db')
         with self._trava:
             if not os.path.exists(destino):

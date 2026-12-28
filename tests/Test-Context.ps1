@@ -1,0 +1,167 @@
+﻿$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+if (-not (Test-Path "$root/slime-context.ps1")) { $root=$PSScriptRoot }
+. "$root/slime-context.ps1"
+. ([scriptblock]::Create((Select-String -Path "$root/slime-mind.ps1" -Pattern '^function Test-SlimeSpeakable').Line))
+function Check($name,$ok) { if (-not $ok) { throw $name }; "  ok   $name" }
+
+$now=[datetime]'2026-12-28T15:00:00'
+$quiet=@{ away=0; work=10; sees=$true }
+Check 'frase pronta à toa não sai; aviso e texto do modelo saem' (-not (Test-SlimeSpeakable 0 $false) -and
+    (Test-SlimeSpeakable 1 $false) -and (Test-SlimeSpeakable 0 $true))
+Check 'sem situação, fica calado' (-not (Get-SlimeRemark $quiet @{} $now))
+Check 'comenta a volta de uma ausência' ((Get-SlimeRemark @{away=25;work=0;sees=$true} @{} $now).fact -match '25 minutos')
+Check 'sugere pausa depois de 90 minutos' ((Get-SlimeRemark @{away=0;work=95;sees=$true} @{} $now).key -eq 'pausa')
+Check 'não repete antes do intervalo' (-not (Get-SlimeRemark @{away=0;work=95;sees=$true} @{pausa=$now.AddMinutes(-30)} $now))
+Check 'intervalo mínimo entre quaisquer comentários' (-not (Get-SlimeRemark @{away=25;work=0;sees=$true} @{colheita=$now.AddMinutes(-5)} $now))
+Check 'madrugada: avisa uma vez' ((Get-SlimeRemark $quiet @{} ([datetime]'2026-12-28T23:30:00')).key -eq 'noite' -and
+    -not (Get-SlimeRemark $quiet @{noite=[datetime]'2026-12-28T23:30:00'} ([datetime]'2026-12-29T01:00:00')))
+Check 'do que não vê, não fala' (-not (Get-SlimeRemark @{away=25;work=95;sees=$false} @{} ([datetime]'2026-12-28T23:30:00')))
+Check 'da tela não enxerga a horta' (-not (Get-SlimeRemark @{away=0;work=10;ripe=$true;sees=$true} @{} $now))
+
+function New-Screen([string]$name,[int]$x,[int]$y,[int]$w,[int]$h) { [pscustomobject]@{DeviceName=$name;Bounds=[pscustomobject]@{X=$x;Y=$y;Width=$w;Height=$h}} }
+$screens=@((New-Screen 'A' 0 0 1536 960),(New-Screen 'B' -1536 49 1536 864),(New-Screen 'C' 0 2000 800 600))
+Check 'acha a tela da esquerda' ((Get-SlimeNeighbor $screens 'A' -1).DeviceName -eq 'B')
+Check 'acha a tela da direita' ((Get-SlimeNeighbor $screens 'B' 1).DeviceName -eq 'A')
+Check 'sem vizinha, continua parede' (-not (Get-SlimeNeighbor $screens 'A' 1) -and -not (Get-SlimeNeighbor $screens 'B' -1))
+
+Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Xaml
+Add-Type -Path "$root/slime-life.cs","$root/slime-core.cs" -ReferencedAssemblies PresentationFramework,PresentationCore,WindowsBase,System.Xaml
+$life=[Life]::new(1); $blob=[Blob]::new()
+$life.Advance(.2); $life.Show($blob); $rest=$blob.think
+$life.Thinking=$true; $life.Advance(.2); $life.Advance(.2); $life.Show($blob)
+Check 'núcleo brilha enquanto pensa' ($rest -eq 0 -and $blob.think -gt .5)
+. "$root/slime-home.ps1"
+function Get-Plan($hour=15,$minute=0,$hunger=0,$stock=0,$due=$false,$next=0) {
+    Get-SlimeHomePlan @{ hour=$hour; minute=$minute; hunger=$hunger; stock=$stock; due=$due; next=$next }
+}
+Check 'em casa: dorme de madrugada' ((Get-Plan -hour 2 -hunger 90 -stock 3).what -eq 'dormir')
+Check 'em casa: com fome e colheita, come' ((Get-Plan -hunger 60 -stock 1 -due $true).what -eq 'comer')
+Check 'em casa: com fome e sem colheita, continua a rotina' ((Get-Plan -hunger 60).what -ne 'comer')
+Check 'em casa: vai ao canteiro da vez' ((Get-Plan -due $true -next 2).spot -eq 'canteiro2' -and (Get-Plan -due $true -next 3).spot -eq 'bancada')
+Check 'em casa: tira soneca e descansa' ((Get-Plan -minute 27).what -eq 'dormir' -and (Get-Plan -minute 5).what -eq 'descansar')
+$hidden=@{ quiet=$true; manualQuiet=$false; contextQuiet=$false; pomo=''; dormindo=$false }
+Check 'escondido, a horta continua' (Test-SlimeHomeWorking $hidden 15)
+Check 'silêncio, foco e madrugada param a casa' (-not (Test-SlimeHomeWorking @{manualQuiet=$true} 15) -and
+    -not (Test-SlimeHomeWorking @{pomo='work'} 15) -and -not (Test-SlimeHomeWorking $hidden 2))
+
+# ---- sequência composta pelo modelo, passo a passo
+Check 'sabe em que parte da tela está' ((Get-SlimePlace 100 40 1500) -eq 'esquerda' -and (Get-SlimePlace 760 40 1500) -eq 'centro' -and (Get-SlimePlace 1400 40 1500) -eq 'direita')
+Check 'volta de casa é assunto mesmo logo após outro comentário' ((Get-SlimeRemark @{home=50;away=0;work=0;sees=$true} @{pausa=$now.AddMinutes(-3)} $now).fact -match '50 minutos na minha casa')
+Check 'memória conta há quanto tempo foi' (((Get-SlimeMemory @(@{at=$now.AddMinutes(-7);text='dançou'}) $now) -join '') -eq 'há 7 min: dançou')
+
+$script:states=[Collections.ArrayList]::new(); $script:sent=$null; $script:spoken=$null; $script:crossed=0; $script:released=$false
+function Set-State($s) { $q.st=$s; $q.hops=2; $q.hopV=9; $q.hopVx=2; [void]$states.Add($s) }
+function Say($text,$frames,$priority,[switch]$generated) { $script:spoken=$text; $q.speechDelivery=[string][guid]::NewGuid() }
+function Send-Brain($m) { $script:sent=$m }
+function Log-Err($where,$e) { throw "$where $e" }
+function Try-SlimeCross([int]$side) { $script:crossed=$side; $q.st='hop'; $true }
+function Get-SlimeSides { -1 }
+function Get-SlimeScreenText { 'planilha de vendas' }
+function Test-SlimeSees { $script:sees }
+$script:sees=$true
+function Complete-SlimeToy { $script:released=$true }
+function Get-SlimeHomeReport { 'colheu 2 frutas', 'dormiu' }
+$rnd=[Random]::new(1); $mind=$null; $brain=@{channel=1}; $cv=@{Visibility='Visible'}; $perch=@{On=$false}
+$minX=40.0; $maxX=1500.0; $sw=1540.0; $ou=1.0
+function Reset-Body {
+    $script:q=@{ st='idle'; h=0; x=1400.0; dir=1; quiet=$false; dormindo=$false; drag=$false; fixed=$false; toy=$null; ctx='code'
+        lastInput=1; fr=1000; sayUntil=0; mood=60; hunger=10; observeTyping=$true; workshop=$null; speechDelivery='' }
+    $context.memory=@(); $context.said=@{}; $states.Clear()
+}
+function Send-Impulse($steps,$text='') { $context.asked=[datetime]::Now; Receive-SlimeImpulse ([pscustomobject]@{fala=$text;passos=$steps}) }
+function Step-Now { $context.wait=[datetime]::MinValue; Step-SlimePlan ([datetime]::Now) }
+
+Reset-Body; Send-Impulse @('ir_esquerda','pular','olhar') 'Que tela.'
+Check 'fala do modelo sai e fica na memória' ($spoken -eq 'Que tela.' -and $context.memory[0].line -eq 'Que tela.')
+Step-Now
+$air=2*$q.hopV/.6+1
+Check 'anda até o lugar certo, em vários pulos' ($q.st -eq 'hop' -and $q.dir -eq -1 -and [math]::Abs($q.x - $q.hops*$air*$q.hopVx - 215.2) -lt 1 -and $q.hopVx -le 5)
+Step-Now
+Check 'espera terminar um passo antes do próximo' ($states.Count -eq 1)
+$q.x=215; $q.st='idle'; Step-Now; $q.st='idle'; Step-Now
+Check 'faz os passos na ordem' (($states -join ',') -eq 'hop,boing,look' -and -not $context.plan.Count)
+Check 'lembra do que fez' ((Get-SlimeMemory $context.memory ([datetime]::Now))[1] -match 'foi para a esquerda')
+
+foreach ($stop in 'quiet','drag','dormindo','fixed') {
+    Reset-Body; Send-Impulse @('pular','olhar'); $q[$stop]=$true; Step-Now; $q[$stop]=$false; Step-Now
+    Check "para tudo: $stop" (-not $states.Count -and -not $context.plan.Count)
+}
+Reset-Body; Send-Impulse @('pular'); $cv.Visibility='Collapsed'; Update-SlimeContext
+Check 'para tudo ao ser escondido' (-not $states.Count -and -not $context.plan.Count)
+$context.hiddenAt=[datetime]::Now.AddMinutes(-50); $cv.Visibility='Visible'; $sent=$null; Update-SlimeContext
+Check 'ao voltar para a tela, pensa no que fez em casa' ($sent.estado.fato -match 'na minha casa' -and $sent.estado.em_casa -eq 'colheu 2 frutas; dormiu')
+Check 'só vão ao modelo os campos previstos' (-not (@($sent.estado.Keys) | Where-Object { $_ -notin 'fato','luz','humor_de_0_a_100','fome_de_0_a_100','minutos_sem_pausa','atividade_da_pessoa','posicao','outras_telas','brinquedo_aberto','memoria','em_casa','na_tela' }))
+Check 'não sabe o relógio; vê a claridade' ($sent.estado.luz -in 'manhã','tarde','noite','madrugada' -and $sent.estado.atividade_da_pessoa -eq 'programando')
+Reset-Body; $sees=$false; $context.next=[datetime]::Now.AddMinutes(-1); Update-SlimeContext
+Check 'pessoa em outra tela: não sabe o que ela faz' (-not $sent.estado.atividade_da_pessoa -and -not $sent.estado.minutos_sem_pausa)
+Reset-Body; $context.asked=$null; Receive-SlimeImpulse ([pscustomobject]@{fala='x';passos=@('pular')})
+Check 'resposta que ninguém pediu é ignorada' (-not $context.plan.Count)
+Reset-Body; Send-Impulse @('voar','rm -rf','pular'); Step-Now
+Check 'passo desconhecido é descartado' (($states -join ',') -eq 'boing')
+Reset-Body; $spoken=$null; Send-Impulse @() 'Ateitei a fruta comeida.'
+Check 'palavra inventada vira silêncio' (-not $spoken -and -not $context.memory.Count -and (Test-SlimeSpelling 'O Slime está com fome.'))
+Reset-Body; $q.x=110; Send-Impulse @('ir_outra_tela'); Step-Now
+Check 'atravessa pela borda vizinha' ($crossed -eq -1)
+Reset-Body; $q.toy=@{x=640.0;kind='trampoline';active=$false}; Send-Impulse @('usar_brinquedo'); Step-Now
+Check 'primeiro chega perto do brinquedo' ($q.st -eq 'hop' -and $context.plan.Count -eq 1)
+$q.x=760; $q.st='idle'; Step-Now
+Check 'depois pula alto o bastante para entrar nele' ($q.hops -eq 1 -and $q.hopV*$q.hopV/1.2 -gt 57 -and -not $context.plan.Count)
+$q.st='toy'; $q.toy.active=$true; $context.toyUntil=[datetime]::Now.AddSeconds(-1); Step-SlimePlan ([datetime]::Now)
+Check 'sai sozinho do brinquedo' $released
+
+# ---- vontade própria: ir para casa, voltar e explorar
+function Get-Will($hour=15,$hunger=0,$stock=0,$home_=0,$explore=0,$sees=$true,$sides=1) {
+    Get-SlimeWill @{ hour=$hour; hunger=$hunger; stock=$stock; sinceHome=$home_; sinceExplore=$explore; sees=$sees; sides=$sides }
+}
+Check 'sem necessidade, fica' (-not (Get-Will))
+Check 'a horta chama' ((Get-Will -home_ 35) -eq 'casa')
+Check 'fome com comida guardada leva para casa' ((Get-Will -hunger 60 -stock 1) -eq 'casa' -and -not (Get-Will -hunger 60))
+Check 'à noite vai dormir em casa' ((Get-Will -hour 23) -eq 'casa')
+Check 'curioso quando não vê ninguém; entediado mesmo vendo' ((Get-Will -explore 5 -sees $false) -eq 'explorar' -and -not (Get-Will -explore 5) -and (Get-Will -explore 9) -eq 'explorar')
+
+$script:shown=0; $script:hidSelf=0
+function Hide-Slime([switch]$self) { $script:cv.Visibility='Collapsed'; if ($self) { $script:hidSelf++ } }
+function Show-Slime { $script:cv.Visibility='Visible'; $context.selfHome=$null; $script:shown++ }
+$forceMode=''; $simMode=''
+Reset-Body; $cv.Visibility='Visible'; $q.x=300; $q.pomo=''; $context.hiddenAt=$null; $context.lastHome=[datetime]::Now.AddMinutes(-40)
+Start-SlimeWill ([datetime]::Now)
+Check 'decide ir e anda até a porta' ($context.plan[0] -eq 'ir_para_casa')
+Step-Now
+Check 'primeiro caminha' ($q.st -eq 'hop' -and $q.dir -eq 1 -and $hidSelf -eq 0)
+$q.x=$maxX-40; $q.st='idle'; Step-Now
+Check 'chega e entra' ($q.st -eq 'entrar')
+Enter-SlimeHome ([datetime]::Now)
+Check 'entrou por conta própria, com hora de voltar' ($hidSelf -eq 1 -and $context.selfHome -gt [datetime]::Now.AddMinutes(9))
+Update-SlimeContext
+Check 'enquanto não dá a hora, fica em casa' ($shown -eq 0)
+$context.selfHome=[datetime]::Now.AddSeconds(-1); Update-SlimeContext
+Check 'volta sozinho' ($shown -eq 1 -and $q.x -gt $maxX-100)
+$cv.Visibility='Collapsed'; $context.selfHome=$null; Update-SlimeContext
+Check 'escondido pela pessoa, não volta' ($shown -eq 1)
+$cv.Visibility='Visible'; $context.hiddenAt=$null
+Reset-Body; $q.pomo=''; $q.quiet=$true; $context.lastHome=[datetime]::Now.AddMinutes(-40); Start-SlimeWill ([datetime]::Now)
+Check 'em silêncio não vai a lugar nenhum' (-not $context.plan.Count)
+
+# ---- esconder vira ir para casa; fome e sono; ler a tela
+$script:hid=0
+function Hide-Slime([switch]$self) { $script:cv.Visibility='Collapsed'; $context.going=$null; $script:hid++ }
+Reset-Body; $cv.Visibility='Visible'; $q.pomo=''; $q.x=300; $hid=0; $context.selfHome=$null; Request-SlimeHide
+Check 'mandado esconder, caminha até a casa' ($hid -eq 0 -and $context.plan[0] -eq 'ir_para_casa')
+Enter-SlimeHome ([datetime]::Now)
+Check 'entra e fica até ser chamado' ($hid -eq 1 -and -not $context.selfHome)
+$cv.Visibility='Visible'; Reset-Body; $q.pomo=''; $hid=0; Request-SlimeHide; Request-SlimeHide
+Check 'pedir de novo some na hora' ($hid -eq 1)
+$cv.Visibility='Visible'; Reset-Body; $q.pomo=''; $hid=0; Request-SlimeHide; $context.goingUntil=[datetime]::Now.AddSeconds(-1); Update-SlimeContext
+Check 'se não der para chegar, some assim mesmo' ($hid -eq 1)
+$cv.Visibility='Visible'; $context.hiddenAt=$null
+Check 'com fome vai plantar mesmo sem comida' ((Get-Will -hunger 60 -home_ 6) -eq 'casa')
+Check 'com sono vai para a cama' ((Get-SlimeWill @{ hour=15; sleepy=70; hunger=0; stock=0; sinceHome=0; sinceExplore=0; sees=$true; sides=1 }) -eq 'casa' -and
+    (Get-SlimeHomePlan @{ hour=15; minute=0; hunger=0; stock=0; due=$true; next=0; sleepy=70 }).what -eq 'dormir')
+Check 'o sono sobe acordado e desce dormindo' ((Step-SlimeSleepy 10 $false 360) -eq 11 -and (Step-SlimeSleepy 10 $true 60) -eq 8)
+Check 'o que lê é cortado e sem dados sensíveis' ((Limit-SlimeScreenText "ola   mundo`r`n fulano@exemplo.com 123456789 sk9aaaaaaaaaaaaaaaaaaaaaaaa") -eq 'ola mundo [email] [número] [código]' -and
+    (Limit-SlimeScreenText ('a ' * 900)).Length -le 600)
+Reset-Body; $context.lastHome=$context.lastExplore=[datetime]::Now; $context.next=[datetime]::Now.AddMinutes(-1); $sees=$true; $q.pomo=''; $q.lerTela=$true; Update-SlimeContext
+Check 'lê a tela para opinar' ($sent.estado.na_tela -eq 'planilha de vendas')
+Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$false; Update-SlimeContext
+Check 'desligado, não lê' (-not $sent.estado.na_tela)

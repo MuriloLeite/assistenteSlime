@@ -3,7 +3,7 @@ using System.Globalization;
 
 // Tempo de atividade local. Cada decisão avança uma etapa, sem acumular ações enquanto o app está fechado.
 public sealed class SlimeWorkshop {
-    public const int Interval = 12;
+    public const int Interval = 180;   // cerca de uma hora de atividade por fruta
     public const int Capacity = 6;
     private readonly int[] plots = new int[3], stock = new int[3];
     private int seconds, turn, seed;
@@ -15,6 +15,10 @@ public sealed class SlimeWorkshop {
     public int LastCropStage { get; private set; }
     public int Risk { get { return Math.Max(10, 35 - Math.Min(Successes,5)*5); } }
     public int Plot(int i) { return plots[i]; }
+    // Próxima tarefa (0-2 canteiro, 3 bancada). Due: hora de caminhar até lá. Ready: o próximo tique age.
+    public int Next { get { return turn; } }
+    public bool Due { get { return Enabled && seconds>=Interval-20; } }
+    public bool Ready { get { return Enabled && seconds>=Interval-1; } }
     public int Stock(int i) { return stock[i]; }
 
     public SlimeWorkshop(int seed) {

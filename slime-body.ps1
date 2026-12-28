@@ -131,13 +131,14 @@ function Update-SlimeBody {
         $q.weatherFlex = [FX]::Clamp(1 + ($degrees-20)*0.012,0.72,1.25)
         if ($q.cityWeather.chuva) { $q.amb = 'rain' } else { $q.amb = '' }
     }
-    $dark = if ($null -ne $q.forceNight) { $q.forceNight } else { [DateTime]::Now.Hour -lt 5 }
-    $life.Night = [double][int]$dark
+    $hour = [DateTime]::Now.TimeOfDay.TotalHours
+    if ($null -ne $q.forceNight) { $life.Night = [double][int]$q.forceNight; $life.Dusk = 0 }
+    else { $life.Night = [Life]::NightAt($hour); $life.Dusk = [Life]::DuskAt($hour) }
     $life.Dream = if ($q.st -eq 'sleep' -and -not $q.reducedMotion -and $senses.IdleSeconds -ge 600 -and $night.Running) { $night.Dream } else { $null }
     $blob.skin = Get-SlimeSkin 0
     # o que viveu aparece na luz: maior a cada estágio, um ponto em órbita por hábito aprendido
     $blob.stage = [int]$vitals.stage; $blob.orbit = [int]$vitals.learned
-    if ($twin) { $twin.blob.skin = Get-SlimeSkin 1 }
+    if ($twin) { $twin.blob.skin = Get-SlimeSkin 1; $twin.blob.night = $life.Night; $twin.blob.dusk = $life.Dusk }
     if ([DateTime]::Now -ge $q.nextClimb -and $q.st -eq 'idle' -and -not $q.drag) {
         $q.nextClimb = [DateTime]::Now.AddSeconds($rnd.Next(240, 720))
         # lá em cima, a vontade seguinte é descer

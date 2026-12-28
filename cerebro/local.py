@@ -45,12 +45,14 @@ def normalizar(texto):
     return ''.join(c for c in unicodedata.normalize('NFD', texto.casefold()) if not unicodedata.combining(c))
 
 
-def conversar(mensagens, estruturado=False):
+def conversar(mensagens, estruturado=False, temperatura=None):
     pedido = dict(model=MODELO, messages=mensagens, stream=False, think=False, keep_alive='2m',
                   options={'num_ctx': 4096, 'num_predict': 256})
-    if estruturado:
-        pedido['format'] = 'json'
+    if estruturado:   # True pede qualquer JSON; um dicionário é o esquema exigido
+        pedido['format'] = 'json' if estruturado is True else estruturado
         pedido['options']['temperature'] = 0
+    if temperatura is not None:
+        pedido['options']['temperature'] = temperatura
     conexao = http.client.HTTPConnection('127.0.0.1', 11434, timeout=90)
     try:
         dados = json.dumps(pedido).encode()

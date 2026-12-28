@@ -1,6 +1,7 @@
 """Início do cérebro: python cerebro <nome-do-canal> <pasta-de-dados>. Sai quando o corpo fecha o canal."""
 import datetime
 import json
+import espontaneo
 import logging
 import os
 import sys
@@ -102,6 +103,15 @@ def _razao(nucleo, canal, banco, portao, pasta):
         if corrigindo:
             linhagem.atualizar(canal.enviar)
         nivel()
+
+    def espontaneo_(msg):
+        def pensar():
+            if portao.chaves['dormindo'] or portao.chaves['escondido']:
+                return
+            fala, passos = espontaneo.pensar(msg.get('estado') or {}, msg.get('falas') or [])
+            canal.enviar('espontaneo', fala=fala, passos=passos)
+        # atalho: divide o trabalhador com a conversa; separar se a demora incomodar
+        nucleo.trabalhar(pensar)
 
     def sentido(msg):
         if msg.get('que') == 'pausa':
@@ -211,6 +221,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
 
     nucleo.registrar('reacao', reacao)
     nucleo.registrar('delegar', delegar.receber)
+    nucleo.registrar('espontaneo', espontaneo_)
     nucleo.registrar('mcp', acesso_mcp)
     nucleo.registrar('fala', fala, conversa.agenda_imediata)
     nucleo.registrar('sentido', sentido)

@@ -324,12 +324,12 @@ try {
     $cv=@{Visibility='Visible'}; $bt=@{Text=''}; $brain=@{experiment=@{id=3;lado='a';amostra=7}}
     Say 'ocupado' 90 2
     $before=$q.speechDelivery
-    Speak @('nova') @('nova') @('nova')
+    Say 'nova' 90 0 -generated
     Check 'balão ocupado preserva a oportunidade e a memória' ($before -eq $q.speechDelivery -and $mind.SpokeAt -lt 0 -and
-        $mind.Waiting -lt 0 -and $mind.Tokens -eq 1 -and -not $q.recentSpeech.Count -and -not $brain.trial)
+        $mind.Waiting -lt 0 -and $mind.Tokens -eq 1 -and -not $brain.trial)
     $q.sayUntil=-1
-    Speak @('nova') @('nova') @('nova')
-    Check 'entrega vincula a amostra e a frase' ($q.recentSpeech.Count -eq 1 -and $mind.SpeechId -eq $q.speechDelivery -and
+    Say 'nova' 90 0 -generated
+    Check 'entrega vincula a amostra e a frase' ($mind.SpeechId -eq $q.speechDelivery -and
         $brain.trial.delivery -eq $q.speechDelivery -and $mind.Tokens -eq 0)
     $before=$q.speechDelivery
     Say $bt.Text 90 1

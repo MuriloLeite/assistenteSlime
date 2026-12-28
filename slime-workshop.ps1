@@ -107,15 +107,16 @@ function Use-SlimeHarvest([int]$index) {
 }
 
 function Update-SlimeWorkshop {
-    $available=$mind -and $mind.Present -and -not $mind.Sleeping -and -not $mind.Typing -and
-        -not ($q.refuge.Goals.Paused -or $q.quiet -or $q.dormindo -or $q.drag -or $q.fixed -or $q.thinking -or
-              $q.actionWindow -or $night.Running -or $cv.Visibility -eq 'Collapsed') -and $q.st -eq 'idle'
-    $action=$q.workshop.Tick([bool]$available)
+    # em casa (escondido da tela) ele segue trabalhando
+    $atHome=$homeView -and -not $night.Running -and (Test-SlimeHomeWorking $q ([datetime]::Now.Hour)) -and
+        (-not $q.workshop.Ready -or $homeView.worked -ge 25 -or (Test-SlimeHomeSkip $q.workshop $q.amb))   # a planta só muda depois de ele chegar e fazer o serviço
+    $action=$q.workshop.Tick([bool]$atHome)   # longe de casa a horta espera por ele
     if (-not $action) { return }
     $q.nextSave=[datetime]::Now
+    Add-SlimeHomeEvent $action
     if ($action -eq 'estouro') {
         Add-SlimeDiary 'Minha poção de bolhas estourou na bancada. Vou tentar de novo.'
-        if (-not $q.reducedMotion) {
+        if (-not $q.reducedMotion -and -not $atHome) {
             Poof $q.x ($gy0-24*$S) @('#FFCD66','#FF829E','#AC96E3','#E0F8FF') 19
             $q.shake=7
         }

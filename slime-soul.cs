@@ -112,7 +112,7 @@ public static class SlimeSoul {
           var data=FileData(path);
           if (name=="estado.txt") {
             string text=Utf8.GetString(data).TrimStart('\uFEFF');
-            text=Regex.Replace(text,@"(?m)^(internet|claude|contrato|observeWindow|observeTyping|observeCopy|observeDownloads)=.*$","$1=0");
+            text=Regex.Replace(text,@"(?m)^(internet|claude|contrato|observeWindow|observeTyping|observeCopy|observeDownloads|lerTela)=.*$","$1=0");
             text=Regex.Replace(text,@"(?m)^privacidade=.*$","privacidade=fechado");
             data=Utf8.GetBytes(text);
           }

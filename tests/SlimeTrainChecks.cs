@@ -82,6 +82,11 @@ public static class SlimeTrainChecks {
     Check("70 s sem alvo", SlimeTrainer.Reaction(window,0) == -1);
     trial[5].Flags = SlimeMoment.Disturbed;
     Check("arremesso ou susto", SlimeTrainer.Reaction(window,0) == 1);
+    trial[3].Flags = SlimeMoment.SpeechBoundary;
+    Check("comando substitui fala anterior", SlimeTrainer.Reaction(window,0) == -1);
+    trial[3].Flags = 1;
+    Check("só a fala mais recente recebe a reação", SlimeTrainer.Reaction(window,0) == -1 &&
+        SlimeTrainer.Reaction(window,3) == 1);
     var net = new SlimeNet(8);
     var before = Snapshot(net);
     var options = new TrainOptions { TodayUtc = Today };

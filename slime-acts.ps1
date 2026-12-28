@@ -105,7 +105,11 @@ function Initialize-SlimeMovements {
             $steps = ConvertFrom-Json $json -ErrorAction Stop
             if (-not (Test-SlimeMovement $steps)) { throw 'Sequência inválida' }
             $script:movementSteps[$i] = $steps
-        } catch { $mind.ResetMovement($i) }
+        } catch {
+            $mind.ResetMovement($i)
+            $night.SetMovement($i,0)
+            $instinct.ClearMovement($i)
+        }
     }
 }
 
@@ -126,7 +130,7 @@ function Install-SlimeMovement($steps) {
         throw
     }
     $script:movementSteps[$slot] = $steps
-    $night.SetMovement($slot,$stamp)
+    $night.SetMovement($slot,$stamp,$encoded,$duration)
     $instinct.ClearMovement($slot)
     $slot
 }
@@ -142,7 +146,7 @@ function Start-SlimeMovement([int]$slot) {
 }
 
 function Stop-SlimeMovement {
-    if ($q.movement -and $q.movement.spoke -and $bt.Text -ceq $q.movement.text) {
+    if ($q.movement -and $q.movement.spoke -and $q.speechDelivery -ceq $q.movement.delivery) {
         $q.sayUntil = -1
         [FX]::Vis($bubble,$false)
     }
@@ -152,6 +156,7 @@ function Stop-SlimeMovement {
 function Update-SlimeMovement($body) {
     $run = $q.movement
     if (-not $run -or $q.quiet -or $q.reducedMotion -or $q.dormindo -or $q.drag -or $q.ctx -in 'meet','video') {
+        if ($mind) { $mind.FinishEffect($true) }
         Set-State 'idle'
         return 0.0
     }
@@ -162,15 +167,15 @@ function Update-SlimeMovement($body) {
     }
     if ($run.index -ne $pose.index) {
         $run.index = $pose.index
-        if ($run.spoke -and $bt.Text -ceq $run.text) {
+        if ($run.spoke -and $q.speechDelivery -ceq $run.delivery) {
             $q.sayUntil=-1
             [FX]::Vis($bubble,$false)
             $run.spoke=$false
         }
-        if ($pose.step.faz -eq 'falar' -and $mind.MaySpeak()) {
-            $run.text = $pose.step.texto
-            Say $run.text ([int](60*$pose.step.dura)) 1
-            $run.spoke = $true
+        if ($pose.step.faz -eq 'falar') {
+            $run.delivery=[guid]::NewGuid().ToString('N')
+            Say $pose.step.texto ([int](60*$pose.step.dura)) 1 $run.delivery -movement
+            $run.spoke = $q.speechDelivery -ceq $run.delivery
         }
     }
     $pose.lift*$S

@@ -62,23 +62,32 @@ def _razao(nucleo, canal, banco, portao, pasta):
         canal.enviar('energia', nivel=energia.nivel())
 
     def fala(msg):
+        if not nucleo.valido(msg):
+            canal.enviar('pensando', id=msg.get('id'), ligado=False)
+            return
         if portao.chaves['dormindo']:
             conversa._falar('Estou dormindo. Use acorda.')
+            canal.enviar('pensando', id=msg.get('id'), ligado=False)
             return
         if msg.get('modo') == 'decidir' and portao.chaves['claude']:
             id = msg.get('id')
             canal.enviar('pensando', id=id, ligado=True)
             try:
                 resposta = decidir(claude, str(msg.get('texto', ''))[:4000])
-                canal.enviar('intencao', id=id, quer='responder', urgencia=1.0, validade=600,
+                if not nucleo.valido(msg):
+                    return
+                canal.enviar('intencao', id=id, pedido=id, quer='responder', urgencia=1.0, validade=600,
                              porque='você pediu uma decisão', **resposta)
             finally:
                 canal.enviar('pensando', id=id, ligado=False)
                 nivel()
             return
         if msg.get('modo') == 'opiniao' and portao.chaves['claude']:
-            opiniao.receber(dict(msg, acao='pedir'), canal.enviar)
-            nivel()
+            try:
+                opiniao.receber(dict(msg, acao='pedir'), canal.enviar)
+            finally:
+                canal.enviar('pensando', id=msg.get('id'), ligado=False)
+                nivel()
             return
         modo = msg.get('modo') or 'conversa'
         local = modo == 'local' or not portao.chaves['claude']
@@ -87,8 +96,11 @@ def _razao(nucleo, canal, banco, portao, pasta):
             texto = 'Ajude-me a decidir. Compare alternativas, explique o risco e sugira um próximo passo. ' + texto
         if local and modo == 'opiniao':
             texto = 'Dê sua opinião, explique o motivo e diga como eu poderia conferir. ' + texto
+        corrigindo = conversa.corrigindo
         conversa.responder(msg.get('id'), texto, modo,
-                           msg.get('contexto', {}) if local else None)
+                           msg.get('contexto', {}) if local else None, lambda: nucleo.valido(msg))
+        if corrigindo:
+            linhagem.atualizar(canal.enviar)
         nivel()
 
     def sentido(msg):
@@ -159,16 +171,22 @@ def _razao(nucleo, canal, banco, portao, pasta):
             acoes.cancelar_pedidos()
             pastas.anexo = None
         conversa.memoria(msg.get('que'))
+        if msg.get('que') == 'esquece':
+            linhagem.atualizar(canal.enviar)
 
     def prazo(msg):
         if msg.get('que') == 'pausa' and msg.get('proximo'):
             return dict(prioridade='prazo', quer='comentar', texto='Você tem um compromisso às ' + msg['proximo'] + '.',
-                        porque='há um compromisso próximo', validade=120)
+                        porque='há um compromisso próximo', validade=120, origem='prazo',
+                        referencia=msg.get('aviso_id'), vencimento=msg.get('aviso_ate'),
+                        pausa=msg.get('pausa_id'), gerada=msg.get('gerada'))
 
     def impulso(msg):
         if msg.get('que') == 'pausa' and msg.get('tarefa'):
             return dict(prioridade='impulso', quer='comentar', texto='Que tal retomar ' + msg['tarefa'] + '?',
-                        porque='há uma tarefa prioritária curta e você fez uma pausa', validade=120)
+                        porque='há uma tarefa prioritária curta e você fez uma pausa', validade=1800,
+                        origem='tarefa', referencia=msg.get('tarefa_id'), pausa=msg.get('pausa_id'),
+                        gerada=msg.get('gerada'))
 
     nucleo.candidato(prazo)
     nucleo.candidato(impulso)
@@ -183,9 +201,18 @@ def _razao(nucleo, canal, banco, portao, pasta):
             canal.enviar('acao', texto='Assunto autorizado para o Claude Code. '+nome)
 
     nucleo.ao_ajustar(ajustar)
+    def reacao(msg):
+        if msg.get('origem') == 'vigia':
+            vigias.reagir(msg)
+        if 'pedido' not in msg:
+            return nucleo.reacao(msg)
+        if conversa.resultado_lembrete(msg):
+            nucleo.reacao(dict(msg, motivo=f"Pedido {msg['pedido']} · lembrete {msg.get('lembrete') or '—'} · {msg['motivo']}"))
+
+    nucleo.registrar('reacao', reacao)
     nucleo.registrar('delegar', delegar.receber)
     nucleo.registrar('mcp', acesso_mcp)
-    nucleo.registrar('fala', fala)
+    nucleo.registrar('fala', fala, conversa.agenda_imediata)
     nucleo.registrar('sentido', sentido)
     nucleo.registrar('agenda', agenda)
     nucleo.registrar('google_agenda', google.receber)
@@ -193,6 +220,8 @@ def _razao(nucleo, canal, banco, portao, pasta):
     nucleo.registrar('capitulos', lambda msg: canal.enviar('capitulos', texto=capitulos.ler()))
     nucleo.registrar('vigias', lambda msg: vigias.receber(msg, canal.enviar))
     nucleo.registrar('projetos', lambda msg: projetos.receber(msg, canal.enviar))
+    nucleo.registrar('pausa_local', projetos.pausas.observar)
+    nucleo.registrar('curiosidade_local', projetos.curiosidade.observar)
     def movimento(msg):
         if portao.chaves['dormindo'] or portao.chaves['escondido']:
             canal.enviar('movimento', id=msg.get('id'), erro='Acorde o Slime para ver a prévia.')
@@ -235,7 +264,6 @@ def main():
         portao = Portao(banco)
         nucleo = Nucleo(canal, banco, portao)
         nucleo.ao_ajustar(portao.ajustar)
-        nucleo.registrar('reacao', nucleo.reacao)
         nivel = 1.0
         if banco:
             nivel = _razao(nucleo, canal, banco, portao, pasta)

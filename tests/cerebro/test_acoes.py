@@ -18,7 +18,6 @@ class TesteAcoes(unittest.TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
-        # O TEMP pode vir no formato curto (NOME~1); o programa grava o longo.
         self.pasta = Path(pasta.name).resolve()
         self.banco = Banco(self.pasta)
         self.addCleanup(self.banco.fechar)
@@ -260,6 +259,128 @@ class TesteAcoes(unittest.TestCase):
         desfaz(self.agora - datetime.timedelta(days=1))
         self.assertTrue(all(a.exists() for a, b in self.pares))
 
+    def rotina(self, limite=2, dias=2):
+        pasta = self.pasta / 'Entrada'
+        pasta.mkdir(exist_ok=True)
+        (pasta / 'PDFs').mkdir(exist_ok=True)
+        token, texto = self.acoes.propor_rotina(pasta, 'PDFs', '.pdf', limite, dias)
+        id = texto.split()[1]
+        self.assertIn('PDFs', texto)
+        self.assertIn('.pdf', texto)
+        self.assertIn('desfazer', texto)
+        self.assertIsNone(self.banco.executar('select valor from estado where chave=?', ('rotina:mover:'+id,)).fetchone())
+        self.acoes.autorizar_rotina(token, True)
+        return id, pasta
+
+    def test_rotina_limite_reinicio_e_reversao(self):
+        id, pasta = self.rotina()
+        for nome in ('a.pdf','b.PDF','c.pdf','d.txt'):
+            (pasta/nome).write_text(nome)
+        self.acoes.prever_rotina(id)
+        self.assertTrue((pasta/'a.pdf').exists())
+        self.acoes.executar_rotina(id)
+        self.assertEqual({p.name for p in (pasta/'PDFs').iterdir()}, {'a.pdf','b.PDF'})
+        self.assertTrue((pasta/'c.pdf').exists() and (pasta/'d.txt').exists())
+        self.acoes = Acoes(self.portao, self.pastas, lambda: self.agora)
+        with self.assertRaises(ValueError):
+            self.acoes.prever_rotina(id)
+        self.agora += datetime.timedelta(days=1)
+        self.acoes.prever_rotina(id)
+        self.acoes.executar_rotina(id)
+        self.assertTrue((pasta/'PDFs'/'c.pdf').exists())
+        self.acoes.desfazer_rotina(id)
+        self.assertTrue((pasta/'c.pdf').exists())
+        self.assertTrue((pasta/'PDFs'/'a.pdf').exists())
+        with self.assertRaises(ValueError):
+            self.acoes.prever_rotina(id)
+        self.acoes.desfazer_rotina(id)
+        self.assertTrue((pasta/'a.pdf').exists() and (pasta/'b.PDF').exists())
+
+    def test_rotina_revogacao_apos_previa(self):
+        for modo in ('individual','pasta','todas','externa'):
+            id, pasta = self.rotina()
+            arquivo = pasta/'teste.pdf'
+            arquivo.write_text('original')
+            self.acoes.prever_rotina(id)
+            if modo == 'individual':
+                self.acoes.revogar_rotina(id)
+            elif modo == 'pasta':
+                self.acoes.revogar(str(pasta))
+            elif modo == 'todas':
+                self.acoes.revogar()
+            else:
+                respostas = []
+                self.acoes.receber(dict(acao='rotina_executar',id=id,de_fora=True),
+                                    lambda tipo, **msg: respostas.append(msg))
+                self.assertIn('interrompida', respostas[-1]['texto'])
+            with self.assertRaises(ValueError):
+                self.acoes.executar_rotina(id)
+            self.assertTrue(arquivo.exists())
+            self.assertFalse((pasta/'PDFs'/arquivo.name).exists())
+            self.acoes.revogar()
+
+    def test_rotina_mudanca_apos_previa(self):
+        for modo in ('destino','extensao','conteudo','pasta'):
+            id, pasta = self.rotina()
+            arquivo = pasta/'teste.pdf'
+            arquivo.write_text('original')
+            self.acoes.prever_rotina(id)
+            if modo == 'destino':
+                (pasta/'PDFs'/arquivo.name).write_text('ocupado')
+            elif modo == 'extensao':
+                arquivo.rename(pasta/'teste.txt')
+            elif modo == 'conteudo':
+                arquivo.write_text('novo')
+            else:
+                (pasta/'PDFs').rename(pasta/'anterior')
+                (pasta/'PDFs').mkdir()
+            with self.assertRaises(ValueError):
+                self.acoes.executar_rotina(id)
+            with self.assertRaises(ValueError):
+                self.acoes.prever_rotina(id)
+            if modo == 'destino':
+                self.assertEqual((pasta/'PDFs'/arquivo.name).read_text(), 'ocupado')
+                (pasta/'PDFs'/arquivo.name).unlink()
+            else:
+                self.assertFalse((pasta/'PDFs'/arquivo.name).exists())
+
+    def test_rotina_autorizacao_prazo_e_escopo(self):
+        pasta = self.pasta/'Entrada'
+        pasta.mkdir()
+        (pasta/'PDFs').mkdir()
+        for args in [('..','.pdf',1,1),('PDFs','.exe',1,1),('PDFs','.pdf',11,1),('PDFs','.pdf',1,31)]:
+            with self.assertRaises(ValueError):
+                self.acoes.propor_rotina(pasta,*args)
+        token,_ = self.acoes.propor_rotina(pasta,'PDFs','.pdf',2,1)
+        self.acoes.autorizar_rotina(token, False)
+        with self.assertRaises(ValueError):
+            self.acoes.autorizar_rotina(token, True)
+        id, pasta = self.rotina(dias=1)
+        (pasta/'a.pdf').write_text('original')
+        self.acoes.prever_rotina(id)
+        self.agora += datetime.timedelta(minutes=10)
+        with self.assertRaises(ValueError):
+            self.acoes.executar_rotina(id)
+        self.agora += datetime.timedelta(days=1)
+        with self.assertRaises(ValueError):
+            self.acoes.prever_rotina(id)
+        self.assertTrue((pasta/'a.pdf').exists())
+
+    def test_rotina_reversao_sem_sobrescrever(self):
+        id, pasta = self.rotina()
+        arquivo = pasta/'a.pdf'
+        arquivo.write_text('original')
+        self.acoes.prever_rotina(id)
+        self.acoes.executar_rotina(id)
+        arquivo.write_text('novo')
+        with self.assertRaises(ValueError):
+            self.acoes.desfazer_rotina(id)
+        self.assertEqual(arquivo.read_text(), 'novo')
+        self.assertEqual((pasta/'PDFs'/'a.pdf').read_text(), 'original')
+        arquivo.unlink()
+        self.acoes.desfazer_rotina(id)
+        self.assertEqual(arquivo.read_text(), 'original')
+
     def test_queda_na_abertura(self):
         codigo = """
 import os, sys
@@ -319,6 +440,9 @@ os.rename = parar
 if sys.argv[2] == 'mover':
     id, _ = acoes.propor([(p/f'origem{i}', p/f'destino{i}') for i in range(10)])
     acoes.confirmar(id, True)
+elif sys.argv[2] == 'rotina':
+    acoes.prever_rotina(sys.argv[3])
+    acoes.executar_rotina(sys.argv[3])
 else:
     portao.desfazer()
 """
@@ -333,3 +457,16 @@ else:
             self.assertTrue(all((a if modo == 'mover' else b).exists() for a, b in self.pares))
         self.assertTrue(self.portao.desfazer())
         self.assertTrue(all(a.exists() and not b.exists() for a, b in self.pares))
+        id, pasta = self.rotina(limite=10)
+        for i in range(10):
+            (pasta/f'{i}.pdf').write_text(str(i))
+        processo = subprocess.run([sys.executable, '-B', '-c', codigo, str(self.pasta), 'rotina', id],
+                                   cwd=sys.path[0])
+        self.assertEqual(processo.returncode, 17)
+        self.assertEqual(len(list((pasta/'PDFs').glob('*.pdf'))), 5)
+        recuperada = Acoes(self.portao, self.pastas)
+        self.assertFalse(recuperada.conflito)
+        self.assertEqual(len(list((pasta/'PDFs').glob('*.pdf'))), 0)
+        self.assertTrue(all((pasta/f'{i}.pdf').read_text() == str(i) for i in range(10)))
+        with self.assertRaises(ValueError):
+            recuperada.prever_rotina(id)

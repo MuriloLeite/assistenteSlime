@@ -82,18 +82,34 @@ function Resolve-DueText([string]$s) {
 }
 
 # Comando de chat sem formato fixo: "reunião às 15h com a Ana", "daqui a 2 horas ligar", "sexta 14h dentista".
+function Add-ChatReminder([datetime]$due, [string]$text) {
+    try {
+        if (Add-Rem $due $text -Verify) { return $true }
+    } catch {}
+    Say 'Não consegui confirmar o lembrete.' 240
+    return $false
+}
+
 function Add-NaturalRem([string]$t) {
     $w = Find-When $t
-    if (-not $w) { return $false }
+    if (-not $w) {
+        if ($t -notmatch '^(?:me lembra(?:r)?|crie um lembrete|lembrete)\b') { return $false }
+        Say 'O que devo lembrar e em qual dia e horário?' 260
+        return $true
+    }
     if ($w.past) { Say 'Esse horário já passou. Diga o dia, por exemplo amanhã às 9h.' 200; return $true }
     $text = $t.Remove($w.start, $w.length)
+    if (Find-When $text) { Say 'Qual dos horários devo usar?' 240; return $true }
     $text = ($text -replace '\s{2,}',' ').Trim()
     $text = $text -replace '^(?:me\s+lembra(?:r)?(?:\s+de)?|lembrar(?:\s+de)?|lembrete|agendar|marcar)\s+',''
     $text = $text -replace '^[\s,:;\-]+','' -replace '[\s,:;\-]+$','' -replace '\s+(?:de|do|da|para|pra|as|às|em|a|daqui)$',''
-    if (-not $text) { $text = 'Lembrete' }
+    if (-not $text -or $text -match '^(?:me lembra(?:r)?|lembrete|lembrar|agendar|marcar|de)$') {
+        Say 'O que devo lembrar?' 240
+        return $true
+    }
     $text = $text.Substring(0,1).ToUpper() + $text.Substring(1)
     $due = $w.due; $now = [DateTime]::Now
-    Add-Rem $due $text
+    if (-not (Add-ChatReminder $due $text)) { return $true }
     $mins = [int][math]::Round(($due - $now).TotalMinutes)
     $rel = if ($mins -ge 1440) { '{0} d {1} h' -f [math]::Floor($mins/1440), [math]::Floor(($mins % 1440)/60) } elseif ($mins -ge 60) { '{0} h {1:00} min' -f [math]::Floor($mins/60), ($mins % 60) } else { "$mins min" }
     $label = if ($due.Date -eq $now.Date) { 'hoje' } elseif ($due.Date -eq $now.Date.AddDays(1)) { 'amanhã' } else { $due.ToString('dddd dd/MM',[Globalization.CultureInfo]::GetCultureInfo('pt-BR')) }

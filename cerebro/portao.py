@@ -52,11 +52,11 @@ class Portao:
             logging.exception('portão')
             return 'negar'
 
-    def registrar(self, nome, alvo, porque, autorizou, desfazer=None, resultado=None) -> int:
+    def registrar(self, nome, alvo, porque, autorizou, desfazer=None, resultado=None, quando=None) -> int:
         nivel = self.acoes[nome][0]
         return self.banco.executar(
             'insert into acoes(quando,nome,alvo,nivel,porque,autorizou,desfazer,resultado) values(?,?,?,?,?,?,?,?)',
-            (_agora(), nome, alvo, nivel, porque, autorizou, json.dumps(desfazer) if desfazer is not None else None,
+            (quando or _agora(), nome, alvo, nivel, porque, autorizou, json.dumps(desfazer) if desfazer is not None else None,
              resultado)).lastrowid
 
     def suspender(self, nome, alvo):
@@ -64,6 +64,8 @@ class Portao:
                             (_agora(), nome, alvo))
         if nome == 'mover':
             self.banco.executar('delete from estado where chave=?', ('confianca:mover:'+alvo,))
+            self.banco.executar("delete from estado where chave like 'rotina:mover:%' and json_extract(valor,'$.pasta')=?",
+                               (alvo,))
 
     def desfazer(self, id=None) -> bool:
         sql = 'select id,nome,desfazer,alvo,quando,nivel from acoes where desfazer is not null and resultado is null'

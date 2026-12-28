@@ -144,7 +144,7 @@ Check 'antecipa o que costuma vir' ($first -lt 0 -and $m.Firm(0, $o::OPET) -and 
 foreach ($i in 1..8) { [void](Invoke-Meeting $m $false) }
 Check 'desaprende quando para de acontecer' (-not $m.Firm(0, $o::OPET) -and (Invoke-Meeting $m $false) -lt 0)
 
-# fala: bem recebida aumenta, silêncio e arremesso diminuem
+# Só a reação à entrega muda a disposição de falar.
 $spoken = @{}; $talk = @{}
 foreach ($case in 'bem','silencio','arremesso') {
     $m = Enable-TestInstinct ([SlimeMind]::new(9)); $spoken[$case] = 0
@@ -152,12 +152,23 @@ foreach ($case in 'bem','silencio','arremesso') {
         Step-Mind $m 10 $false $false ''
         if ($m.MaySpeak()) {
             $spoken[$case]++
-            if ($case -eq 'bem') { $m.Event('command', 4) } elseif ($case -eq 'arremesso') { $m.Event('throw', 4) }
+            $m.DeliveredSpeech("fala$i",$true,-1)
+            if ($case -eq 'bem') { [void]$m.ReactToSpeech("fala$i",'pet') }
+            elseif ($case -eq 'arremesso') { [void]$m.ReactToSpeech("fala$i",'throw') }
         }
     }
     $talk[$case] = $m.Talk
 }
-Check 'aprende quando falar' ($talk.bem -gt 0.8 -and $talk.silencio -lt 0.3 -and $talk.arremesso -lt 0.3 -and $spoken.bem -gt 2*$spoken.silencio) "falas em 2 dias: bem=$($spoken.bem) silêncio=$($spoken.silencio) arremesso=$($spoken.arremesso)"
+Check 'aprende quando falar' ($talk.bem -gt 0.8 -and $talk.silencio -eq 0.5 -and $talk.arremesso -lt 0.3 -and $spoken.bem -gt $spoken.silencio) "falas em 2 dias: bem=$($spoken.bem) silêncio=$($spoken.silencio) arremesso=$($spoken.arremesso)"
+$m=[SlimeMind]::new(9)
+Check 'avaliar a fala não consome oportunidade' ($m.MaySpeak() -and $m.Waiting -lt 0 -and $m.Tokens -eq 1 -and $m.SpokeAt -lt 0)
+$m.DeliveredSpeech('a',$true,0)
+$m.Event('command',4); $m.Event('fruit',4)
+Check 'coincidências e identificadores antigos não valem' (-not $m.ReactToSpeech('a','command') -and -not $m.ReactToSpeech('a','fruit') -and -not $m.ReactToSpeech('b','pet') -and $m.Talk -eq .5)
+Check 'dispensa explícita só conta uma vez' ($m.ReactToSpeech('a','dismiss') -and -not $m.ReactToSpeech('a','dismiss') -and $m.Talk -lt .5)
+$m.DeliveredSpeech('b',$true,1)
+$m.DeliveredSpeech('c',$false,-1)
+Check 'aviso encerra a janela anterior' (-not $m.ReactToSpeech('b','pet') -and -not $m.ReactToSpeech('c','pet') -and $m.Waiting -lt 0 -and $m.LastJoke -lt 0)
 
 $m = [SlimeMind]::new(10)
 $fear = @(foreach ($i in 1..50) { $m.X[6] = 0; $m.Event('startle', 4); $m.X[6] })
@@ -170,7 +181,10 @@ foreach ($care in 'pet','throw') {
     $m = Enable-TestInstinct ([SlimeMind]::new(12)); $stages = @($m.Stage)
     foreach ($i in 1..(42*180)) {
         Step-Mind $m (9 + ($i % 180)/20.0) $false $false $(if ($i % 60 -eq 0) {'meet'} else {''}) $false 120
-        if ($m.MaySpeak() -and $care -eq 'pet') { $m.Event('command', 4) }
+        if ($m.MaySpeak()) {
+            $m.DeliveredSpeech("fala$i",$true,-1)
+            if ($care -eq 'pet') { [void]$m.ReactToSpeech("fala$i",'pet') }
+        }
         if ($m.Decide() -ne 'rest' -and $i % 5 -eq 0) { $m.Event($care, 4); $m.MoodDelta($(if ($care -eq 'pet') {5} else {-5})) }
         if ($m.Stage -ne $stages[-1]) { $stages += $m.Stage }
     }
@@ -215,7 +229,7 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ('slime-mind-' + [guid]::NewGuid().
 New-Item -ItemType Directory $work | Out-Null
 try {
     Copy-Item (Join-Path $root 'slime-mind.ps1'), (Join-Path $root 'slime-diary.ps1'), (Join-Path $root 'slime-data.ps1'), (Join-Path $root 'slime-instinct.ps1') $work
-    Add-Type 'public static class FX { public static double Clamp(double v,double a,double b) { return v<a?a:(v>b?b:v); } }'
+    Add-Type 'public static class FX { public static double Clamp(double v,double a,double b) { return v<a?a:(v>b?b:v); } public static void Vis(object bubble, bool visible) {} }'
     . (Join-Path $work 'slime-data.ps1')
     $said = [Collections.ArrayList]::new(); $states = [Collections.ArrayList]::new()
     function Say($t, $f, $p = 0) { if (Test-SlimeSpeech $t $p) { [void]$said.Add($t) } }
@@ -251,10 +265,15 @@ try {
     Send-SlimeMood -20; $q.mood -= 20; $before = $q.mood; Update-SlimeMind
     Check 'humor segue o que slime.ps1 altera' ([math]::Abs($q.mood - $before) -lt 1) "$before -> $($q.mood)"
 
-    Check 'espontânea: uma, depois silêncio' ((Test-SlimeSpeech 'a' 0) -and -not (Test-SlimeSpeech 'b' 0))
+    $mode=''
+    $allowed=Test-SlimeSpeech 'a' 0 ([ref]$mode)
+    Confirm-SlimeSpeech 'a' $mode -1
+    Check 'espontânea: uma, depois silêncio' ($allowed -and -not (Test-SlimeSpeech 'b' 0))
     Check 'aviso sempre passa' (Test-SlimeSpeech 'c' 1)
     Send-SlimeEvent 'poke'
-    Check 'toque: uma reação a cada 20 s' ((Test-SlimeSpeech 'd' 0) -and -not (Test-SlimeSpeech 'e' 0))
+    $allowed=Test-SlimeSpeech 'd' 0 ([ref]$mode)
+    Confirm-SlimeSpeech 'd' $mode -1
+    Check 'toque: uma reação a cada 20 s' ($allowed -and -not (Test-SlimeSpeech 'e' 0))
     $q.fr += 1300; $q.lastKey = $q.fr
     Check 'nada durante digitação' (-not (Test-SlimeSpeech 'f' 0))
 
@@ -276,15 +295,52 @@ try {
     Check 'esquecer zera rede e placar' (-not $instinct.HasModel -and -not (Test-Path $gateFile) -and -not (Test-Path $instinctFile))
     $momentFolder=Join-Path $work 'momentos-teste'
     function Get-SlimeContext { [SlimeContext]::new() }
+    $q.speechDelivery='uma'
+    Confirm-SlimeSpeech $q.speechDelivery 'spontaneous' -1
+    Write-SlimeMoment $false
     $mind.LastAct=3; $mind.LastActT=$mind.T; $momentT=$mind.T-1
     Send-SlimeEvent 'throw'
     $mind.LastAct=4
     Write-SlimeMoment $false
     Send-SlimeEvent 'command'
     Write-SlimeMoment $false
+    $q.speechDelivery='duas'
+    Confirm-SlimeSpeech $q.speechDelivery 'spontaneous' -1
+    Send-SlimeEvent 'pet'
+    Write-SlimeMoment $false
     $savedMoments=[SlimeMoments]::Read((Get-ChildItem $momentFolder -Filter '*.bin')[0].FullName)
-    Check 'recompensa segue o ato original' ($savedMoments[0].Act -eq 3 -and $savedMoments[0].Reward -eq -1)
-    Check 'reações persistem separadas' (($savedMoments[0].Flags -band 16) -and ($savedMoments[1].Flags -band 32))
+    Check 'recompensa segue o ato original' ($savedMoments[1].Act -eq 3 -and $savedMoments[1].Reward -eq -1)
+    Check 'reações persistem separadas' (($savedMoments[0].Flags -band 1) -and ($savedMoments[1].Flags -band 16) -and
+        -not ($savedMoments[2].Flags -band 48) -and ($savedMoments[3].Flags -band 1) -and ($savedMoments[4].Flags -band 32))
+    # Exercita o caminho real do balão sem abrir o aplicativo.
+    $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'slime.ps1'),[ref]$null,[ref]$null)
+    foreach ($fn in $ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Say','Speak'},$true)) {
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $mind=[SlimeMind]::new(7)
+    $rnd=[Random]::new(7)
+    $mindTalk.touch=-99999; $q.st='idle'; $q.commandSpeech=$false; $q.tone=1; $q.personality='normal'
+    $q.speechDuration=1; $q.recentSpeech=@(); $q.quiet=$false; $q.sayUntil=-1
+    $cv=@{Visibility='Visible'}; $bt=@{Text=''}; $brain=@{experiment=@{id=3;lado='a';amostra=7}}
+    Say 'ocupado' 90 2
+    $before=$q.speechDelivery
+    Speak @('nova') @('nova') @('nova')
+    Check 'balão ocupado preserva a oportunidade e a memória' ($before -eq $q.speechDelivery -and $mind.SpokeAt -lt 0 -and
+        $mind.Waiting -lt 0 -and $mind.Tokens -eq 1 -and -not $q.recentSpeech.Count -and -not $brain.trial)
+    $q.sayUntil=-1
+    Speak @('nova') @('nova') @('nova')
+    Check 'entrega vincula a amostra e a frase' ($q.recentSpeech.Count -eq 1 -and $mind.SpeechId -eq $q.speechDelivery -and
+        $brain.trial.delivery -eq $q.speechDelivery -and $mind.Tokens -eq 0)
+    $before=$q.speechDelivery
+    Say $bt.Text 90 1
+    Send-SlimeEvent 'pet'
+    Check 'mesmo texto com outra entrega encerra a amostra' ($before -ne $q.speechDelivery -and $mind.Talk -eq .5 -and -not $brain.trial)
+    $cv.Visibility='Collapsed'
+    $before=$q.speechDelivery
+    Say 'oculta' 90 1
+    Check 'balão escondido não registra entrega' ($before -eq $q.speechDelivery)
+    $cv.Visibility='Visible'
+    $brain=$null
     Send-SlimeState 'idle' 'startle'; Send-SlimeState 'idle' 'eat'
     Check 'memorias limpar segue para o comando original' (-not (Invoke-SlimeMindCommand 'memorias limpar') -and -not (Test-Path "$work\vida.txt") -and -not (Test-Path "$work\diario.txt"))
     [IO.File]::WriteAllText("$work\vida.txt", 'quebrado')

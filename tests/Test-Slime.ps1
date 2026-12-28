@@ -13,6 +13,7 @@ function New-SlimeCopy([string]$name) {
     Copy-Item (Join-Path $root 'slime*.ps1'), (Join-Path $root 'slime*.cs') $dir
     if ($name -eq 'Test-Train') { Copy-Item (Join-Path $PSScriptRoot 'SlimeTrainChecks.cs') $dir }
     if ($name -eq 'Test-Lives') { Copy-Item (Join-Path $PSScriptRoot 'SlimeLives.cs') $dir }
+    if ($name -eq 'Test-Effects') { Copy-Item (Join-Path $PSScriptRoot 'SlimeEffects.cs') $dir }
     if ($name -eq 'Test-Soul') {
         [void][IO.Directory]::CreateDirectory("$dir\cerebro")
         Copy-Item "$root\cerebro\alma.py","$root\cerebro\banco.py" "$dir\cerebro"

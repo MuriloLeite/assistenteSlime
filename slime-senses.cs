@@ -93,7 +93,7 @@ public sealed class SlimeSenses {
 }
 
 public sealed class SlimeMoment {
-  public const byte Disturbed = 16, Welcomed = 32;
+  public const byte Disturbed = 16, Welcomed = 32, SpeechBoundary = 64;
   public DateTime Time;
   public byte Act = 255, Situation, Flags;   // marcas: 1 falou, 2 cortado, 4 evento, 8 já reduzido
   public double Reward = double.NaN;
@@ -102,11 +102,12 @@ public sealed class SlimeMoment {
 
 public static class SlimeMoments {
   public const int SIZE = 64;
+  public const byte Version = 1;
 
   static byte[] Pack(SlimeMoment m) {
     byte[] r = new byte[SIZE];
     Array.Copy(BitConverter.GetBytes(m.Time.ToUniversalTime().Ticks), r, 8);
-    r[8] = 1; r[9] = m.Act;
+    r[8] = Version; r[9] = m.Act;
     int reward = double.IsNaN(m.Reward) ? -128 : (int)Math.Round(100 * Math.Max(-1.0, Math.Min(1.0, m.Reward)));
     r[10] = unchecked((byte)(sbyte)reward); r[11] = m.Situation; r[12] = m.Flags;
     for (int i = 0; i < SlimeSenses.SIZE; i++) r[16 + i] = unchecked((byte)(sbyte)Math.Round(127 * m.State[i]));
@@ -128,7 +129,7 @@ public static class SlimeMoments {
     if (!File.Exists(path)) return list.ToArray();
     byte[] all = File.ReadAllBytes(path);
     for (int o = 0; o + SIZE <= all.Length; o += SIZE) {
-      if (all[o + 8] != 1) continue;
+      if (all[o + 8] != Version) continue;
       SlimeMoment m = new SlimeMoment();
       m.Time = new DateTime(BitConverter.ToInt64(all, o), DateTimeKind.Utc);
       m.Act = all[o + 9]; m.Situation = all[o + 11]; m.Flags = all[o + 12];

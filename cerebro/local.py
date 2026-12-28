@@ -150,22 +150,40 @@ class ConversaLocal:
         tempo = int(minutos[1]) if minutos else 30 if 'meia hora' in frase else 60 if 'uma hora' in frase else None
         tarefas = re.search(r'\b(?:tarefas?|afazeres|pendencias?|pendentes?|cabe|cabem|prioridades?|'
                             r'o que (?:posso|devo) fazer|(?:pra|para) fazer em)\b', frase)
-        agenda = re.search(r'\b(?:agenda|calendario|compromissos?|reunioes?|lembretes?|marcado|agendado)\b', frase)
+        agenda = self.tem_agenda(frase)
         if not agenda and (tarefas or tempo is not None and self.assunto == 'tarefas'):
             self.assunto = 'tarefas'
             return self.tarefas(contexto, tempo)
-        if agenda or re.search(r'\b(?:o que (?:eu )?tenho|meu dia|minha tarde)\b', frase) or (
-                self.assunto == 'agenda' and re.search(r'\b(?:amanha|hoje|tarde|manha|noite|almoco)\b', frase)):
-            if 'amanha' in frase:
-                self.dia = 1
-            elif 'hoje' in frase or self.assunto != 'agenda':
-                self.dia = 0
-            self.assunto = 'agenda'
-            return self.agenda(contexto, agora.date() + dt.timedelta(days=self.dia), frase)
+        if agenda:
+            return self.consultar_agenda(contexto, agora, frase)
         self.assunto = None
         if re.search(r'\b(?:meu|minha|meus|minhas|gosto|prefiro|moro|estudo|trabalho)\b', frase) and '?' in texto:
             return self.lembrar(texto) or 'Não encontrei essa informação na minha memória.'
         return self.dialogar(texto)
+
+    def tem_agenda(self, frase):
+        return bool(re.search(r'\b(?:agenda|calendario|compromissos?|reunioes?|lembretes?|marcado|agendado|'
+                              r'o que (?:eu )?tenho|meu dia|minha tarde)\b', frase) or
+                    (self.assunto == 'agenda' and re.search(r'\b(?:amanha|hoje|tarde|manha|noite|almoco)\b', frase)))
+
+    def consultar_agenda(self, contexto, agora, frase):
+        if 'amanha' in frase:
+            self.dia = 1
+        elif 'hoje' in frase or self.assunto != 'agenda':
+            self.dia = 0
+        self.assunto = 'agenda'
+        return self.agenda(contexto, agora.date() + dt.timedelta(days=self.dia), frase)
+
+    def agenda_imediata(self, texto, contexto):
+        agora = self.conversa.agora().astimezone()
+        if self.ultimo and agora-self.ultimo > dt.timedelta(minutes=30):
+            self.limpar()
+        frase = normalizar(texto).strip(' ?!.')
+        if re.match(r'^(?:lembra|lembre|guarde|memorize|recorda|recorde|me lembra|crie|agende)\b', frase) or not self.tem_agenda(frase):
+            self.limpar()
+            return None
+        self.ultimo = agora
+        return self.consultar_agenda(contexto, agora, frase)
 
     def dialogar(self, texto):
         self.fonte = self.assunto = None

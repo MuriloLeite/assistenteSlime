@@ -3,6 +3,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import secrets
 import subprocess
 from dataclasses import dataclass
@@ -150,6 +151,8 @@ class Acoes:
         self.agora = agora or (lambda: datetime.datetime.now(datetime.timezone.utc))
         self.pendente = None
         self.confianca = None
+        self.rotina_pendente = None
+        self.previa = None
         self.conflito = False
         self.portao.acao('mover', 3, desfazer=lambda plano: _voltar(self.pastas, plano))
         self.portao.acao('abrir_programa', 3)
@@ -186,8 +189,7 @@ class Acoes:
             banco.executar('update acoes set resultado=? where id=?', (resultado, registro))
 
     def propor(self, pares, de_fora=False):
-        self.pendente = None
-        self.confianca = None
+        self.cancelar_pedidos()
         if self.conflito:
             raise ValueError('Verifique os arquivos da movimentação interrompida.')
         try:
@@ -208,8 +210,7 @@ class Acoes:
         return id, 'Mover arquivos a pedido\n' + '\n'.join(a+' → '+b for a,b,_ in plano)
 
     def propor_abertura(self, nome, pedido):
-        self.pendente = None
-        self.confianca = None
+        self.cancelar_pedidos()
         if nome == 'abrir_programa':
             plano = (pedido, ACOES[nome].ensaiar(self.pastas, pedido))
             alvo = plano[1][0]
@@ -259,17 +260,161 @@ class Acoes:
         if alvo is None:
             banco.executar("update concessoes set suspensa_em=? where suspensa_em is null", (self.agora().isoformat(),))
             banco.executar("delete from estado where chave like 'confianca:mover:%'")
+            banco.executar("delete from estado where chave like 'rotina:mover:%'")
             return 'Todas as concessões foram revogadas.'
         if not isinstance(alvo, str) or not Path(alvo).is_absolute():
             raise ValueError('Informe a pasta completa.')
+        alvo = str(Path(alvo).resolve())
         pastas = banco.executar("select distinct alvo from concessoes where acao='mover' and suspensa_em is null")
-        revogadas = [pasta for (pasta,) in pastas if Path(pasta) == Path(alvo).resolve()]
+        revogadas = [pasta for (pasta,) in pastas if Path(pasta) == Path(alvo)]
+        for (valor,) in banco.executar("select valor from estado where chave like 'rotina:mover:%'").fetchall():
+            pasta = json.loads(valor)['pasta']
+            if Path(pasta) == Path(alvo) and pasta not in revogadas:
+                revogadas.append(pasta)
         for pasta in revogadas:
             self.portao.suspender('mover', pasta)
         return 'Confiança revogada.' if revogadas else 'Nenhuma concessão ativa nesta pasta.'
 
     def cancelar_pedidos(self):
         self.confianca = self.pendente = None
+        self.rotina_pendente = self.previa = None
+
+    @staticmethod
+    def _chave_rotina(id):
+        if not isinstance(id, str) or not re.fullmatch('[a-f0-9]{8}', id):
+            raise ValueError('Identificador inválido.')
+        return 'rotina:mover:'+id
+
+    def _pastas_rotina(self, pasta, subpasta):
+        origem = _caminho(pasta)
+        if not isinstance(subpasta, str) or not subpasta or Path(subpasta).name != subpasta or subpasta in ('.','..'):
+            raise ValueError('Use uma subpasta direta.')
+        destino = _caminho(origem/subpasta)
+        if (not origem.is_dir() or not destino.is_dir() or destino.parent != origem or
+                not self.pastas._autorizado(origem) or not self.pastas._autorizado(destino) or
+                any(p.lower() in ('.git','.venv') for p in destino.parts) or
+                self.portao.decidir('mover', str(origem), 3, False) == 'negar' or self.conflito):
+            raise ValueError('Pasta ou estado indisponível.')
+        return origem, destino, [[p.stat().st_dev, p.stat().st_ino] for p in (origem,destino)]
+
+    def _validar_rotina(self, regra):
+        origem, destino, identidade = self._pastas_rotina(regra['pasta'], regra['subpasta'])
+        if identidade != regra['pastas'] or self.agora() >= datetime.datetime.fromisoformat(regra['ate']):
+            raise ValueError('Pasta alterada ou rotina vencida.')
+        return origem, destino
+
+    def _descricao(self, regra):
+        return (f"Rotina {regra['id']} · {regra['extensao']}\n{regra['pasta']} → {regra['subpasta']}\n"
+                f"Até {regra['limite']} arquivos por dia UTC. Válida até {regra['ate']}.\n"
+                f"Use rotina prever {regra['id']} e depois rotina executar {regra['id']}.\n"
+                f"Para voltar, use rotina desfazer {regra['id']}. A reversão suspende a autorização.")
+
+    def propor_rotina(self, pasta, subpasta, extensao, limite, dias):
+        self.cancelar_pedidos()
+        if (not isinstance(extensao, str) or extensao.lower() not in ('.pdf','.txt','.csv','.md','.png','.jpg','.jpeg')
+                or type(limite) is not int or not 1 <= limite <= 10 or type(dias) is not int or not 1 <= dias <= 30):
+            raise ValueError('Tipo, limite ou validade inválidos.')
+        origem, destino, identidade = self._pastas_rotina(pasta, subpasta)
+        id = secrets.token_hex(4)
+        prazo = self.agora()+datetime.timedelta(days=dias)
+        regra = dict(id=id, pasta=str(origem), subpasta=destino.name, pastas=identidade,
+                     extensao=extensao.lower(), limite=limite, ate=prazo.isoformat())
+        token = secrets.token_hex(16)
+        self.rotina_pendente = (token, self.agora()+datetime.timedelta(minutes=10), regra)
+        return token, self._descricao(regra)
+
+    def autorizar_rotina(self, token, sim):
+        pedido, self.rotina_pendente = self.rotina_pendente, None
+        if not pedido or pedido[0] != token or self.agora() >= pedido[1]:
+            raise ValueError('Pedido vencido.')
+        if sim is not True:
+            return 'Rotina recusada.'
+        regra = pedido[2]
+        self._validar_rotina(regra)
+        self.portao.banco.executar('insert into estado(chave,valor) values(?,?)',
+                                   (self._chave_rotina(regra['id']), json.dumps(regra)))
+        return 'Rotina autorizada. '+regra['id']
+
+    def _rotina(self, id):
+        linha = self.portao.banco.executar('select valor from estado where chave=?', (self._chave_rotina(id),)).fetchone()
+        if not linha:
+            raise ValueError('Rotina sem autorização.')
+        regra = json.loads(linha[0])
+        if regra['id'] != id:
+            raise ValueError('Rotina incompatível.')
+        return regra
+
+    def _plano_rotina(self, regra):
+        origem, destino = self._validar_rotina(regra)
+        dia = self.agora().date().isoformat()
+        registros = self.portao.banco.executar(
+            "select desfazer from acoes where autorizou=? and substr(quando,1,10)=? and "
+            "(resultado is null or resultado='movendo')", ('rotina:'+regra['id'],dia))
+        saldo = regra['limite']-sum(len(json.loads(p)) for p, in registros)
+        if saldo<=0:
+            raise ValueError('Limite diário atingido.')
+        pares = []
+        for arquivo in sorted(origem.iterdir(), key=lambda p: p.name.casefold()):
+            if arquivo.suffix.lower() != regra['extensao']:
+                continue
+            arquivo = _caminho(arquivo)
+            if arquivo.parent != origem or arquivo.stat().st_nlink != 1:
+                raise ValueError('Origem inválida.')
+            pares.append((arquivo, destino/arquivo.name))
+            if len(pares) == saldo:
+                break
+        return _mover(self.pastas, pares) if pares else []
+
+    def prever_rotina(self, id):
+        self.cancelar_pedidos()
+        regra = self._rotina(id)
+        plano = self._plano_rotina(regra)
+        if not plano:
+            return 'Nenhum arquivo compatível.'
+        self.previa = (regra, plano, self.agora()+datetime.timedelta(minutes=10))
+        return self._descricao(regra)+'\n\nPrévia por dez minutos\n'+'\n'.join(a+' → '+b for a,b,_ in plano)
+
+    def revogar_rotina(self, id):
+        self.cancelar_pedidos()
+        r = self.portao.banco.executar('delete from estado where chave=?', (self._chave_rotina(id),))
+        return 'Rotina revogada.' if r.rowcount else 'Nenhuma rotina com esse número.'
+
+    def executar_rotina(self, id):
+        previa, self.previa = self.previa, None
+        if not previa or previa[0]['id'] != id or self.agora() >= previa[2]:
+            raise ValueError('Faça uma nova prévia.')
+        regra, plano, _ = previa
+        try:
+            with self.portao.banco.transacao():
+                if self._rotina(id) != regra or self._plano_rotina(regra) != plano:
+                    raise ValueError('A prévia mudou.')
+                registro = self.portao.registrar('mover', regra['pasta'], 'Rotina aprovada', 'rotina:'+id,
+                                                plano, 'movendo', self.agora().isoformat())
+        except (ValueError, OSError):
+            self.revogar_rotina(id)
+            raise
+        self._mover_registrado(registro, plano)
+        return f'Rotina {id} · {len(plano)} arquivo(s) movido(s). Use rotina desfazer {id}.'
+
+    def desfazer_rotina(self, id):
+        self._chave_rotina(id)
+        self.cancelar_pedidos()
+        if self.conflito or self.portao.chaves['dormindo'] or self.portao.chaves['escondido']:
+            raise ValueError('Ação bloqueada.')
+        linha = self.portao.banco.executar(
+            "select id from acoes where nome='mover' and autorizou=? and resultado is null order by id desc",
+            ('rotina:'+id,)).fetchone()
+        if not linha or not self.portao.desfazer(linha[0]):
+            return 'Nenhum lote disponível para desfazer.'
+        return 'Lote desfeito. Autorização suspensa.'
+
+    def _mover_registrado(self, registro, plano):
+        try:
+            _executar_movimento(self.pastas, plano)
+        except (ValueError, OSError):
+            self.recuperar()
+            raise
+        self.portao.banco.executar('update acoes set resultado=null where id=?', (registro,))
 
     def confirmar(self, id, sim):
         if not self.pendente or self.pendente[0] != id:
@@ -293,17 +438,46 @@ class Acoes:
             self.portao.banco.executar("update acoes set resultado='iniciada' where id=?", (registro,))
             return 'Abertura solicitada ao Windows.'
         registro = self.portao.registrar('mover', alvo, 'Mover arquivos', 'você', plano, 'movendo')
-        try:
-            _executar_movimento(self.pastas, plano)
-        except (ValueError, OSError):
-            self.recuperar()
-            raise
-        self.portao.banco.executar('update acoes set resultado=null where id=?', (registro,))
+        self._mover_registrado(registro, plano)
         return 'Arquivos movidos. Use desfaz para voltar.'
 
     def receber(self, msg, enviar):
         try:
             acao = msg.get('acao')
+            if isinstance(acao, str) and acao.startswith('rotina_'):
+                if msg.get('de_fora', False) is not False or any(k in msg for k in ('origem','destino','pares')) or (
+                        acao != 'rotina_propor' and any(k in msg for k in ('pasta','subpasta','extensao','limite','dias'))):
+                    self.cancelar_pedidos()
+                    raise ValueError('Origem externa.')
+                id = msg.get('id')
+                if acao == 'rotina_propor':
+                    id, texto = self.propor_rotina(msg.get('pasta'), msg.get('subpasta'), msg.get('extensao'),
+                                                  msg.get('limite'), msg.get('dias'))
+                    enviar('acao', id=id, texto=texto, pedido=True, rotina=True)
+                    return
+                if acao == 'rotina_autorizar':
+                    texto = self.autorizar_rotina(id, msg.get('sim'))
+                elif acao == 'rotina_listar':
+                    linhas = self.portao.banco.executar(
+                        "select valor from estado where chave like 'rotina:mover:%' order by chave")
+                    regras = [json.loads(v) for v, in linhas]
+                    texto = '\n\n'.join(self._descricao(r) for r in regras
+                                        if self.agora() < datetime.datetime.fromisoformat(r['ate']))
+                    enviar('acao', rotina=True, listar=True, texto=texto or 'Nenhuma rotina ativa.')
+                    return
+                elif acao == 'rotina_prever':
+                    enviar('acao', rotina=True, listar=True, texto=self.prever_rotina(id))
+                    return
+                elif acao == 'rotina_executar':
+                    texto = self.executar_rotina(id)
+                elif acao == 'rotina_desfazer':
+                    texto = self.desfazer_rotina(id)
+                elif acao == 'rotina_revogar':
+                    texto = self.revogar_rotina(id)
+                else:
+                    return
+                enviar('acao', texto=texto)
+                return
             if acao in ('abrir_programa', 'abrir_pagina'):
                 id, texto = self.propor_abertura(acao, msg.get('alvo'))
                 enviar('acao', id=id, texto=texto, pedido=True)

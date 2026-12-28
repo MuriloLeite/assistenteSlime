@@ -9,7 +9,7 @@ Add-Type -Path (Join-Path $root 'slime-channel.cs')
 $work = Join-Path ([IO.Path]::GetTempPath()) ('slime-brain-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $work | Out-Null
 Copy-Item (Join-Path $root 'slime-brain.ps1'), (Join-Path $root 'slime-undo.ps1'), (Join-Path $root 'slime-channel.cs'), (Join-Path $root 'slime.ps1') $work
-Copy-Item (Join-Path $root 'slime-plan.ps1') $work
+Copy-Item (Join-Path $root 'slime-plan.ps1'), (Join-Path $root 'slime-intentions.ps1') $work
 New-Item -ItemType Directory (Join-Path $work 'cerebro') | Out-Null
 Copy-Item (Join-Path $root 'cerebro\*.py'), (Join-Path $root 'cerebro\*.md'), (Join-Path $root 'cerebro\*.json') (Join-Path $work 'cerebro')
 $q = @{ dormindo = $false }; $cv = @{ Visibility = 'Visible' }; $twin = $null
@@ -26,6 +26,35 @@ function Gone([int]$id, [int]$seconds = 5) { $p = Get-Process -Id $id -ErrorActi
 try {
     . (Join-Path $work 'slime-brain.ps1')
     Check 'responde ao ola' (Until { $brain.ready })
+    function Open-SlimeText($title,$content) { $brain.localReport=$content }
+    $bt=@{Text=''}
+    function Say($text,$frames,$priority,$delivery) { $bt.Text=$text; $q.speechDelivery=$delivery }
+    [void](Invoke-SlimeBrainCommand 'projetos on')
+    foreach($seconds in 301,300,299) {
+        Send-Brain @{tipo='pausa_local';segundos=$seconds;confirmado=$true}
+    }
+    [void](Invoke-SlimeBrainCommand 'projetos')
+    Check 'pausa local abre um projeto pelo canal' (Until { $brain.localReport -match 'Treino 0/3' })
+    $brain.localReport=''
+    [void](Invoke-SlimeBrainCommand 'por que a pausa?')
+    Check 'explicação chega pelo cérebro local' (Until { $brain.localReport -match '120 s' })
+    $brain.localReport=''
+    [void](Invoke-SlimeBrainCommand 'projetos esquecer pausa')
+    Check 'apaga a simulação pelo canal' (Until { $brain.localReport -and $brain.localReport -notmatch 'Treino 0/3' })
+    $brain.localReport=''
+    foreach($i in 1..3) {
+        Send-Brain @{tipo='curiosidade_local';alvo='salto';previsto=.2;observado=.7;discordancia=.08}
+    }
+    Send-Brain @{tipo='sentido';que='dia';carater='curioso'}
+    [void](Invoke-SlimeBrainCommand 'curiosidade')
+    Check 'pergunta local com previsão e resultado pelo canal' (Until { $brain.localReport -match 'pular.*20[.,]0%.*70[.,]0%' })
+    $brain.localReport=''
+    foreach($i in 1..6) {
+        Send-Brain @{tipo='curiosidade_local';alvo='salto';previsto=.2;observado=.7;discordancia=.01}
+    }
+    [void](Invoke-SlimeBrainCommand 'projetos')
+    Check 'projetos mostra a avaliação em medições futuras' (Until { $brain.localReport -match '6 de 6.*simulação' })
+    [void](Invoke-SlimeBrainCommand 'projetos off')
     . (Join-Path $root 'slime-acts.ps1')
     $mind=@{}
     function Show-SlimeMovementPreview($steps) { $brain.movementTest = Test-SlimeMovement $steps }
@@ -37,7 +66,7 @@ try {
     [void](Invoke-SlimeBrainCommand 'placar')
     Check 'placar responde pelo canal com Claude desligado' (Until { $brain.lastScore -and $brain.lastScore.total -eq 0 })
     $bt=@{Text=''}
-    function Say($text) { $bt.Text=$text }
+    function Say($text,$frames,$priority,$delivery) { $bt.Text=$text; $q.speechDelivery=$delivery }
     . (Join-Path $root 'slime-data.ps1')
     $q.tasks=@(@{text='Revisar';previsto=20},@{text='Planejar';previsto=60})
     $rem=@(@{status='scheduled';due=[datetime]::Today.AddHours(15);text='Reunião'})
@@ -50,8 +79,18 @@ try {
     Send-SlimeTalk 'E se eu tiver só meia hora?'
     Check 'continuação da pergunta anterior' (Until { $bt.Text -match 'Revisar' -and $bt.Text -notmatch 'Planejar' })
     $brain.intentions.Clear()
-    Send-Brain @{tipo='sentido';que='pausa';proximo='16:00';tarefa='Revisar'}
-    Check 'prazo tem prioridade sobre impulso' (Until { $bt.Text -match '16:00' })
+    $q.tasks[0].id='task-1'; $q.tasks[0].priority='Alta'; $q.tasks[0].adiadaAte=''
+    $rem[0].id='due-1'; $rem[0].due=[datetime]::Now.AddMinutes(10)
+    $senses=@{IdleSeconds=40;Typing=$false}
+    $q.fr=1; $q.sayUntil=0
+    $expectedTime=$rem[0].due.ToString('HH:mm')
+    Check 'prazo tem prioridade sobre impulso' (Until { $bt.Text -match $expectedTime -and $brain.intentions.Count -eq 1 })
+    Check 'a tarefa espera a próxima pausa' ($brain.intentions[0].origin -eq 'tarefa' -and $brain.spentPause -eq $brain.pauseId)
+    $senses.IdleSeconds=1
+    Update-SlimeBrain
+    $senses.IdleSeconds=40
+    Check 'tarefa volta pelo canal só na outra pausa' (Until { $bt.Text -match 'retomar Revisar' -and -not $brain.intentions.Count })
+    $senses=$null
     $brain.intentions.Clear()
     $rem=$null
     $q.world = @{ weeklyReview=$true; endHour=18 }
@@ -140,6 +179,26 @@ public class TesteAbertura {
         -not $q.actionWindow -and (Test-Path $source) -and -not (Test-Path $target))
     [void](Invoke-SlimeBrainCommand 'confiança')
     Check 'lista vazia após revogar' (Until { $brain.trustList -match 'Nenhuma concessão' })
+    $inbox=Join-Path $work 'Entrada com espaços'
+    $pdfs=Join-Path $inbox 'PDFs'
+    [void][IO.Directory]::CreateDirectory($pdfs)
+    $pdf=Join-Path $inbox 'documento.pdf'
+    $moved=Join-Path $pdfs 'documento.pdf'
+    [IO.File]::WriteAllText($pdf,'teste')
+    [void](Invoke-SlimeBrainCommand "rotina criar $inbox | PDFs | .pdf | 2 | 7")
+    Check 'rotina pede autorização própria' ((Until { $q.actionWindow }) -and $q.actionWindow.Tag.acao -eq 'rotina_autorizar' -and
+        $q.actionWindow.Content.Children[0].Text -match 'PDFs.*' -and (Test-Path $pdf))
+    $brain.actionReply=$null
+    Click-TestAction 0
+    if (-not (Until { $brain.actionReply -match 'Rotina autorizada' })) { throw $brain.actionReply }
+    $rule=$brain.actionReply.Split(' ')[-1]
+    $brain.trustList=$null
+    [void](Invoke-SlimeBrainCommand "rotina prever $rule")
+    Check 'prévia só mostra o lote' ((Until { $brain.trustList -match 'documento.pdf' }) -and (Test-Path $pdf))
+    [void](Invoke-SlimeBrainCommand "rotina executar $rule")
+    Check 'execução autorizada sem nova janela' ((Until { Test-Path $moved }) -and -not $q.actionWindow)
+    [void](Invoke-SlimeBrainCommand "rotina desfazer $rule")
+    Check 'reversão restaura o PDF' ((Until { Test-Path $pdf }) -and -not (Test-Path $moved))
     Send-Brain @{ tipo='arquivo'; id='a2'; acao='ler'; caminho=(Join-Path $work 'cerebro\identidade.md') }
     Check 'leitura local com Claude desligado' (Until { $brain.fileReply.id -eq 'a2' -and $brain.fileReply.texto -match 'Material de terceiros' })
     Send-Brain @{ tipo='arquivo'; id='a3'; acao='revogar' }
@@ -169,7 +228,7 @@ public class TesteAbertura {
 
     # intenções: o corpo decide a hora
     $q.quiet = $false; $said = New-Object Collections.ArrayList; $bt = @{ Text='' }; $allow = $true
-    function Say($text, $frames, $priority = 0) { if ($allow -and -not $q.quiet) { $bt.Text = $text; [void]$said.Add($text) } }
+    function Say($text, $frames, $priority = 0, $delivery=$null) { if ($allow -and -not $q.quiet) { $bt.Text = $text; $q.speechDelivery=$delivery; [void]$said.Add($text) } }
     $t0 = [DateTime]::Now
     Receive-SlimeIntention ([pscustomobject]@{ id=1; quer='comentar'; texto='tarde demais'; validade=600; porque='teste' })
     $allow = $false; Update-SlimeIntentions $t0
@@ -203,6 +262,14 @@ public class TesteAbertura {
     Check 'privacidade janela segue para o comando antigo' (-not (Invoke-SlimeBrainCommand 'privacidade janela off'))
     $sent.Clear(); [void](Invoke-SlimeBrainCommand 'memorias limpar')
     Check 'memorias limpar pede confirmação' ($sent.Count -eq 0)
+    [void](Invoke-SlimeBrainCommand 'lembranças da família')
+    Check 'lista local das lembranças' ($sent[-1].tipo -eq 'linhagem' -and $sent[-1].acao -eq 'listar')
+    [void](Invoke-SlimeBrainCommand 'compartilhar lembrança 7 música')
+    Check 'marca por identificador e tema' ($sent[-1].acao -eq 'compartilhar' -and $sent[-1].id -eq 7 -and $sent[-1].tema -eq 'música')
+    [void](Invoke-SlimeBrainCommand 'lembranças do filho')
+    Check 'consulta das fontes do filho' ($sent[-1].acao -eq 'consultar')
+    [void](Invoke-SlimeBrainCommand 'revogar lembrança 7')
+    Check 'revogação local' ($sent[-1].acao -eq 'revogar' -and $sent[-1].id -eq 7)
 
     $sent.Clear()
     [void](Invoke-SlimeBrainCommand 'me ajuda a decidir: publico hoje?')
@@ -272,8 +339,14 @@ public class TesteAbertura {
     function Invoke-SlimeMindCommand($t) { $t -eq 'por que?' }
     function Open-Notes { [void]$did.Add('cmd') }; function Open-Tasks { [void]$did.Add('cmd') }; function Open-Agenda { [void]$did.Add('cmd') }
     function Open-World { [void]$did.Add('cmd') }; function Hide-Slime { [void]$did.Add('cmd') }
+    . (Join-Path $root 'slime-when.ps1')
     function Add-NaturalRem($t) { if ($t -match 'amanh|daqui') { [void]$did.Add('lembrete'); $true } else { $false } }
-    function Add-Rem($due, $text) { [void]$did.Add('lembrete'); [void]$rem.Add(@{ due=$due; text=$text }) }
+    function Add-Rem($due, $text, [switch]$Verify) {
+        [void]$did.Add('lembrete')
+        $item = @{id=[guid]::NewGuid().ToString('N'); due=$due; text=$text}
+        [void]$rem.Add($item)
+        if ($Verify) { $item.id }
+    }
     function Emo { }; function Parse-Minutes { 1 }
     $routes = @(
         @('?notas','conversa'), @('? oi','conversa'), @('?15 reunião','conversa'), @('?daqui a 2 horas ligar','conversa'),
@@ -300,18 +373,54 @@ public class TesteAbertura {
     Check 'resposta passa na frente e cabe em 220' ($said[0].Length -le 220 -and $said[0] -match '^palavra' -and $said[0] -match 'conta mais')
     [void](Invoke-SlimeBrainCommand 'conta mais')
     Check 'conta mais mostra o resto' ($said[1] -match '^palavra' -and $said[1].Length -le 220)
-    $did.Clear(); Receive-SlimeIntention ([pscustomobject]@{ id='c3'; quer='criar_lembrete'; texto='ligar'; quando='2030-01-02 09:00'; validade=600; porque='x' })
+    $did.Clear(); Receive-SlimeIntention ([pscustomobject]@{ id='c3'; pedido='f3'; quer='criar_lembrete'; texto='ligar'; quando='2030-01-02 09:00'; validade=600; porque='x' })
     Check 'lembrete pedido pelo cérebro é criado pelo corpo' ($did[0] -eq 'lembrete' -and $rem[$rem.Count-1].due.Year -eq 2030)
-    Check 'confirmação depois de salvar' ($sent[-1].como -eq 'salvo')
+    Check 'confirmação depois de salvar' ($sent[-1].como -eq 'salvo' -and $sent[-1].pedido -eq 'f3' -and $sent[-1].lembrete -eq $rem[-1].id)
     $before=$rem.Count
-    Receive-SlimeIntention @{id='c4';quer='criar_lembrete';texto='ligar';quando='inválido'}
+    Receive-SlimeIntention @{id='c4';pedido='f4';quer='criar_lembrete';texto='ligar';quando='inválido'}
     Check 'falha de gravação não vira sucesso' ($sent[-1].como -eq 'falhou' -and $rem.Count -eq $before)
     $said.Clear(); $q.mood = 50; $q.hunger = 10
     Receive-SlimeMessage ([pscustomobject]@{ tipo='energia'; nivel=0 }); Receive-SlimeMessage ([pscustomobject]@{ tipo='energia'; nivel=0 })
     Check 'energia zero fala uma vez e não mexe no humor' ($said.Count -eq 1 -and $said[0] -match 'Pensei demais' -and $q.mood -eq 50 -and $q.hunger -eq 10 -and $q.fuel -eq 0)
+    $life=[pscustomobject]@{Thinking=$false;Replies=0;Canceled=0}
+    $life | Add-Member ScriptMethod Delivered { $this.Replies++ }
+    $life | Add-Member ScriptMethod CancelThinking { $this.Canceled++ }
     Receive-SlimeMessage ([pscustomobject]@{ tipo='pensando'; ligado=$true })
     Check 'pensando liga' $q.thinking
     Receive-SlimeMessage ([pscustomobject]@{ tipo='pensando'; ligado=$false })
+    Clear-SlimeTalks
+    Send-SlimeTalk 'Conte uma história'
+    $slow=$sent[-1].id
+    Send-SlimeTalk 'O que tenho hoje?'
+    $quick=$sent[-1].id
+    Receive-SlimeMessage @{tipo='intencao';id='agenda';pedido=$quick;quer='responder';texto='Agenda';validade=60}
+    Receive-SlimeMessage @{tipo='pensando';id=$quick;ligado=$false}
+    Check 'a agenda não encerra a conversa lenta' ($q.thinking -and $brain.talks.ContainsKey($slow))
+    Update-SlimeIntentions ([datetime]::Now)
+    Check 'entrega rápida preserva o pensamento anterior' ($life.Thinking -and -not $life.Replies)
+    Receive-SlimeMessage @{tipo='intencao';id='historia';pedido=$slow;quer='responder';texto='História';validade=60}
+    Receive-SlimeMessage @{tipo='pensando';id=$quick;ligado=$true}
+    Receive-SlimeMessage @{tipo='pensando';id=$slow;ligado=$true}
+    $allow=$false
+    Update-SlimeIntentions ([datetime]::Now)
+    Check 'resposta pronta encerra o giro sem fingir entrega' (-not $life.Thinking -and -not $q.thinking -and -not $life.Replies)
+    $allow=$true
+    Update-SlimeIntentions ([datetime]::Now)
+    Receive-SlimeMessage @{tipo='pensando';id=$slow;ligado=$false}
+    Check 'uma reação só após a entrega' ($life.Replies -eq 1 -and $bt.Text -eq 'História')
+    Send-SlimeTalk 'Pergunta sem resposta'
+    $failed=$sent[-1].id
+    Receive-SlimeMessage @{tipo='pensando';id=$failed;ligado=$false}
+    Check 'falha encerra sem reação de entrega' (-not $life.Thinking -and $life.Replies -eq 1)
+    Send-SlimeTalk 'Pedido a cancelar'
+    $slow=$sent[-1].id
+    $beforeCancel=$life.Canceled
+    Set-SlimeBrainSleep $true
+    Set-SlimeBrainSleep $false
+    Receive-SlimeMessage @{tipo='pensando';id=$slow;ligado=$true}
+    Check 'cancelamento imediato' ($life.Canceled -eq $beforeCancel+1 -and -not $life.Thinking)
+    Receive-SlimeMessage @{tipo='intencao';id='antigo';pedido=$slow;quer='responder';texto='Antiga';validade=60}
+    Check 'resposta antiga descartada após acordar' (-not $q.thinking -and -not ($brain.intentions.id -contains 'antigo'))
     $brain.channel = $null; $brain.intentions.Clear(); Remove-Item Function:\Send-Brain
     . (Join-Path $work 'slime-brain.ps1')
 

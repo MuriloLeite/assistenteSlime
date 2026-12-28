@@ -14,7 +14,7 @@ $mindTalk = @{ touch=-99999 }
 $senses = [SlimeSenses]::new()
 $momentFolder = Join-Path $PSScriptRoot 'cerebro\dados\momentos'
 $momentAt = 0.0; $momentT = 0.0; $momentEvent = $false; $momentSpoke = $false; $thinDay = ''
-$momentReaction = 0
+$momentReaction = 0; $speechBoundary = $false
 . (Join-Path $PSScriptRoot 'slime-diary.ps1')
 . (Join-Path $PSScriptRoot 'slime-instinct.ps1')
 
@@ -59,12 +59,14 @@ function Save-SlimeMind {
 }
 
 # ---- falas: aviso, comando e resposta a toque passam; conversa espontânea é rara
-function Test-SlimeSpeech([string]$text, [int]$priority) {
+function Test-SlimeSpeech([string]$text, [int]$priority, [ref]$mode) {
+    if ($mode) { $mode.Value='other' }
     if ($mindFree -or $priority -ge 1 -or $q.commandSpeech) { return $true }
     if ($q.quiet) { return $false }
     if ($q.fr - $mindTalk.touch -lt 150 -or $q.st -in 'drag','pet','flinch','eat','giggle','toy','blend') {
         if ($q.fr - $mindTalk.react -lt 1200 -and $null -ne $mindTalk.react) { return $false }
-        $mindTalk.react = $q.fr; return $true
+        if ($mode) { $mode.Value='touch' }
+        return $true
     }
     if ($q.pomo -eq 'work' -or $q.st -in 'type','focus' -or $q.fr - $q.lastKey -lt 300) { return $false }
     if ($null -ne $q.fuel -and $q.fuel -lt 0.25 -and $rnd.Next(3)) { return $false }   # pouca energia: fala menos
@@ -78,10 +80,34 @@ function Test-SlimeSpeech([string]$text, [int]$priority) {
             Send-Brain @{tipo='reacao';id='hesitacao';como='calei';motivo='A chance de atrapalhar ultrapassou o limite.'}
         }
     }
+    if ($allowed -and $mode) { $mode.Value='spontaneous' }
     $allowed
 }
 
+function Stop-SlimeSpeechReaction {
+    if ($mind) { $mind.EndSpeech() }
+    if ($brain) { $brain.trial=$null }
+}
+
+function Confirm-SlimeSpeech([string]$id, [string]$mode, [int]$joke) {
+    if ($momentSpoke -or $momentReaction) { Write-SlimeMoment $false }
+    $script:momentSpoke=$mode -eq 'spontaneous'
+    $script:speechBoundary=-not $momentSpoke
+    $script:momentEvent=$true
+    if ($mode -eq 'touch') { $mindTalk.react=$q.fr }
+    if ($mind) { $mind.DeliveredSpeech($id,$momentSpoke,$joke) }
+    if ($brain) { $brain.trial=$null }
+}
+
 function Send-SlimeState([string]$old, [string]$new) {
+    if ($mind -and $mind.ObservingEffect -and $old -eq $mindAct) {
+        if ($old -eq 'inflate' -and $new -eq 'float') { $script:mindAct='float' }
+        else {
+            $ended=($new -eq 'idle' -and $old -in 'boing','morph','flutter','movement') -or
+                ($old -eq 'float' -and $new -eq 'fall')
+            $mind.FinishEffect(-not $ended)
+        }
+    }
     if ($new -eq 'eat') { Send-SlimeEvent 'fruit' }
     elseif ($new -eq 'startle') { Send-SlimeEvent 'startle' }
     elseif ($new -in 'type','focus' -and $mindAct -and $old -eq $mindAct) { Send-SlimeEvent 'interrupt' }
@@ -102,18 +128,21 @@ function Send-SlimeEvent([string]$kind) {
         $mind.Sleeping=$false
         if ($q.st -eq 'sleep') { Set-State 'wake' }
     }
-    if ($brain.trial -and $kind -in 'throw','startle','dismiss','pet','fruit','command') {
+    $related=$mind.ReactToSpeech([string]$q.speechDelivery,$kind)
+    if ($related -and $brain.trial -and $brain.trial.delivery -ceq $q.speechDelivery) {
         $trial = $brain.trial
         $brain.trial = $null
         if ($trial.until -ge [DateTime]::Now) {
             $brain.experiment = $null
             Send-Brain @{tipo='experimento';acao='reacao';id=$trial.id;lado=$trial.lado;amostra=$trial.amostra;
-                curioso=$trial.curious;positivo=($kind -in 'pet','fruit','command')}
+                curioso=$trial.curious;positivo=($kind -in 'pet','poke','gentle')}
         }
     }
-    if ($kind -in 'throw','startle','dismiss') { $script:momentReaction = [SlimeMoment]::Disturbed }
-    elseif ($kind -in 'pet','fruit','command' -and -not $momentReaction) { $script:momentReaction = [SlimeMoment]::Welcomed }
-    if ($momentReaction) { $script:momentEvent = $true }
+    if ($related) {
+        if ($momentSpoke) { Write-SlimeMoment $false }
+        $script:momentReaction = if ($kind -in 'throw','dismiss') { [SlimeMoment]::Disturbed } else { [SlimeMoment]::Welcomed }
+        $script:momentEvent = $true
+    }
     if ($kind -in 'pet','poke','throw','gentle') { $mindTalk.touch = $q.fr }
     $mark = @{ pet='pet'; gentle='pet'; throw='throw'; fruit='fruit'; command='command' }[$kind]
     if ($mark) { $senses.Mark($mark); $script:momentEvent = $true }
@@ -122,9 +151,9 @@ function Send-SlimeEvent([string]$kind) {
         if ($q.routine) { $q.routine.MergeMeals() }
         if ($q.refuge) { $q.refuge.JoinFamily() }
         if ($twin) { $twin.familyTalk=$null }
-        $days=if ($night.Family) { $night.Family.Days } else { 0 }
+        $family=$night.Family
         $winner=$night.EndFamily([DateTime]::UtcNow)
-        $mind.Join($winner,$days)
+        $mind.Join($winner,[int]$family.Days,[string]$family.Report)
         if ($winner) { Update-SlimeNight 0 $false }
     } else {
         $mind.Event($kind, [int][math]::Floor(16.0*$q.x/[math]::Max(1.0, $sw)))
@@ -150,21 +179,28 @@ function Invoke-SlimeWill {
     if ($mind.Sleeping) { $script:mindAct = 'sleep'; Set-State 'yawn'; return $true }
     $mind.Personality = $q.personality
     $mind.PhysicalHops=[bool]$q.routine
+    if ($q.keySeen -or $mind.Typing -or $q.ctx -in 'meet','video' -or $q.pomo -eq 'work') {
+        $mind.ClearSequence()
+        Set-State 'idle'; $q.left=360
+        return $true
+    }
+    if (-not $night.World -or $night.Running -or $q.quiet -or $q.dormindo -or
+        $cv.Visibility -eq 'Collapsed' -or $q.drag) { $mind.ClearSequence() }
     $act = $mind.Decide()
     if ($act -eq 'rest') {
         Set-State 'idle'; $q.left = [int](60*$mind.RestSeconds)
         return $true
     }
-    $script:mindAct = $act
     if ($act -eq 'movement') {
-        if (-not (Start-SlimeMovement $mind.LastAct)) { Set-State 'idle' }
+        if (-not (Start-SlimeMovement $mind.LastAct)) { $mind.CancelEffect(); Set-State 'idle' }
         return $true
     }
     if ($act -eq 'fantasy') { Fantasy; $script:mindAct = $q.st; return $true }
     Set-State $act
+    $script:mindAct = $q.st
     if ($act -eq 'hop') {
         $q.dir = if ((($mind.Target + 0.5)*$sw/16.0) -ge $q.x) { 1 } else { -1 }
-        if ($mind.PhysicalHops -and -not (Start-SlimeTrip)) { Set-State 'idle' }
+        if ($mind.PhysicalHops -and -not (Start-SlimeTrip)) { $mind.CancelEffect(); Set-State 'idle' }
     }
     $true
 }
@@ -210,7 +246,15 @@ function Update-SlimeMind {
         $script:mindStage = $mind.Stage
     }
     Update-SlimeDiaryDay
+    if ($gap) { Stop-SlimeSpeechReaction }
     if ($momentEvent -or $now - $momentAt -ge 10) { Write-SlimeMoment $gap; $script:momentAt = $now }
+    $mind.ClearSequence()
+    if ($night.World -and -not $night.Running -and $q.st -eq 'idle' -and $q.left-$q.t -le 120 -and
+        -not ($gap -or $away -or $q.quiet -or $q.fixed -or $q.dormindo -or $q.drag -or $q.actionWindow -or
+            $q.pomo -eq 'work' -or $q.ctx -in 'meet','video' -or $cv.Visibility -eq 'Collapsed') -and
+        $instinct.Ready -and $instinct.Gate.Rules(0)) {
+        $night.World.PrepareSequence($mind,$senses.State($mind,(Get-SlimeContext)))
+    }
     if ($adjustBeforeSleep) {
         $script:adjustBeforeSleep = $false
         if ($q.st -eq 'sleep' -and -not $gap) { [void]$night.Adjust($instinct) }
@@ -238,27 +282,25 @@ function Write-SlimeMoment([bool]$gap) {
         $c = Get-SlimeContext
         $m = [SlimeMoment]::new(); $m.Time = [DateTime]::UtcNow; $m.State = $senses.State($mind, $c); $m.Situation = $senses.Situation($c)
         if ($mind.LastAct -ge 0 -and $mind.LastActT -gt $momentT) { $m.Act = $mind.LastAct }
-        elseif ($momentSpoke) { $m.Act = 11 }
+        elseif ($momentSpoke -or $speechBoundary) { $m.Act = 11 }
         elseif ($q.st -eq 'idle') { $m.Act = 10 }
         if ($mind.LastRewardAt -gt $momentT) { $m.Reward = $mind.LastReward; $m.Act = $mind.LastRewardAct }
         $m.Flags = [int]$momentSpoke + 2*[int]$gap + 4*[int]$momentEvent + [int]$momentReaction
+        if ($speechBoundary) { $m.Flags = $m.Flags -bor [SlimeMoment]::SpeechBoundary }
         [SlimeMoments]::Append($momentFolder, $m)
         $review.Observe($m.Time,$instinct.HasModel)
         if ($review.Stalled -and ($instinct.HasModel -or $night.Running)) { Stop-SlimeInstinctReview }
         if ($night) { $night.Observe($m) }
-        if ($night.World -and $m.Act -lt 24 -and -not $gap -and -not $q.quiet) {
-            $novelty = $night.World.Curiosity($m.State,$m.Act)
-            $mind.NoticeNovelty($novelty)
-            if ($mind.Present -and -not $mind.Focus -and -not $mind.Sleeping -and $mind.Ctx -ne 'meet') {
-                $brain.novelty = [math]::Min(0.1,$novelty)
-                $brain.noveltyAt = [DateTime]::Now
-            }
+        if ($night.World -or $brain.localForecast) {
+            $available= -not ($gap -or $q.quiet -or $q.dormindo -or $brain.hidden -or $mind.Focus -or
+                $mind.Sleeping -or $mind.Ctx -eq 'meet' -or -not $mind.Present -or $c.Focus -or $c.Hidden)
+            Update-SlimeCuriosity $night.World $m $available $c.SeeTyping
         }
         if ($instinct -and $instinct.HasModel) {
             $instinct.Observe($m)
         }
         if ($reviewDay -ne $m.Time.Date) { Save-SlimeInstinct; $script:reviewDay = $m.Time.Date }
-        $script:momentT = $mind.T; $script:momentSpoke = $false; $script:momentEvent = $false; $script:momentReaction = 0
+        $script:momentT = $mind.T; $script:momentSpoke = $false; $script:momentEvent = $false; $script:momentReaction = 0; $script:speechBoundary = $false
         $day = [DateTime]::Today.ToString('yyyyMMdd')
         if ($thinDay -ne $day) { $script:thinDay = $day; [SlimeMoments]::Thin($momentFolder, [DateTime]::UtcNow) }
     } catch { $script:momentEvent = $false; Log-Err 'Write-SlimeMoment' $_ }
@@ -320,6 +362,9 @@ function Set-SlimeGoalsEnabled([bool]$enabled) {
 }
 
 function Get-SlimeWhy {
+    if ($brain.pauseExplanation -and ([DateTime]::Now-$brain.pauseShown).TotalMinutes -lt 5) {
+        return $brain.pauseExplanation
+    }
     if ($q.routine -and $q.st -eq 'hop' -and $q.routine.Site -ge 0) { return $q.routine.RouteReason }
     if ($q.routine -and $q.st -eq 'eat') { return $q.routine.FoodReason }
     if ($q.refuge -and $q.st -in 'nest','sleep','wake' -and $q.nestSite -ge 0) { return $q.refuge.Reason }
@@ -356,6 +401,16 @@ function Invoke-SlimeMindCommand([string]$text) {
             Save-State
             Show-SlimeGoals
         } else { Say 'Confira a situação desse teste em objetivos.' 240 1 }
+        return $true
+    }
+    if ($q.workshop -and $t -match '^(horta|laborat[oó]rio|oficina (on|off))$') {
+        if ($Matches[2]) {
+            Set-SlimeWorkshop ($Matches[2] -eq 'on')
+            Say $(if ($q.workshop.Enabled) { 'Voltei à horta e ao laboratório.' } else { 'Parei as atividades da oficina.' }) 240 1
+        } else {
+            Open-World
+            $q.worldUI.tabs.SelectedItem=if ($t -eq 'horta') { $q.worldUI.cropTab } else { $q.worldUI.labTab }
+        }
         return $true
     }
     if ($t -eq 'linhagem') { Open-World; $q.worldUI.tabs.SelectedItem=$q.worldUI.lineageTab; return $true }
@@ -421,6 +476,7 @@ function Invoke-SlimeMindCommand([string]$text) {
         Reset-SlimeRoutine
         Reset-SlimeSleepMemory
         $script:mind = New-SlimeMind; $mindSkins.Clear(); $script:mindAct = ''
+        if ($q.workshop) { $q.workshop=[SlimeWorkshop]::new($mind.Seed) }
         if ($twin) { Remove-Twin; $q.splitMul=1.0; Apply-SlimeScale }
         if ($q.worldWindow) { Refresh-World }
         if ($q.movementWindow) { $q.movementWindow.Close() }

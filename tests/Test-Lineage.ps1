@@ -73,6 +73,59 @@ try {
     $mind.Join($winner,0)
     Check 'menos de três dias mantém o pai' (-not $winner -and $mind.Q[2] -eq -0.4 -and
         $mind.Branches[1].Winner -eq 'Pai' -and -not $night.TakeInstalled())
+    $compareFolder=Join-Path $work 'comparacao'
+    $compare=[SlimeNight]::new($mom,$compareFolder,10)
+    $compare.BeginFamily(1,$start,$net)
+    $install=[SlimeLineage].GetMethod('Install',[Reflection.BindingFlags]'NonPublic,Instance')
+    function Score-Day([int]$day) {
+        $a=[SlimeMoment]::new(); $a.Time=$start.AddDays($day)
+        $b=[SlimeMoment]::new(); $b.Time=$a.Time.AddSeconds(10); $b.Situation=$best
+        $compare.Observe($a); $compare.Observe($b)
+    }
+    foreach($day in 0..5) { Score-Day $day }
+    $family=$compare.Family
+    $archive=Join-Path $compareFolder 'filho.bin'
+    $saved=[IO.File]::ReadAllBytes($archive)
+    Check 'filho lidera antes de trocar os pesos' ($family.ChildWins($start.AddDays(6)))
+    $oldChild=$family.ChildCopy()
+    $pending=[SlimeMoment]::new(); $pending.Time=$start.AddDays(6)
+    $compare.Observe($pending)
+    [void]$install.Invoke($family,@($oldChild,$net,$true))
+    $pending=[SlimeMoment]::new(); $pending.Time=$start.AddDays(6).AddSeconds(10)
+    $compare.Observe($pending)
+    Check 'troca descarta a previsão pendente e preserva o histórico' ($family.Samples -eq 6 -and $family.CurrentSamples -eq 0 -and
+        $family.ChildLoss -lt $family.ParentLoss -and -not $family.ChildWins($start.AddDays(6)))
+    foreach($day in 7..9) { Score-Day $day }
+    Check 'o pai vence na dupla atual apesar da vantagem histórica do filho' ($family.CurrentDays -eq 3 -and
+        $family.CurrentParentLoss -lt $family.CurrentChildLoss -and $family.ParentLoss -gt $family.ChildLoss -and
+        -not $family.ChildWins($start.AddDays(10)))
+    $compare=[SlimeNight]::new($mom,$compareFolder,10)
+    $compare.BeginFamily(1,$start,$oldChild)
+    $family=$compare.Family
+    Check 'reinício conserva os dois placares' ($family.CurrentSamples -eq 3 -and $family.Samples -eq 9)
+    $comparison=$family.Report
+    $merged=[SlimeMind]::new(10)
+    $merged.Split()
+    $merged.Join($compare.EndFamily($start.AddDays(10)),$family.Days,$comparison)
+    $merged=[SlimeMind]::Parse($merged.Save())
+    Check 'ramo preserva o histórico e a decisão da dupla' ($merged.Branches[0].Winner -eq 'Pai' -and
+        $merged.Branches[0].Comparison -eq $comparison -and $comparison -match 'Histórico' -and $comparison -match 'Dupla atual')
+    [IO.File]::WriteAllBytes($archive,$saved)
+    $compare.BeginFamily(1,$start,$oldChild)
+    Check 'outra rede no disco preserva só o histórico' ($compare.Family.Samples -eq 6 -and $compare.Family.CurrentSamples -eq 0)
+    $legacy=[byte[]]($saved[0..52]+$saved[117..($saved.Length-33)])
+    $legacy[0]=1
+    [IO.File]::WriteAllBytes($archive,$legacy)
+    $compare.BeginFamily(1,$start,$net)
+    Check 'placar antigo vira histórico e exige evidência nova' ($compare.Family.Samples -eq 6 -and
+        $compare.Family.CurrentSamples -eq 0 -and -not $compare.Family.ChildWins($start.AddDays(10)))
+    foreach($day in 7..9) { Score-Day $day }
+    [void]$install.Invoke($compare.Family,@($net,$null,$true))
+    Check 'mesmos pesos mantêm a evidência comparável' ($compare.Family.CurrentSamples -eq 3 -and
+        $compare.Family.ChildWins($start.AddDays(10)))
+    $compare.SetMovement(12,$start.Ticks)
+    Check 'troca de movimento invalida apenas a dupla atual' ($compare.Family.Samples -eq 9 -and $compare.Family.CurrentSamples -eq 0)
+    [void]$compare.EndFamily($start.AddDays(10))
     foreach ($age in 1..10) {
         for ($i=0;$i -lt 64;$i++) {
             $m=[SlimeMoment]::new(); $m.Time=$start.AddDays(-$age).AddSeconds($i*10)
@@ -81,12 +134,19 @@ try {
         }
     }
     $night.BeginFamily(3,$start.AddDays(-3),$chosen)
+    foreach ($age in 3,2,1) {
+        $a=[SlimeMoment]::new(); $a.Time=$start.AddDays(-$age)
+        $b=[SlimeMoment]::new(); $b.Time=$a.Time.AddSeconds(10); $b.Situation=5
+        $night.Observe($a); $night.Observe($b)
+    }
     $before=$night.Family.ChildCopy().Save()
     $night.Tick($start,600,$true)
     $clock=[Diagnostics.Stopwatch]::StartNew()
     while ($night.Running -and $clock.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 20 }
     Check 'treino do filho com os mesmos dias' (-not $night.Running -and
         [Convert]::ToBase64String($before) -ne [Convert]::ToBase64String($night.Family.ChildCopy().Save()))
+    Check 'treino noturno preserva as perdas e exige nova comparação' ($night.Family.Samples -eq 3 -and
+        $night.Family.CurrentSamples -eq 0 -and -not $night.Family.ChildWins($start))
     $night.EndFamily($start) | Out-Null
     [void]$night.TakeInstalled()
     Check 'arquivos temporários removidos' (-not (Test-Path "$folder\filho.bin") -and
@@ -115,7 +175,11 @@ try {
         if ($mind.Child -or $mind.Gen -ne ($cycle+2) -or $night.LastDay -ne $day -or (Test-Path "$folder\filho.bin")) {
             throw "Reinício no ciclo $cycle. Geração $($mind.Gen), última noite $($night.LastDay), esperado $day. Filho $($null -ne $mind.Child), arquivo $(Test-Path "$folder\filho.bin")"
         }
-        $models=@(Get-ChildItem $folder -Filter '*.bin')
+        $models=@(Get-ChildItem $folder -Filter '*.bin' | Where-Object Name -ne 'mundo.bin')
+        if (Test-Path "$folder\mundo.bin") {
+            $night.RestoreWorld([SlimeNet]::Parse([IO.File]::ReadAllBytes($modelPath)))
+            if (-not $night.World) { throw "Modelos incompatíveis no ciclo $cycle" }
+        }
         if ($models.Count -gt 6 -or @(Get-ChildItem $folder -Filter '*.tmp').Count) { throw 'Acúmulo em disco' }
         $limit=[math]::Max($limit,($models | Measure-Object -Property Length -Sum).Sum)
     }

@@ -21,6 +21,8 @@ try {
     [SlimeMoments]::Append("$folder\momentos",$m)
     [void][IO.Directory]::CreateDirectory("$folder\redes")
     [IO.File]::WriteAllBytes("$folder\redes\atual.bin",([SlimeNet]::new(4)).Save())
+    $night=[SlimeNight]::new("$folder\momentos","$folder\redes",4)
+    $night.BeginFamily(1,[datetime]::UtcNow,[SlimeNet]::new(4))
     $dbTest=Join-Path $work 'cerebro\fixture.py'
     [IO.File]::WriteAllText($dbTest,@'
 import sys
@@ -52,6 +54,8 @@ b.fechar()
     $future=$data.Clone(); $future[9]=50
     Reject 'versão futura' $future (Password)
     $stage=[SlimeSoul]::Prepare($work,$archive,$python,(Password))
+    Check 'exportação preserva o placar da linhagem' ((Get-FileHash "$stage\cerebro\dados\redes\filho.bin").Hash -eq
+        (Get-FileHash "$folder\redes\filho.bin").Hash)
     $settings=[IO.File]::ReadAllText("$stage\estado.txt")
     Check 'acessos excluídos' ($settings -match 'internet=0' -and $settings -match 'claude=0' -and
         $settings -match 'privacidade=fechado' -and -not (Test-Path "$stage\cerebro\dados\config.json"))

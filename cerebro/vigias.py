@@ -7,6 +7,7 @@ import json
 import socket
 import ssl
 import urllib.robotparser
+import uuid
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
@@ -109,6 +110,7 @@ class Vigias:
         self.banco, self.portao, self.buscar = banco, portao, buscar
         self.agora = agora or (lambda: datetime.datetime.now(datetime.timezone.utc))
         self.portao.acao('vigiar', 1, 'internet', sai=True)
+        self.oferecidos = set()
 
     def lista(self):
         return [json.loads(v) for v, in self.banco.executar(
@@ -128,20 +130,60 @@ class Vigias:
         self.guardar(dict(url=url, falhas=0, ultima=0, assinatura=''))
         return 'Vigia confirmado. A primeira leitura serve de referência.'
 
+    def _oferecer(self, vigia, agora, enviar):
+        aviso = vigia.get('aviso')
+        if not aviso:
+            return
+        id = aviso['id']
+        if aviso['ate'] <= agora:
+            del vigia['aviso']
+            self.guardar(vigia)
+            self.oferecidos.discard(id)
+            return
+        if id in self.oferecidos:
+            return
+        url = vigia['url']
+        if self.portao.decidir('vigiar', url, 1, False) != 'livre':
+            return
+        pausado = aviso['tipo'] == 'pausa'
+        texto = 'Vigia pausado após três falhas. ' if pausado else 'O texto da página mudou. '
+        motivo = 'não consegui ler a página' if pausado else 'você pediu para acompanhar essa página'
+        enviar('intencao', id=id, quer='avisar', texto=texto+url, porque=motivo,
+               validade=aviso['ate']-agora, ate=aviso['ate'], origem='vigia', referencia=url, evento=aviso['tipo'])
+        self.oferecidos.add(id)
+
+    def reagir(self, msg):
+        id = msg.get('id')
+        if id not in self.oferecidos:
+            return
+        if msg.get('como') in ('cancelada', 'adiada'):
+            self.oferecidos.discard(id)
+        elif msg.get('como') in ('entregue', 'vencida'):
+            for vigia in self.lista():
+                if vigia.get('aviso', {}).get('id') == id:
+                    del vigia['aviso']
+                    self.guardar(vigia)
+                    break
+            self.oferecidos.discard(id)
+
     def verificar(self, enviar):
         if self.portao.decidir('vigiar', '', 1, False) != 'livre':
             return
         agora = int(self.agora().timestamp())
+        lista = self.lista()
+        for vigia in lista:
+            self._oferecer(vigia, agora, enviar)
         linha = self.banco.executar("select valor from estado where chave='vigias:hora'").fetchone()
         if linha and agora < int(linha[0])+3600:
             return
-        disponiveis = [v for v in self.lista() if v['falhas'] < 3]
+        disponiveis = [v for v in lista if v['falhas'] < 3]
         if not disponiveis:
             return
         vigia = min(disponiveis, key=lambda v: v['ultima'])
         self.banco.executar("insert or replace into estado(chave,valor) values('vigias:hora',?)", (str(agora),))
         vigia['ultima'] = agora
         url = vigia['url']
+        evento = None
         try:
             texto = ler(url, self.buscar)
             if self.portao.decidir('vigiar', url, 1, False) != 'livre':
@@ -150,14 +192,17 @@ class Vigias:
             mudou = vigia['assinatura'] and vigia['assinatura'] != assinatura
             vigia.update(assinatura=assinatura, falhas=0)
             if mudou:
-                enviar('intencao', id='vigia'+str(agora), quer='avisar', texto='O texto da página mudou. '+url,
-                       porque='você pediu para acompanhar essa página', validade=3600)
+                evento = 'mudanca'
         except (OSError, ValueError, http.client.HTTPException):
             vigia['falhas'] += 1
             if vigia['falhas'] == 3:
-                enviar('intencao', id='vigia'+str(agora), quer='avisar', texto='Vigia pausado após três falhas. '+url,
-                       porque='não consegui ler a página', validade=3600)
+                evento = 'pausa'
+        if evento:
+            vigia['aviso'] = dict(id='vigia'+uuid.uuid4().hex, ate=agora+3600, tipo=evento)
+        # Uma única escrita SQLite torna a assinatura e o aviso indivisíveis.
         self.guardar(vigia)
+        if evento:
+            self._oferecer(vigia, agora, enviar)
 
     def receber(self, msg, enviar):
         acao = msg.get('acao')
@@ -170,6 +215,9 @@ class Vigias:
             except ValueError:
                 texto = 'Use um endereço HTTPS público, sem parâmetros.'
         elif acao == 'remover':
+            for vigia in self.lista():
+                if vigia['url'] == msg.get('url') and vigia.get('aviso'):
+                    self.oferecidos.discard(vigia['aviso']['id'])
             self.banco.executar("delete from estado where chave=?", ('vigia:'+str(msg.get('url')),))
             texto = 'Vigia removido.'
         elif acao == 'listar':

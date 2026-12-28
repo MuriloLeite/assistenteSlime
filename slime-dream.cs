@@ -1,11 +1,17 @@
 ﻿using System;
 using System.Threading;
+using System.IO;
+using System.Security.Cryptography;
 
 // Cinco regressões independentes. A surpresa mede o erro observado, a curiosidade mede a discordância.
 public sealed class SlimeWorldModel {
   public const int Inputs = 72, Hidden = 70, Outputs = 49, Models = 5;
   public const int Parameters = (Inputs+1)*Hidden + (Hidden+1)*Outputs;
   private const int Offset = (Inputs+1)*Hidden;
+  private const int Magic = 0x4F444E4D; // MNDO
+  private const int Version = 1, Digest = 32;
+  private const int Payload = 9*sizeof(int) + Digest + Models*Parameters*sizeof(double);
+  internal const int FileSize = Payload + Digest;
   private readonly double[][] weights = new double[Models][];
   private readonly Random random;
   private double[] previous;
@@ -24,6 +30,55 @@ public sealed class SlimeWorldModel {
     random = new Random(0);
     RealTransitions = source.RealTransitions;
     for (int i = 0; i < Models; i++) weights[i] = (double[])source.weights[i].Clone();
+  }
+
+  internal byte[] Save(byte[] identity) {
+    if (identity.Length != Digest || RealTransitions <= 0 || ImaginedTransitions > RealTransitions/5)
+      throw new InvalidDataException("Modelos sem treino válido.");
+    var bytes = new byte[FileSize];
+    using (var writer = new BinaryWriter(new MemoryStream(bytes))) {
+      writer.Write(Magic);
+      writer.Write(Version);
+      writer.Write((int)SlimeMoments.Version);
+      writer.Write(Inputs);
+      writer.Write(Hidden);
+      writer.Write(Outputs);
+      writer.Write(Models);
+      writer.Write(RealTransitions);
+      writer.Write(ImaginedTransitions);
+      writer.Write(identity);
+      foreach (var model in weights) foreach (double value in model) writer.Write(value);
+    }
+    using (var hash = SHA256.Create())
+      Buffer.BlockCopy(hash.ComputeHash(bytes,0,Payload),0,bytes,Payload,Digest);
+    return bytes;
+  }
+
+  internal static SlimeWorldModel Parse(byte[] bytes, byte[] identity) {
+    if (bytes.Length != FileSize || identity.Length != Digest) throw new InvalidDataException("Tamanho inválido.");
+    using (var hash = SHA256.Create()) {
+      byte[] checksum = hash.ComputeHash(bytes,0,Payload);
+      for (int i=0; i<Digest; i++)
+        if (checksum[i] != bytes[Payload+i]) throw new InvalidDataException("Modelos alterados.");
+    }
+    using (var reader = new BinaryReader(new MemoryStream(bytes,false))) {
+      if (reader.ReadInt32()!=Magic || reader.ReadInt32()!=Version || reader.ReadInt32()!=SlimeMoments.Version ||
+          reader.ReadInt32()!=Inputs || reader.ReadInt32()!=Hidden || reader.ReadInt32()!=Outputs || reader.ReadInt32()!=Models)
+        throw new InvalidDataException("Formato dos modelos incompatível.");
+      int real = reader.ReadInt32(), imagined = reader.ReadInt32();
+      if (real<=0 || imagined<0 || imagined>real/5) throw new InvalidDataException("Contagem inválida.");
+      for (int i=0; i<Digest; i++)
+        if (reader.ReadByte()!=identity[i]) throw new InvalidDataException("Rede ou movimentos incompatíveis.");
+      var result = new SlimeWorldModel(0) { RealTransitions=real, ImaginedTransitions=imagined };
+      foreach (var model in result.weights) {
+        for (int i=0; i<model.Length; i++) {
+          double value = reader.ReadDouble();
+          if (double.IsNaN(value) || double.IsInfinity(value)) throw new InvalidDataException("Peso inválido.");
+          model[i]=value;
+        }
+      }
+      return result;
+    }
   }
 
   private static void Validate(double[] state, int act) {
@@ -46,7 +101,20 @@ public sealed class SlimeWorldModel {
     }
   }
 
-  private double[] Estimate(double[] state, int act, out double disagreement) {
+  public sealed class Observation {
+    public double Novelty, Expected, Spread;
+    public int Channel;
+  }
+  // Consulta os mesmos modelos uma vez e preserva a previsão usada por Surprise.
+  public Observation Forecast(double[] state, int act, int channel) {
+    if (channel < -1 || channel >= Outputs) throw new ArgumentOutOfRangeException("channel");
+    var observation = new Observation { Channel=channel };
+    double disagreement;
+    Estimate(state,act,out disagreement,observation);
+    observation.Novelty=disagreement;
+    return observation;
+  }
+  private double[] Estimate(double[] state, int act, out double disagreement, Observation target=null) {
     Validate(state,act);
     var mean = new double[Outputs];
     var hidden = new double[Hidden];
@@ -57,10 +125,16 @@ public sealed class SlimeWorldModel {
       for (int j = 0; j < Outputs; j++) {
         double diff = result[j]-mean[j];
         mean[j] += diff/(m+1);
-        variance += diff*(result[j]-mean[j]);
+        double change = diff*(result[j]-mean[j]);
+        variance += change;
+        if (target!=null && target.Channel==j) target.Spread+=change;
       }
     }
     disagreement = Math.Sqrt(variance/(Models*Outputs));
+    if (target!=null && target.Channel>=0) {
+      target.Expected=mean[target.Channel];
+      target.Spread=Math.Sqrt(Math.Max(0,target.Spread/Models));
+    }
     return mean;
   }
 
@@ -85,6 +159,34 @@ public sealed class SlimeWorldModel {
       sum += delta*delta;
     }
     return Math.Sqrt(sum/next.Length);
+  }
+
+  // A consulta não altera a previsão que Surprise usa nem treina os modelos.
+  public int CompareSequences(double[] state, int[] acts) {
+    if (RealTransitions==0 || acts==null || acts.Length<2 || acts.Length>3) return -1;
+    double best=double.NegativeInfinity, baseline=0;
+    int selected=-1;
+    for (int i=0; i<acts.Length; i++) {
+      double uncertainty;
+      double[] first=Estimate(state,acts[i],out uncertainty);
+      if (!(uncertainty<=0.10)) return -1;
+      var next=new double[48];
+      Array.Copy(first,next,48);
+      double value=double.NegativeInfinity;
+      for (int j=0; j<acts.Length; j++) {
+        if (acts[j]==acts[i]) continue;
+        double[] second=Estimate(next,acts[j],out uncertainty);
+        if (!(uncertainty<=0.10)) return -1;
+        value=Math.Max(value,first[48]+0.6*second[48]);
+      }
+      if (i==0) baseline=value;
+      if (value>best) { best=value; selected=acts[i]; }
+    }
+    return best>baseline+0.05 ? selected : acts[0];
+  }
+
+  public void PrepareSequence(SlimeMind mind, double[] state) {
+    mind.PrepareSequence(acts => CompareSequences(state,acts));
   }
 
   public double[][] Imagine(double[] state, int act, int realCount) {

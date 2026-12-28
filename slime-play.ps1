@@ -676,12 +676,23 @@ function Get-SlimeAirPose([double]$vertical, [double]$horizontal, [double]$heigh
     if ($q.reducedMotion) { $rotation=0; $stretch*=.48 }
     $eye = if ($vertical -lt -8) { 3 } elseif ($happy) { 1 } else { 0 }
     $mouth = if ($vertical -lt -8) { 10 } elseif ($happy -and $speed -lt 7) { 3 } elseif ($speed -gt 6) { 1 } else { 0 }
-    $landing = $vertical -lt 0 -and $height -lt [math]::Max(9,$speed*1.85)
+    if ($q.st -eq 'fall') {
+        $life.Prepare($impactForecast.Target, $impactForecast.Frames, $q.reducedMotion)
+    } elseif ($vertical -lt 0 -and $height -gt 0) {
+        # O salto usa a velocidade antes da gravidade e só pode pousar no suporte.
+        $frames=1
+        while ($height -gt 0 -and $frames -le 6) { $height+=$vertical; $vertical-=.6; $frames++ }
+        $life.Prepare('floor', $frames, $q.reducedMotion)
+    } else {
+        $life.Prepare($null, 0, $q.reducedMotion)
+    }
+    $stretch+=(0.88-(1+$stretch))*$life.Brace
+    $rotation*=1-$life.Brace
     @{
         stretch=1+$stretch; rotation=$rotation; eye=$eye; mouth=$mouth
         tip=$(if ($vertical -gt 0) {.14+$stretch*.7} else {.12+$stretch*.48})
         gaze=$(if ($speed -lt 2) {0} elseif ($vertical -gt 0) {-.8} else {.8})
-        brow=$(if ($landing) {-1} elseif ($eye -eq 3) {1} else {0})
+        brow=$(if ($eye -eq 3) {1} else {0})
     }
 }
 

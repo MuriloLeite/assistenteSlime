@@ -60,7 +60,7 @@ function Initialize-SlimeInstinct {
     $script:instinct = [SlimeInstinct]::new($mind,$net,$gate)
     for ($i=12; $i -lt 24; $i++) {
         if ($mind.MovementSince[$i] -gt 0) {
-            $night.SetMovement($i,$mind.MovementSince[$i])
+            $night.SetMovement($i,$mind.MovementSince[$i],$mind.MovementData[$i],$mind.Choices[$i].Dur)
             if ($net -and $mind.MovementSince[$i] -gt [IO.File]::GetLastWriteTimeUtc($instinctFile).Ticks) {
                 $instinct.ClearMovement($i)
             }
@@ -74,10 +74,12 @@ function Initialize-SlimeInstinct {
     $review.Attach($gate)
     $script:reviewDay = [DateTime]::MinValue
     if ($review.Stalled) { Stop-SlimeInstinctReview }
+    else { $night.RestoreWorld($net) }
 }
 
 function Stop-SlimeInstinctReview {
     $night.Stop()
+    $night.World = $null
     $script:instinct = [SlimeInstinct]::new($mind,$null,[SlimeGate]::new())
 }
 
@@ -94,6 +96,7 @@ function Reset-SlimeInstinct {
         [IO.File]::Delete($gateFile)
         [IO.File]::Delete($reviewFile)
         [IO.File]::Delete($instinctFile)
+        [IO.File]::Delete((Join-Path $instinctFolder 'mundo.bin'))
         [IO.File]::Delete((Join-Path $instinctFolder 'noite.txt'))
         [IO.File]::Delete((Join-Path $instinctFolder 'filho.bin'))
         foreach ($path in [IO.Directory]::GetFiles($instinctFolder,'anterior-*.bin')) { [IO.File]::Delete($path) }

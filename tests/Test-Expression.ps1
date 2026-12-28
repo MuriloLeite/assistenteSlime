@@ -56,6 +56,31 @@ $life.Run($blob,'sleep',0,0,0,0,0,$true)
 if ($blob.dreamStretch -or $blob.dreamTint -or $blob.dreamGlow) { throw 'Sonho com movimento reduzido' }
 $life.Run($blob,'wake',0,0,0,0,0,$false)
 if ($blob.dreamTint) { throw 'Sonho após despertar' }
+$life.Thinking=$true
+$life.Advance(.25)
+$life.Show($blob)
+if ($life.Orbit -ne 1 -or ($blob.coreX -eq 0 -and $blob.coreY -eq 0)) { throw 'Órbita ativa' }
+$life.Thinking=$false
+$life.Advance(.0625)
+if ($life.Orbit -le 0 -or $life.Orbit -ge 1) { throw 'Desaceleração' }
+$life.Delivered()
+$life.Advance(.0625)
+$life.Run($blob,'idle',0,0,0,0,0,$false)
+if ($life.Reply -le 0 -or $blob.Glow -le $life.Glow) { throw 'Reação à entrega' }
+$life.Advance(.25)
+$life.Show($blob)
+if ($life.Orbit -or $life.Reply -or $blob.coreX -ne [math]::Round($life.CoreX) -or $blob.coreY -ne [math]::Round($life.CoreY)) {
+    throw 'Pensamento residual'
+}
+$life.Thinking=$true
+$life.Advance(.25)
+$life.CancelThinking()
+if ($life.Orbit -or $life.Reply -or $life.Thinking) { throw 'Cancelamento' }
+$life.Thinking=$true
+$life.Run($blob,'idle',0,0,0,0,0,$true)
+$life.Advance(.25)
+$life.Show($blob)
+if ($life.Orbit -or $blob.Expression -or $blob.coreX -or $blob.coreY) { throw 'Pensamento com movimento reduzido' }
 $morning=[SlimeMind]::new(2)
 $before=$morning.Save()
 $morning.UneasyMorning()

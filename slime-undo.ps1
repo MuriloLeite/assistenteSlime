@@ -10,15 +10,23 @@ function Get-SlimeUndo {
     }
 }
 
-function Save-SlimeUndo($kind, $before, $after) {
+function Save-SlimeUndo($kind, $before, $after, [string]$planStep='') {
     $folder = Join-Path $brainFolder 'dados\desfazer'
     [void][IO.Directory]::CreateDirectory($folder)
     $stamp = [DateTime]::UtcNow.Ticks
     $path = Join-Path $folder "$stamp.json"
     if ([IO.File]::Exists($path)) { throw 'Aguarde um instante.' }
     $record = @{ tipo=$kind; antes=$before; depois=$after; manual=[bool]$q.taskManual }
+    if ($planStep) { $record.planStep=$planStep }
     Write-SlimeFile $path (ConvertTo-Json -InputObject $record -Depth 5 -Compress)
     $path
+}
+
+function Remove-SlimeUnusedUndo([string]$planStep) {
+    foreach ($file in @(Get-SlimeUndo)) {
+        $record=ConvertFrom-Json ([IO.File]::ReadAllText($file.FullName)) -ErrorAction Stop
+        if ($record.planStep -ceq $planStep) { [IO.File]::Delete($file.FullName) }
+    }
 }
 
 function Get-SlimeReminderVersion($item) {
@@ -57,11 +65,11 @@ function Set-SlimeTaskOrder($ids, [bool]$manual=$false) {
     Refresh-Tasks
 }
 
-function Save-SlimeDraft([string]$draft) {
+function Save-SlimeDraft([string]$draft, [string]$planStep='') {
     $before = if ([IO.File]::Exists($notesFile)) { [IO.File]::ReadAllText($notesFile) } else { '' }
     if ($q.notesEditor -and $q.notesEditor.Text -cne $before) { throw 'Salve o caderno primeiro.' }
     $after = if ($before) { $before + [Environment]::NewLine + $draft } else { $draft }
-    $path = Save-SlimeUndo preparar_rascunho $before.Length (Get-SlimeNoteDigest $after)
+    $path = Save-SlimeUndo preparar_rascunho $before.Length (Get-SlimeNoteDigest $after) $planStep
     try { Write-SlimeFile $notesFile $after } catch { [IO.File]::Delete($path); throw }
     if ($q.notesEditor) { $q.notesEditor.Text = $after }
 }

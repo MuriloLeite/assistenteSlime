@@ -130,6 +130,49 @@ public static class Terrain {
   return best;
  }
 
+ // A mesma previsão guia o olhar e resolve o contato. A largura do corpo
+ // fica fixa durante a aproximação para a própria animação não trocar o alvo.
+ public sealed class Flight {
+  public string Target { get; private set; }
+  public int Frames { get; private set; }
+  public double Fraction { get; private set; }
+  public double WallX { get; private set; }
+  double nextX, nextH, nextVx, nextVh, lastWidth, lastCeiling;
+  public void Clear() { Frames=0; Target=null; }
+
+  public void Predict(double x, double h, double vx, double vh, double width, double half, double ceiling) {
+   double expectedX=x+vx, expectedH=h+vh-.6, expectedVx=vx*.99, expectedVh=vh-.6;
+   if(Frames>1 && width==lastWidth && ceiling==lastCeiling &&
+      Math.Abs(x-nextX)<.01 && Math.Abs(h-nextH)<.01 &&
+      Math.Abs(vx-nextVx)<.01 && Math.Abs(vh-nextVh)<.01) {
+    Frames--;
+   } else {
+    Clear();
+    lastWidth=width; lastCeiling=ceiling;
+    for(int step=1; step<=6; step++) {
+     double dx=vx, dy=vh-.6;
+     double endX=x+dx, endH=h+dy;
+     double vertical=2, horizontal=2;
+     if(dy<0 && endH<=0) vertical=Math.Max(0,-h/dy);
+     else if(dy>0 && endH>=ceiling) vertical=Math.Max(0,(ceiling-h)/dy);
+     if((dx<-.5 && endX<=half) || (dx>.5 && endX>=width-half)) {
+      WallX=dx<0 ? half : width-half;
+      horizontal=Math.Max(0,(WallX-x)/dx);
+     }
+     if(Math.Min(vertical,horizontal)<=1) {
+      Frames=step;
+      Fraction=Math.Min(vertical,horizontal);
+      Target=horizontal<vertical ? (dx<0 ? "left" : "right") : (dy>0 ? "ceil" : "floor");
+      break;
+     }
+     x=endX; h=endH; vx*=.99; vh=dy;
+    }
+   }
+   // A previsão do quadro seguinte parte do estado antes da integração.
+   nextX=expectedX; nextH=expectedH; nextVx=expectedVx; nextVh=expectedVh;
+  }
+ }
+
  // Salto que desce exatamente em (dx, dy acima): mesma integração do estado fall (vh -= .6; h += vh; x += vx; vx *= .99).
  // Devolve { vh inicial, vx inicial, quadros }.
  public static double[] Plan(double dx, double dy, double S) {

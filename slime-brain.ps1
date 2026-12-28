@@ -3,11 +3,12 @@
 $brainFolder = Join-Path $PSScriptRoot 'cerebro'
 . (Join-Path $PSScriptRoot 'slime-undo.ps1')
 . (Join-Path $PSScriptRoot 'slime-plan.ps1')
+. (Join-Path $PSScriptRoot 'slime-intentions.ps1')
 $brain = @{ process=$null; channel=$null; starts=New-Object Collections.ArrayList; gaveUp=$false; ready=$false
             since=[DateTime]::MinValue; askedAt=[DateTime]::MinValue; hidden=$false; idleDay=''
             intentions=New-Object Collections.ArrayList; thought=''; thoughtAt=[DateTime]::MinValue
-            more=''; asked=0; agenda=''; awayDay=''; emptyDay=''
-            opinions=$false; lastTask=''; checkAt=[DateTime]::MinValue; score=$null }
+            more=''; asked=0; agenda=''; awayDay=''; emptyDay=''; reminderProposals=@{}; watchDelivered=@{}
+            opinions=$false; lastTask=''; checkAt=[DateTime]::MinValue; score=$null; talks=@{} }
 
 function Start-SlimeBrain {
     $name = 'slime-' + [guid]::NewGuid().ToString('N')
@@ -23,6 +24,13 @@ function Start-SlimeBrain {
     $brain.weatherAt = [DateTime]::MinValue
     $brain.watchAt = [DateTime]::MinValue
     $brain.watchRequest = $null
+    $brain.pauseStudy=$false
+    $brain.curiosityStudy=$false
+    $brain.localForecast=$null
+    $brain.wasAway=$false
+    $brain.lastHopStudy=[datetime]::MinValue
+    $brain.afterMeeting=$null
+    $brain.pauseExplanation=''
     $brain.experiment = $null
     $brain.trial = $null
     $brain.novelty = 0.0
@@ -42,13 +50,26 @@ function Stop-SlimeBrain {
         try { if (-not $brain.process.WaitForExit(500)) { $brain.process.Kill() } } catch { Log-Err 'Stop-SlimeBrain' $_ }
         $brain.process = $null
     }
-    $brain.ready = $false; $q.thinking = $false
+    $brain.ready = $false; Clear-SlimeTalks
 }
 function Reset-SlimeBrain { Stop-SlimeBrain; $brain.starts.Clear(); $brain.gaveUp = $false }
 function Send-Brain([hashtable]$message) {
     if (-not $brain.channel) { return }
     $message.v = 1
-    [void]$brain.channel.Send((ConvertTo-Json -InputObject $message -Compress -Depth 4))
+    $sent=$brain.channel.Send((ConvertTo-Json -InputObject $message -Compress -Depth 4))
+    if (-not $sent -and $message.tipo -eq 'fala') {
+        Finish-SlimeTalk $message.id
+        Say 'Perdi a conexão com o cérebro. Tente de novo.' 220 1
+    }
+}
+function Set-SlimeThinking([bool]$active) {
+    $q.thinking=$active
+    if ($life) { $life.Thinking=$active }
+}
+function Finish-SlimeTalk([string]$id) {
+    if (-not $brain.talks.ContainsKey($id)) { return }
+    $brain.talks.Remove($id)
+    Set-SlimeThinking ($brain.talks.Count -gt 0)
 }
 function Receive-SlimeMessage($m) {
     if ($m.tipo -eq 'pronto') {
@@ -72,7 +93,12 @@ function Receive-SlimeMessage($m) {
     elseif ($m.tipo -eq 'arquivo') { Receive-SlimeFile $m }
     elseif ($m.tipo -eq 'movimento') { Receive-SlimeMovement $m }
     elseif ($m.tipo -eq 'emocao' -and $mind) { $mind.Feel([int]$m.tipo_emocao) }
+    elseif ($m.tipo -eq 'linhagem_lista') { Open-SlimeText 'Lembranças da família' ([string]$m.texto) }
     elseif ($m.tipo -eq 'linhagem' -and $mind.Child -and $m.geracao -eq ($mind.Gen+1)) {
+        if ($m.atualizar) {
+            $brain.familyTalk=$null
+            if ($twin) { $twin.familyTalk=$null }
+        }
         $brain.familyFacts = $m.fatos
         $brain.familyOpinions = $m.opinioes
         if ($m.conversa -and $m.conversa.dia -eq [DateTime]::Today.ToString('yyyy-MM-dd')) {
@@ -83,7 +109,17 @@ function Receive-SlimeMessage($m) {
     elseif ($m.tipo -eq 'descobertas') { Open-SlimeText 'Descobertas · material externo' ([string]$m.texto) }
     elseif ($m.tipo -eq 'descoberta') { $brain.discovery = [string]$m.texto }
     elseif ($m.tipo -eq 'vigias') { Open-SlimeText 'Vigias' ([string]$m.texto) }
+    elseif ($m.tipo -eq 'motivo_pausa') {
+        $brain.pauseExplanation=[string]$m.texto
+        $brain.pauseShown=[datetime]::Now
+        Open-SlimeText 'Pausa depois da reunião' $brain.pauseExplanation
+    }
+    elseif ($m.tipo -eq 'motivo_curiosidade') {
+        Open-SlimeText 'Minhas perguntas locais' ([string]$m.texto)
+    }
     elseif ($m.tipo -eq 'projetos') {
+        $brain.pauseExplanation=[string]$m.pausa
+        $brain.pauseShown=[datetime]::Now
         $report=[string]$m.texto
         if ($q.refuge) { $report+="`n`n"+$q.refuge.Goals.Report() }
         Open-SlimeText 'Projetos' $report
@@ -99,7 +135,7 @@ function Receive-SlimeMessage($m) {
     }
     elseif ($m.tipo -eq 'acao') {
         if ($m.pedido) { Show-SlimeAction $m }
-        elseif ($m.listar) { Open-SlimeText 'Confiança' ([string]$m.texto) }
+        elseif ($m.listar) { Open-SlimeText $(if ($m.rotina) { 'Rotinas de arquivos' } else { 'Confiança' }) ([string]$m.texto) }
         elseif ($m.local) {
             try {
                 if ($q.dormindo -or $brain.hidden) { throw 'Ação bloqueada.' }
@@ -120,8 +156,18 @@ function Receive-SlimeMessage($m) {
         Show-SlimeScore $m
     }
     elseif ($m.tipo -eq 'confirmado' -and $m.chave -eq 'dormindo') { $brain.askedAt = [DateTime]::MinValue }
-    elseif ($m.tipo -eq 'intencao') { Receive-SlimeIntention $m }
-    elseif ($m.tipo -eq 'pensando') { $q.thinking = [bool]$m.ligado }
+    elseif ($m.tipo -eq 'intencao') {
+        if ($m.pedido -and -not $brain.talks.ContainsKey([string]$m.pedido)) { return }
+        Receive-SlimeIntention $m
+    }
+    elseif ($m.tipo -eq 'pensando') {
+        if ($m.id) {
+            if (-not $m.ligado) { Finish-SlimeTalk $m.id }
+        } elseif (-not $brain.asked) {
+            # Compatibilidade com o canal antigo, antes do primeiro pedido identificado.
+            Set-SlimeThinking ([bool]$m.ligado)
+        }
+    }
     elseif ($m.tipo -eq 'energia') {
         $q.fuel = [double]$m.nivel; $today = [DateTime]::Now.ToString('yyyyMMdd')
         if ($q.claude -and $q.fuel -le 0 -and $brain.emptyDay -ne $today) { $brain.emptyDay = $today; Say 'Pensei demais hoje.' 240 1 }
@@ -136,25 +182,32 @@ function Receive-SlimeMessage($m) {
 # O cérebro só manda intenções; quem decide a hora é o corpo, e toda decisão vira uma linha com o motivo.
 function Receive-SlimeIntention($m) {
     if ($m.quer -eq 'criar_lembrete') {
+        $proposal = [string]$m.id
+        if (-not $proposal -or $brain.reminderProposals.ContainsKey($proposal)) { return }
+        if ($brain.reminderProposals.Count -ge 128) { $brain.reminderProposals.Clear() }
+        $brain.reminderProposals[$proposal] = $true
+        $savedId = $null
         try {
             $due=[DateTime]::ParseExact($m.quando, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-            if ($q.dormindo -or $cv.Visibility -eq 'Collapsed' -or $due -le [datetime]::Now) { throw 'Horário ou estado inválido.' }
-            Add-Rem $due ([string]$m.texto)
-            $result='Lembrete salvo para '+$due.ToString('dd/MM HH:mm')+'.'
+            if (-not $m.pedido -or [string]::IsNullOrWhiteSpace($m.texto) -or $q.dormindo -or $cv.Visibility -eq 'Collapsed' -or $due -le [datetime]::Now) { throw 'Pedido, horário ou estado inválido.' }
+            $savedId = Add-Rem $due ([string]$m.texto) -Verify
+            if (-not $savedId) { throw 'Gravação sem identificador.' }
+            $result='Lembrete salvo para '+$due.ToString('dd/MM HH:mm')+' · '+$m.texto
             $status='salvo'
         } catch {
-            $result='Não consegui salvar o lembrete.'
+            $result='Não consegui confirmar o lembrete · '+$m.texto
             $status='falhou'
         }
-        Send-Brain @{tipo='reacao';id=$m.id;como=$status;motivo=$result}
-        [void]$brain.intentions.Add(@{id=$m.id;quer='responder';text=$result;why='verifiquei a gravação';until=[datetime]::Now.AddMinutes(10);held=''})
+        Send-Brain @{tipo='reacao';id=$proposal;pedido=$m.pedido;quando=$m.quando;lembrete=$savedId;como=$status;motivo=$result}
+        Add-SlimeIntention @{id=$m.id;pedido=[string]$m.pedido;quer='responder';text=$result;why='verifiquei a gravação';until=[datetime]::Now.AddMinutes(10);held=''} $null
         return
     }
     if (-not $m.texto -or $m.quer -notin 'responder','comentar','avisar') { return }
-    $item = @{ id=$m.id; quer=$m.quer; text=[string]$m.texto; why=[string]$m.porque; until=[DateTime]::Now.AddSeconds([double]$m.validade); held='' }
+    $item = @{ id=$m.id; quer=$m.quer; text=[string]$m.texto; why=[string]$m.porque; until=[DateTime]::Now.AddSeconds([double]$m.validade); held=''
+        origin=[string]$m.origem; ref=[string]$m.referencia; pedido=[string]$m.pedido }
     if ($m.vozes.Count -eq 4) { $item.voices=@($m.vozes) }
     # resposta ao que você acabou de pedir não espera atrás de um comentário
-    if ($m.quer -eq 'responder') { $q.thinking = $false; $brain.intentions.Insert(0, $item) } else { [void]$brain.intentions.Add($item) }
+    Add-SlimeIntention $item $m
 }
 # O balão leva até 220 caracteres; o resto fica para o `conta mais`.
 function Split-SlimeReply([string]$text) {
@@ -170,7 +223,9 @@ function Write-SlimeThought($i, [string]$how, [string]$reason) {
         'vencida'  { "Quis falar ($($i.why)), mas a hora passou: venceu." }
         default    { "Quis falar ($($i.why)) e calei: $reason." }
     }
-    Send-Brain @{ tipo='reacao'; id=$i.id; como=$how; motivo=$reason }
+    $reaction=@{ tipo='reacao'; id=$i.id; como=$how; motivo=$reason }
+    if ($i.origin -eq 'vigia') { $reaction.origem='vigia' }
+    Send-Brain $reaction
 }
 function Update-SlimeCouncil {
     $council=$brain.council
@@ -202,17 +257,27 @@ function Update-SlimeCouncil {
 function Update-SlimeIntentions([DateTime]$now) {
     Update-SlimeCouncil
     if (-not $brain.intentions.Count) { return }
-    $i = $brain.intentions[0]
-    if ($now -ge $i.until) { $brain.intentions.RemoveAt(0); Write-SlimeThought $i 'vencida' 'a hora passou'; return }
+    $i = Get-SlimeIntention $now
+    if (-not $i) { return }
+    $group=@($i)
+    $speech=$i.text
+    if ($i.origin -eq 'vigia' -and $i.event -eq 'mudanca') {
+        $group=@(Get-SlimeWatchGroup $i)
+        if ($group.Count -gt 1) { $speech='Páginas que mudaram: '+($group.ref -join ' · ') }
+    }
     if ($cv.Visibility -eq 'Collapsed') {
-        if ($i.quer -in 'avisar','responder') { $tray.ShowBalloonTip(8000, 'Slime', $i.text, 'None'); $brain.intentions.RemoveAt(0); Write-SlimeThought $i 'entregue' 'avisei pelo Windows'; return }
+        if ($i.quer -in 'avisar','responder') {
+            $tray.ShowBalloonTip(8000, 'Slime', $speech, 'None')
+            foreach ($item in $group) { Complete-SlimeIntention $item $now 'avisei pelo Windows' }
+            return
+        }
         $reason = 'estou escondido'
     } else {
         if ($i.voices -and $twin -and -not $q.quiet -and -not $q.dormindo) {
             $brain.council=@{voices=$i.voices;index=0;next=0;main=''}
             $brain.more=''
             Update-SlimeCouncil
-            $brain.intentions.RemoveAt(0); Write-SlimeThought $i 'entregue' ''
+            Complete-SlimeIntention $i $now
             return
         }
         if ($i.voices -and -not $i.split) {
@@ -220,19 +285,110 @@ function Update-SlimeIntentions([DateTime]$now) {
         }
         # resposta a pedido seu tem a prioridade de um comando
         if ($i.quer -eq 'responder') { $q.commandSpeech = $true; if (-not $i.split) { $i.text = Split-SlimeReply $i.text; $i.split = $true } }
-        try { Say $i.text $(if ($i.quer -eq 'responder') { 600 } else { 300 }) $(if ($i.quer -eq 'avisar') { 1 } else { 0 }) } finally { $q.commandSpeech = $false }
-        if ($bt.Text.StartsWith($i.text)) { $brain.intentions.RemoveAt(0); Write-SlimeThought $i 'entregue' ''; return }
+        $delivery=[guid]::NewGuid().ToString('N')
+        if ($group.Count -eq 1) { $speech=$i.text }
+        try { Say $speech $(if ($i.quer -eq 'responder') { 600 } else { 300 }) $(if ($i.quer -eq 'avisar') { 1 } else { 0 }) $delivery } finally { $q.commandSpeech = $false }
+        if ($q.speechDelivery -ceq $delivery) {
+            foreach ($item in $group) { Complete-SlimeIntention $item $now }
+            return
+        }
         $reason = if ($q.quiet) { 'estava em silêncio ou foco' } elseif ($senses -and $senses.Typing) { 'você digitava' } else { 'não era hora de falar' }
     }
     if ($i.held -ne $reason) { $i.held = $reason; Write-SlimeThought $i 'segurada' $reason }
 }
+function Clear-SlimeTalks {
+    if ($brain.talks) { $brain.talks.Clear() }
+    Set-SlimeThinking $false
+    if ($life) { $life.CancelThinking() }
+    foreach ($item in @($brain.intentions)) {
+        if ($item.pedido) { $brain.intentions.Remove($item) }
+    }
+}
 function Set-SlimeBrainSleep([bool]$asleep) {
     $q.dormindo = $asleep
-    if ($asleep) { Reset-SlimeWeather }
+    if ($asleep) { Reset-SlimeWeather; Clear-SlimeTalks }
     if (-not $brain.channel) { return }
     $brain.askedAt = [DateTime]::Now
     Send-Brain @{ tipo='ajuste'; chave='dormindo'; valor=$asleep }
 }
+function Update-SlimeCuriosity($model,$moment,[bool]$available,[bool]$typingAllowed) {
+    $last=$brain.localForecast
+    $brain.localForecast=$null
+    $wasAway=$brain.wasAway
+    $away=$moment.State[28] -ge .5
+    $enabled=$brain.curiosityStudy -and $brain.ready -and -not $q.quiet -and -not ($moment.Flags -band 2)
+    $brain.wasAway=$enabled -and $typingAllowed -and $away
+    $allowed=$enabled -and $available -and -not $away
+    if ($allowed -and $last -and [object]::ReferenceEquals($model,$last.model) -and
+        ($last.topic -ne 'retorno' -or $typingAllowed)) {
+        $elapsed=($moment.Time-$last.time).TotalSeconds
+        if ($elapsed -gt 0 -and $elapsed -le 60) {
+            Send-Brain @{tipo='curiosidade_local';alvo=$last.topic;previsto=$last.expected
+                observado=[double]$moment.State[$last.index];discordancia=$last.spread}
+        }
+    }
+    if (-not $model -or $moment.Act -ge 24 -or ($moment.Flags -band 2) -or $q.quiet) { return }
+    $target=-1
+    if ($allowed -and $model.RealTransitions -gt 0) {
+        if ($wasAway -and $typingAllowed) { $target=21; $topic='retorno' }
+        elseif ($moment.Act -in 0,5,6) { $target=5; $topic='salto' }
+    }
+    $estimate=$model.Forecast($moment.State,$moment.Act,$target)
+    $mind.NoticeNovelty($estimate.Novelty)
+    if ($available) {
+        $brain.novelty=[math]::Min(.1,$estimate.Novelty)
+        $brain.noveltyAt=[DateTime]::Now
+    }
+    # Durante a verificação também precisamos dos casos com baixa discordância.
+    if ($target -lt 0) { return }
+    if ($topic -eq 'salto') {
+        if ($brain.lastHopStudy -and ($moment.Time-$brain.lastHopStudy).TotalSeconds -lt 60) { return }
+        $brain.lastHopStudy=$moment.Time
+    }
+    $brain.localForecast=@{model=$model;index=$target;topic=$topic;time=$moment.Time
+        expected=[math]::Max(0.0,[math]::Min(1.0,$estimate.Expected));spread=$estimate.Spread}
+}
+
+function Update-SlimeMeetingPause([datetime]$now) {
+    if (-not $brain.pauseStudy -or -not $brain.ready -or -not $senses -or -not $q.observeWindow -or
+        -not $q.observeTyping -or $q.dormindo -or $brain.hidden -or $q.manualQuiet -or
+        ($q.quiet -and $q.ctx -ne 'meet') -or $q.hiddenUntil -gt $now -or
+        $q.pomo -eq 'work' -or $q.st -eq 'focus' -or $q.ctx -eq 'video') {
+        $brain.afterMeeting=$null
+        return
+    }
+    $sample=$brain.afterMeeting
+    if ($sample -and ($now -lt $sample.last -or ($now-$sample.last).TotalSeconds -gt 10)) {
+        $brain.afterMeeting=$sample=$null
+    }
+    if ($q.ctx -eq 'meet') {
+        if (-not $sample) {
+            $brain.afterMeeting=@{start=$now;last=$now;left=$null;activity=$null;confirmed=$false}
+        } else {
+            $sample.last=$now
+            $sample.left=$sample.activity=$null
+            $sample.confirmed=$false
+        }
+        return
+    }
+    if (-not $sample) { return }
+    $sample.last=$now
+    if (-not $sample.left) {
+        if (($now-$sample.start).TotalSeconds -lt 60) { $brain.afterMeeting=$null; return }
+        $sample.left=$now
+    }
+    if (($now-$sample.left).TotalMinutes -gt 30) { $brain.afterMeeting=$null; return }
+    if ($q.ctx -notin 'doc','sheet','code' -or $senses.IdleSeconds -gt 3) {
+        $sample.activity=$null
+        return
+    }
+    if (-not $sample.activity) { $sample.activity=$now }
+    if (($now-$sample.activity).TotalSeconds -lt 10 -or ($now-$sample.left).TotalSeconds -lt 30) { return }
+    $brain.afterMeeting=$null
+    $seconds=[int][math]::Round(($sample.activity-$sample.left).TotalSeconds)
+    Send-Brain @{tipo='pausa_local';segundos=$seconds;confirmado=[bool]$sample.confirmed}
+}
+
 # 1 vez por segundo
 function Update-SlimeBrain {
     if ($q.fileRequest -and [DateTime]::Now -gt $q.fileRequest.until) { Close-SlimeFile }
@@ -262,6 +418,7 @@ function Update-SlimeBrain {
     while ($brain.channel.TryRead([ref]$line)) {
         try { Receive-SlimeMessage (ConvertFrom-Json $line) } catch { Log-Err 'Receive-SlimeMessage' $_ }
     }
+    if ($brain.ready) { Update-SlimePauseIntentions $now }
     Update-SlimeIntentions $now
     if ($q.world.city) { Update-SlimeWeather $now }
     if ($brain.ready -and $q.internet -and -not $q.dormindo -and $now -ge $brain.watchAt) {
@@ -281,6 +438,7 @@ function Update-SlimeBrain {
             }
         }
     }
+    if ($brain.pauseStudy) { Update-SlimeMeetingPause $now }
     $today = $now.ToString('yyyyMMdd')
     if ($brain.trial -and $brain.trial.until -lt $now) { $brain.trial = $null }
     if ($brain.ready -and $brain.chapterDay -ne $today) {
@@ -290,20 +448,9 @@ function Update-SlimeBrain {
     }
     if ($senses -and $senses.IdleSeconds -ge 300 -and $brain.idleDay -ne $today) {
         $brain.idleDay = $today
-        Send-Brain @{ tipo='sentido'; que='ocioso'; curioso=($brain.novelty -ge .05 -and ($now-$brain.noveltyAt).TotalMinutes -lt 10) }
+        Send-Brain @{ tipo='sentido'; que='ocioso'; curioso=(-not $brain.curiosityStudy -and $brain.novelty -ge .05 -and ($now-$brain.noveltyAt).TotalMinutes -lt 10) }
     }
     if ($senses -and $senses.IdleSeconds -ge 1800 -and $brain.awayDay -ne $today) { $brain.awayDay = $today; Send-Brain @{ tipo='sentido'; que='ausente' } }
-    if ($brain.ready -and $senses -and $senses.IdleSeconds -ge 30 -and $senses.IdleSeconds -lt 90 -and
-        $brain.pauseDay -ne $today -and -not $q.thinking -and -not $brain.intentions.Count -and -not (Test-SlimeOpinionBusy)) {
-        $next=$rem | Where-Object { $_.status -eq 'scheduled' -and $_.due -gt $now -and $_.due -le $now.AddMinutes(30) } | Sort-Object due | Select-Object -First 1
-        $short=$q.tasks | Where-Object { -not $_.completed -and $_.adiadaAte -le $today -and $_.priority -eq 'Alta' -and $_.previsto -gt 0 -and $_.previsto -le 20 } | Select-Object -First 1
-        if ($next -or $short) {
-            $brain.pauseDay=$today
-            $pause=@{tipo='sentido';que='pausa';tarefa=[string]$short.text}
-            if ($next) { $pause.proximo=$next.due.ToString('HH:mm') }
-            Send-Brain $pause
-        }
-    }
     if ($brain.ready -and ($q.tasks -or $brain.agenda)) {
         # fica na máquina: só vai ao Claude em `privacidade aberto`
         $lembretes = @(Get-SlimePending $rem | ForEach-Object { '{0:yyyy-MM-dd HH:mm} {1}' -f $_.due, $_.text })
@@ -312,7 +459,7 @@ function Update-SlimeBrain {
         if ($sign -ne $brain.agenda) { $brain.agenda = $sign; Send-Brain @{ tipo='agenda'; lembretes=$lembretes; tarefas=$tarefas } }
     }
     $hidden = $cv.Visibility -eq 'Collapsed'
-    if ($hidden -ne $brain.hidden) { $brain.hidden = $hidden; Send-Brain @{ tipo='ajuste'; chave='escondido'; valor=$hidden } }
+    if ($hidden -ne $brain.hidden) { Clear-SlimeTalks; $brain.hidden = $hidden; Send-Brain @{ tipo='ajuste'; chave='escondido'; valor=$hidden } }
 }
 function Reset-SlimeWeather {
     $q.cityWeather = $null
@@ -438,25 +585,28 @@ function Send-SlimeTalk([string]$text, [string]$mode='conversa') {
     if (-not $brain.channel) { Say 'Sem o cérebro, não converso.' 220 1; return }
     $brain.asked++
     $message=@{ tipo='fala'; id="f$($brain.asked)"; texto=$text; modo=$mode }
-    if ($mode -eq 'local' -or ($mode -eq 'conversa' -and -not $q.claude)) {
-        $message.modo='local'
+    if ($mode -eq 'local' -or $mode -eq 'conversa') {
+        if (-not $q.claude) { $message.modo='local' }
         $message.contexto=Get-SlimeLocalContext
         $message.v=1
         $json=ConvertTo-Json -InputObject $message -Compress -Depth 5
         if ([Text.Encoding]::UTF8.GetByteCount($json) -ge 65535) { Say 'A agenda e as tarefas excedem o limite do canal. Consulte as listas diretamente.' 240 1; return }
     }
-    $q.thinking = $true
+    $brain.talks[$message.id]=$true
+    Set-SlimeThinking $true
     Send-Brain $message
 }
 function Show-SlimeAction($m) {
     if ($q.actionWindow) { $q.actionWindow.Close() }
     $type=if ($m.delegar) { 'delegar' } else { 'acao' }
+    $action=if ($m.rotina) { 'rotina_autorizar' } elseif ($m.confianca) { 'conceder' } else { 'confirmar' }
     if ($cv.Visibility -eq 'Collapsed' -or $q.quiet -or $q.dormindo) {
-        Send-Brain @{tipo=$type;acao='confirmar';id=$m.id;sim=$false}
+        Send-Brain @{tipo=$type;acao=$action;id=$m.id;sim=$false}
         return
     }
     $panel = [Windows.Window]::new()
     $panel.Title='Confirmar ação'; $panel.Width=460; $panel.SizeToContent='Height'
+    if ($m.rotina) { $panel.Title='Autorizar rotina de arquivos' }
     $panel.ShowActivated=$false; $panel.WindowStartupLocation='CenterScreen'
     $body=[Windows.Controls.StackPanel]::new(); $body.Margin=[Windows.Thickness]::new(16)
     $text=[Windows.Controls.TextBlock]::new(); $text.TextWrapping='Wrap'
@@ -468,15 +618,16 @@ function Show-SlimeAction($m) {
     $timer.Interval=[TimeSpan]::FromMinutes(10)
     $timer.Tag=$panel
     $timer.Add_Tick({ param($sender,$e) $sender.Tag.Close() })
-    $panel.Tag=@{tipo=$type;id=$m.id;sim=$false;timer=$timer;acao=$(if ($m.confianca) { 'conceder' } else { 'confirmar' })}
-    foreach ($label in 'Fazer','Não') {
+    $panel.Tag=@{tipo=$type;id=$m.id;sim=$false;timer=$timer;acao=$action}
+    $approve=if ($m.rotina) { 'Autorizar rotina' } else { 'Fazer' }
+    foreach ($label in $approve,'Não') {
         $button=[Windows.Controls.Button]::new()
         $button.Content=$label; $button.Margin=[Windows.Thickness]::new(0,12,10,0)
         $button.Padding=[Windows.Thickness]::new(15,6,15,6)
         $button.Add_Click({
             param($sender,$event)
             $window=[Windows.Window]::GetWindow($sender)
-            $window.Tag.sim=$sender.Content -eq 'Fazer' -and -not $q.quiet -and -not $q.dormindo -and $cv.Visibility -ne 'Collapsed'
+            $window.Tag.sim=$sender.Content -in 'Fazer','Autorizar rotina' -and -not $q.quiet -and -not $q.dormindo -and $cv.Visibility -ne 'Collapsed'
             $window.Close()
         })
         [void]$row.Children.Add($button)
@@ -526,6 +677,39 @@ function Invoke-SlimeGoogleAgenda([string]$action) {
 
 function Invoke-SlimeBrainCommand([string]$text) {
     $t = $text.Trim()
+    if ($t -match '^lembran[cç]as (da fam[ií]lia|do filho)$|^(compartilhar|revogar) lembran[cç]a ([1-9]\d{0,8})(?:\s+(\S+))?$') {
+        $command=$Matches[2]; $number=$Matches[3]; $topic=$Matches[4]
+        if (-not $brain.channel) { Say 'Preciso do cérebro local para isso.' 200 1 }
+        elseif (-not $command) {
+            $action=if ($Matches[1] -eq 'do filho') { 'consultar' } else { 'listar' }
+            Send-Brain @{tipo='linhagem';acao=$action}
+        } elseif (($command -eq 'compartilhar') -ne [bool]$topic) {
+            Say 'Use compartilhar lembrança 7 música ou revogar lembrança 7.' 280 1
+        } else {
+            Send-Brain @{tipo='linhagem';acao=$command;id=[int]$number;tema=$topic}
+        }
+        return $true
+    }
+    if ($t -match '^curiosidade\??$|^por\s*qu[eê] (?:a |essa )?curiosidade\??$') {
+        if ($brain.channel) { Send-Brain @{tipo='projetos';acao='curiosidade'} }
+        else { Say 'Preciso do cérebro local para isso.' 200 1 }
+        return $true
+    }
+    if ($t -match '^fim (?:da )?reuni[aã]o$') {
+        if ($brain.pauseStudy -and $brain.afterMeeting.left -and $q.observeWindow -and $q.observeTyping) {
+            $brain.afterMeeting.confirmed=$true
+            Say 'Marquei o fim desta reunião. Vou aguardar a próxima atividade.' 260 1
+        } else { Say 'Ainda não detectei uma saída de reunião para confirmar.' 220 1 }
+        return $true
+    }
+    if ($t -match '^(?:por\s*qu[eê] (?:a |essa )?pausa\??|projetos esquecer pausa)$') {
+        if (-not $brain.channel) { Say 'Preciso do cérebro local.' 200 1; return $true }
+        $action=if ($t -eq 'projetos esquecer pausa') {'apagar_pausa'} else {'motivo_pausa'}
+        $brain.pauseExplanation=''
+        if ($action -eq 'apagar_pausa') { $brain.pauseStudy=$false; $brain.afterMeeting=$null }
+        Send-Brain @{tipo='projetos';acao=$action}
+        return $true
+    }
     if ($t -match '^(delegar|mcp)\b') {
         if (-not $brain.channel) { Say 'Preciso do cérebro local.' 200 1; return $true }
         if ($t -eq 'delegar cancelar' -or $t -eq 'mcp revogar') {
@@ -574,9 +758,20 @@ function Invoke-SlimeBrainCommand([string]$text) {
             return $true
         }
         if ($Matches[1]) {
-            Send-Brain @{tipo='ajuste';chave='projetos';valor=($Matches[1] -eq 'on')}
-            Say 'Atualizei os projetos desta sessão e a preferência local do Refúgio.' 220 1
-        } elseif ($Matches[2]) { Send-Brain @{tipo='projetos';acao='veto';id=$Matches[2]} }
+            $brain.pauseStudy=$Matches[1] -eq 'on'
+            $brain.curiosityStudy=$brain.pauseStudy
+            $brain.localForecast=$null
+            $brain.wasAway=$false
+            $brain.lastHopStudy=[datetime]::MinValue
+            $brain.afterMeeting=$null
+            $brain.pauseExplanation=''
+            Send-Brain @{tipo='ajuste';chave='projetos';valor=$brain.pauseStudy}
+            Say $(if ($brain.curiosityStudy) { 'Projetos ligados. Digite curiosidade para ver o que estou investigando.' }
+                else { 'Pausei as investigações locais e os projetos desta sessão.' }) 260 1
+        } elseif ($Matches[2]) {
+            $brain.afterMeeting=$null
+            Send-Brain @{tipo='projetos';acao='veto';id=$Matches[2]}
+        }
         elseif ($Matches[3]) { Send-Brain @{tipo='projetos';acao='responder';id=$Matches[3];texto=$Matches[4]} }
         else { Send-Brain @{tipo='projetos';acao='listar'} }
         return $true
@@ -586,6 +781,23 @@ function Invoke-SlimeBrainCommand([string]$text) {
         $acao = if ($t -eq 'para') { $brain.experiment=$null; $brain.trial=$null; 'parar' }
                 elseif ($t -eq 'experimentos') { 'listar' } else { 'iniciar' }
         Send-Brain @{tipo='experimento';acao=$acao}
+        return $true
+    }
+    if ($t -match '^rotinas$|^rotina\s+(criar|prever|executar|revogar|desfazer)\s+(.+)$') {
+        if (-not $brain.channel) { Say 'Preciso do cérebro local para isso.' 200 1; return $true }
+        $verb=$Matches[1]; $argument=$Matches[2]
+        if ($q.actionWindow) { $q.actionWindow.Close() }
+        if ($verb -in 'prever','executar','desfazer' -and ($q.quiet -or $q.dormindo -or $cv.Visibility -eq 'Collapsed')) {
+            Say 'Deixe o Slime visível e acordado para usar a rotina.' 240 1
+            return $true
+        }
+        if (-not $verb) { Send-Brain @{tipo='acao';acao='rotina_listar'} }
+        elseif ($verb -eq 'criar' -and $argument -match '^([^|]+)\|([^|]+)\|\s*(\.\w+)\s*\|\s*(\d{1,2})\s*\|\s*(\d{1,2})$') {
+            Send-Brain @{tipo='acao';acao='rotina_propor';pasta=$Matches[1].Trim();subpasta=$Matches[2].Trim()
+                extensao=$Matches[3];limite=[int]$Matches[4];dias=[int]$Matches[5]}
+        } elseif ($verb -ne 'criar' -and $argument -match '^[a-f0-9]{8}$') {
+            Send-Brain @{tipo='acao';acao="rotina_$verb";id=$argument.ToLowerInvariant()}
+        } else { Say 'Use rotina criar pasta | subpasta | .pdf | limite diário | dias. Consulte rotinas.' 350 1 }
         return $true
     }
     if ($t -match '^confian[cç]a(?:\s+revogar\s+(.+))?$') {
@@ -620,12 +832,15 @@ function Invoke-SlimeBrainCommand([string]$text) {
                 Open-SlimeText 'Confirmar vigia' ("Vou acompanhar o texto desta página quando a internet estiver ligada.`n`n$url`n`nDigite vigiar sim ou vigiar não. A confirmação vale por 10 minutos.")
             }
         } elseif ($Matches[3]) {
-            Send-Brain @{tipo='vigias';acao='remover';url=$Matches[3].Trim()}
+            $url=$Matches[3].Trim()
+            Revoke-SlimeIntention 'vigia' $url
+            Send-Brain @{tipo='vigias';acao='remover';url=$url}
         } elseif ($Matches[2]) {
             $request = $brain.watchRequest
             $brain.watchRequest = $null
             if ($Matches[2] -ne 'sim') { Say 'Vigia cancelado.' 160 1 }
             elseif ($request -and $request.until -gt [DateTime]::Now) {
+                $brain.revokedWatches=@($brain.revokedWatches | Where-Object { $_ -cne $request.url })
                 Send-Brain @{tipo='vigias';acao='adicionar';url=$request.url}
                 $brain.watchAt = [DateTime]::MinValue
             } else { Say 'A confirmação venceu. Informe o endereço de novo.' 200 1 }
@@ -683,8 +898,10 @@ function Invoke-SlimeBrainCommand([string]$text) {
         return $true
     }
     if ($t -match '^(claude|internet)\s+(on|off)$') {
-        $key = $Matches[1].ToLower(); $on = $Matches[2] -eq 'on'; $q[$key] = $on
-        if ($key -eq 'internet') { Reset-SlimeWeather; if (-not $on) { Clear-SlimeGoogleAgenda } }
+        $key = $Matches[1].ToLower(); $on = $Matches[2] -eq 'on'
+        if ($key -eq 'claude' -and $q.claude -ne $on) { Clear-SlimeTalks }
+        $q[$key] = $on
+        if ($key -eq 'internet') { Reset-SlimeWeather; $brain.watchAt=[datetime]::MinValue; if (-not $on) { Clear-SlimeGoogleAgenda; Revoke-SlimeIntention 'vigia' } }
         Send-Brain @{ tipo='ajuste'; chave=$key; valor=$on }
         $text = "$key $(if ($on) { 'ligado' } else { 'desligado' })."
         if ($key -eq 'claude' -and $on) {
@@ -698,6 +915,7 @@ function Invoke-SlimeBrainCommand([string]$text) {
         return $true
     }
     if ($t -match '^privacidade\s+(fechado|resumo|aberto)$') {
+        if ($q.privacidade -ne $Matches[1]) { Clear-SlimeTalks }
         $q.privacidade = $Matches[1].ToLower(); Send-Brain @{ tipo='ajuste'; chave='privacidade'; valor=$q.privacidade }
         Save-State; Say "Privacidade: $($q.privacidade)." 200; return $true
     }
@@ -725,7 +943,7 @@ function Invoke-SlimeBrainCommand([string]$text) {
     # `?` na frente ou no fim é conversa, antes de tentar virar lembrete
     if ($t -match '^\?\s*(.+)$') { Send-SlimeTalk $Matches[1]; return $true }
     if ($t -match '^local\s+(.+)$') { Send-SlimeTalk $Matches[1] 'local'; return $true }
-    if ($t.EndsWith('?') -or $t -match '^(?:lembre que|lembra que|guarde que|memorize que)\s+') { Send-SlimeTalk $t; return $true }
+    if ($t.Contains('?') -or $t -match '^(?:lembre que|lembra que|guarde que|memorize que)\s+') { Send-SlimeTalk $t; return $true }
     if ($t -match '^dorme$') { Set-SlimeBrainSleep $true; Say 'Cérebro dormindo. O corpo continua.' 240; return $true }
     if ($t -match '^acorda$') { Set-SlimeBrainSleep $false; Say 'Acordado. Infelizmente, lembro de tudo.' 240; return $true }
     $false

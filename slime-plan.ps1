@@ -1,9 +1,98 @@
-﻿function Get-SlimePlanSnapshot {
+﻿function Get-SlimePlanState {
     $notes=if ([IO.File]::Exists($notesFile)) { [IO.File]::ReadAllText($notesFile) } else { '' }
     if ($q.notesEditor -and $q.notesEditor.Text -cne $notes) { throw 'Salve o caderno primeiro.' }
-    $tasks=ConvertTo-Json -InputObject @($q.tasks) -Depth 5 -Compress
     $events=@($rem | ForEach-Object { Get-SlimeReminderVersion $_ })
-    Get-SlimeNoteDigest (ConvertTo-Json -InputObject @($notes,$tasks,$events,$q.taskManual) -Compress)
+    $saved=@(Read-SlimeData $remFile ${function:ConvertFrom-SlimeReminders} | ForEach-Object { Get-SlimeReminderVersion $_ })
+    if (($saved -join "`n") -cne ($events -join "`n")) { throw 'A agenda mudou no disco. Confira antes de continuar.' }
+    if ([IO.File]::Exists($stateFile)) {
+        $disk=Read-SlimeData $stateFile ${function:ConvertFrom-SlimeState}
+        $tasks=ConvertTo-Json -InputObject @($q.tasks) -Depth 5 -Compress
+        if ($disk.tasks -and $disk.tasks -cne $tasks) { throw 'As tarefas mudaram no disco.' }
+        if ($disk.ContainsKey('taskManual') -and ($disk.taskManual -eq '1') -ne [bool]$q.taskManual) {
+            throw 'A ordem das tarefas mudou no disco.'
+        }
+    }
+    @{notes=$notes;tasks=@($q.tasks);events=$events;manual=[bool]$q.taskManual}
+}
+
+function Get-SlimePlanSnapshot($state) {
+    if (-not $state) { $state=Get-SlimePlanState }
+    $tasks=ConvertTo-Json -InputObject $state.tasks -Depth 5 -Compress
+    Get-SlimeNoteDigest (ConvertTo-Json -InputObject @($state.notes,$tasks,$state.events,$state.manual) -Compress)
+}
+
+function Get-SlimePlanPath { Join-Path $brainFolder 'dados\desfazer\plano-pendente.json' }
+
+function Save-SlimePlanJournal($journal) {
+    $path=Get-SlimePlanPath
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+    Write-SlimeFile $path (ConvertTo-Json -InputObject $journal -Depth 7 -Compress)
+}
+
+function New-SlimePlanJournal($plan) {
+    $state=Get-SlimePlanState
+    $journal=@{version=1;id=[guid]::NewGuid().ToString('N');intent=$plan.intent;steps=@()}
+    foreach ($step in $plan.steps) {
+        $entry=@{id=[guid]::NewGuid().ToString('N');kind=$step.kind;text=$step.text;status='pending'
+            before=Get-SlimePlanSnapshot $state}
+        switch ($step.kind) {
+            draft {
+                if ($state.notes) { $state.notes+=[Environment]::NewLine }
+                $state.notes+=$step.text
+            }
+            reminder {
+                $item=New-SlimeReminder $step.due $step.text 'scheduled' 'none'
+                $item.minutes=$step.minutes
+                $entry.due=$step.due.Ticks; $entry.minutes=$step.minutes; $entry.reminder=$item.id
+                $state.events+=@(Get-SlimeReminderVersion $item)
+            }
+            sort {
+                $entry.ids=@($step.ids)
+                $state.tasks=@(foreach ($id in $entry.ids) { Get-SlimeTaskById $id })
+                $state.manual=$true
+            }
+            default { throw 'Ação inválida.' }
+        }
+        $entry.after=Get-SlimePlanSnapshot $state
+        if ($entry.before -ceq $entry.after) { throw 'O passo não altera o estado.' }
+        $journal.steps+=@($entry)
+    }
+    $journal
+}
+
+function Get-SlimePlanRecovery {
+    $path=Get-SlimePlanPath
+    if (-not [IO.File]::Exists($path)) { return }
+    $journal=ConvertFrom-Json ([IO.File]::ReadAllText($path)) -ErrorAction Stop
+    if ($journal.version -ne 1 -or $journal.id -notmatch '^[a-f0-9]{32}$' -or -not $journal.steps.Count) {
+        throw 'Registro de plano inválido. Confira os dados antes de descartar.'
+    }
+    $snapshot=Get-SlimePlanSnapshot
+    $done=0
+    $expected=$journal.steps[0].before
+    for ($i=0;$i -lt $journal.steps.Count;$i++) {
+        $entry=$journal.steps[$i]
+        if ($entry.id -notmatch '^[a-f0-9]{32}$' -or $entry.kind -notin 'draft','reminder','sort' -or
+            $entry.status -notin 'pending','writing','done' -or $entry.before -cne $expected) {
+            throw 'Registro de plano inválido.'
+        }
+        if ($entry.status -eq 'done' -or ($entry.status -eq 'writing' -and $entry.after -ceq $snapshot)) {
+            if ($done -ne $i) { throw 'Sequência de passos inválida.' }
+            $entry.status='done'
+            $done++
+        }
+        $expected=$entry.after
+    }
+    $expected=if ($done) { $journal.steps[$done-1].after } else { $journal.steps[0].before }
+    if ($snapshot -cne $expected) { throw 'O caderno, a agenda ou as tarefas mudaram. Preservei os dados. Confira o plano antes de descartar.' }
+    $lines=@("Plano $($journal.id) · $done de $($journal.steps.Count) confirmado(s)")
+    foreach ($entry in $journal.steps) {
+        $label=if ($entry.status -eq 'done') { 'Confirmado' } else { 'Pendente' }
+        $when=if ($entry.kind -eq 'reminder') { [datetime]::new([long]$entry.due).ToString('dd/MM HH:mm')+' · ' } else { '' }
+        $lines+="$label · $when$($entry.text)"
+    }
+    @{journal=$journal;done=$done;preview=($lines -join [Environment]::NewLine);snapshot=$snapshot
+        expires=[datetime]::Now.AddMinutes(10);used=$false;recovery=$true;digest=Get-SlimeNoteDigest ([IO.File]::ReadAllText($path))}
 }
 
 function New-SlimePlan([string]$text, [datetime]$now=[datetime]::Now) {
@@ -68,7 +157,7 @@ function New-SlimePlan([string]$text, [datetime]$now=[datetime]::Now) {
     if ($skipped.Count) { $lines+='Sem horário ou estimativa · '+($skipped -join ', ') }
     $preview=$lines -join [Environment]::NewLine
     if ($preview.Length -gt 2500) { throw 'Divida o plano em partes menores para revisar todos os passos.' }
-    @{steps=$steps;preview=$preview;expires=$now.AddMinutes(10);snapshot=Get-SlimePlanSnapshot;used=$false}
+    @{steps=$steps;intent=$text;preview=$preview;expires=$now.AddMinutes(10);snapshot=Get-SlimePlanSnapshot;used=$false}
 }
 
 function Invoke-SlimePlan($plan) {
@@ -76,41 +165,77 @@ function Invoke-SlimePlan($plan) {
     $plan.used=$true
     if ($q.quiet -or $q.dormindo -or $brain.hidden -or $cv.Visibility -eq 'Collapsed') { throw 'Volte ao modo normal para executar.' }
     if ((Get-SlimePlanSnapshot) -cne $plan.snapshot) { throw 'Os dados mudaram. Gere outra prévia.' }
-    if (@($plan.steps | Where-Object { $_.kind -eq 'reminder' -and $_.due -le [datetime]::Now }).Count) { throw 'Um horário já passou. Gere outra prévia.' }
-    $done=0
+    $path=Get-SlimePlanPath
+    if ($plan.recovery) {
+        if ((Get-SlimeNoteDigest ([IO.File]::ReadAllText($path))) -cne $plan.digest) { throw 'O plano mudou. Confira a nova prévia.' }
+        $journal=$plan.journal
+        $done=$plan.done
+    } else {
+        if ([IO.File]::Exists($path)) { throw 'Há um plano interrompido. Use plano pendente, plano retomar ou plano descartar.' }
+        $journal=New-SlimePlanJournal $plan
+        $done=0
+    }
+    foreach ($step in $journal.steps) {
+        if ($step.status -ne 'done' -and $step.kind -eq 'reminder' -and [long]$step.due -le [datetime]::Now.Ticks) {
+            throw 'Um horário já passou. Confira o plano antes de criar outra prévia.'
+        }
+    }
+    Save-SlimePlanJournal $journal
     try {
-        foreach ($step in $plan.steps) {
+        foreach ($step in $journal.steps) {
+            if ($step.status -eq 'done') { continue }
+            if ((Get-SlimePlanSnapshot) -cne $step.before) { throw 'Os dados mudaram antes da gravação.' }
+            if ($step.status -eq 'writing') { Remove-SlimeUnusedUndo $step.id }
+            $step.status='writing'
+            Save-SlimePlanJournal $journal
             switch ($step.kind) {
-                draft {
-                    Save-SlimeDraft $step.text
-                    if (-not [IO.File]::ReadAllText($notesFile).EndsWith($step.text,[StringComparison]::Ordinal)) { throw 'Rascunho não confirmado.' }
-                }
+                draft { Save-SlimeDraft $step.text $step.id }
                 reminder {
-                    Add-Rem $step.due $step.text 'none' $step.minutes
-                    $saved=@(Read-SlimeData $remFile ${function:ConvertFrom-SlimeReminders})
-                    if ($saved[-1].id -ne $rem[-1].id -or (Get-SlimeReminderVersion $saved[-1]) -cne (Get-SlimeReminderVersion $rem[-1])) { throw 'Lembrete não confirmado.' }
+                    Add-Rem ([datetime]::new([long]$step.due)) $step.text 'none' $step.minutes -Id $step.reminder -PlanStep $step.id
                 }
                 sort {
-                    $path=Save-SlimeUndo ordenar_tarefas (Get-SlimeTaskOrder) $step.ids
-                    try { Set-SlimeTaskOrder $step.ids $true } catch { [IO.File]::Delete($path); throw }
-                    $saved=Read-SlimeData $stateFile ${function:ConvertFrom-SlimeState}
-                    $tasks=ConvertFrom-Json $saved.tasks -ErrorAction Stop
-                    if (($tasks.id -join ',') -ne ($step.ids -join ',')) { throw 'Ordem não confirmada.' }
+                    $undo=Save-SlimeUndo ordenar_tarefas (Get-SlimeTaskOrder) $step.ids $step.id
+                    try { Set-SlimeTaskOrder $step.ids $true } catch { [IO.File]::Delete($undo); throw }
                 }
                 default { throw 'Ação inválida.' }
             }
+            if ((Get-SlimePlanSnapshot) -cne $step.after) { throw 'O estado gravado não corresponde à prévia.' }
+            $step.status='done'
             $done++
+            Save-SlimePlanJournal $journal
         }
+        [IO.File]::Delete($path)
     } catch {
-        throw "Interrompi no passo $($done+1). $done confirmado(s). $($_.Exception.Message) Confira o histórico antes de repetir."
+        throw "Interrompi no passo $($done+1). $done confirmado(s). $($_.Exception.Message) Use plano pendente."
     }
     "$done passo(s) confirmado(s). Use desfaz para reverter um por vez."
 }
 
 function Show-SlimePlan([string]$text) {
     try {
-        $plan=New-SlimePlan $text
-        $message=$plan.preview+[Environment]::NewLine*2+'Executar estes passos em ordem? Cada passo pode ser desfeito separadamente.'
+        $path=Get-SlimePlanPath
+        if ($text -eq 'plano descartar') {
+            if (-not [IO.File]::Exists($path)) { Say 'Nenhum plano interrompido.' 180 1; return }
+            if ([Windows.MessageBox]::Show('Descartar a retomada e manter os passos já gravados?', 'Plano do Slime','YesNo','Question','No') -eq 'Yes') {
+                [IO.File]::Delete($path)
+                Say 'Retomada descartada.' 180 1
+            }
+            return
+        }
+        if ($text -in 'plano pendente','plano retomar') {
+            $plan=Get-SlimePlanRecovery
+            if (-not $plan) { Say 'Nenhum plano interrompido.' 180 1; return }
+            if ($text -eq 'plano pendente') {
+                Open-SlimeText 'Plano interrompido' ($plan.preview+"`n`nUse plano retomar ou plano descartar.")
+                return
+            }
+            $question='Retomar somente os passos pendentes?'
+        } else {
+            if ([IO.File]::Exists($path)) { throw 'Há um plano interrompido. Use plano pendente.' }
+            $plan=New-SlimePlan $text
+            $question='Executar estes passos em ordem? Cada passo pode ser desfeito separadamente.'
+        }
+        $message=$plan.preview+[Environment]::NewLine*2+$question
         if ([Windows.MessageBox]::Show($message,'Plano do Slime','YesNo','Question','No') -ne 'Yes') { return }
         Say (Invoke-SlimePlan $plan) 350 1
     } catch { Say $_.Exception.Message 400 1 }

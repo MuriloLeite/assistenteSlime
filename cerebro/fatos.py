@@ -70,9 +70,15 @@ class Fatos:
             self.banco.executar('update fatos set usado_em=? where id=?', (self.hoje().isoformat(), id))
 
     def corrigir(self, id, texto):
-        linha = self.banco.executar('select assunto from fatos where id=?', (id,)).fetchone()
-        self.banco.executar('update fatos set ate=? where id=?', (self.hoje().isoformat(), id))
-        return self.anotar(texto, linha[0] if linha else 'voce', 'disse')
+        from linhagem import seguro
+        with self.banco.transacao() as con:
+            linha = con.execute('select assunto from fatos where id=? and ate is null', (id,)).fetchone()
+            if not linha:
+                return
+            con.execute('update fatos set ate=? where id=?', (self.hoje().isoformat(), id))
+            novo = self.anotar(texto, linha[0], 'disse')
+            self.banco.atualizar_referencias(con, id, novo if seguro(texto) else None)
+            return novo
 
     def historico(self):
         return self.banco.executar('select id,texto,desde,ate from fatos order by id').fetchall()

@@ -12,6 +12,7 @@ from vigias import Vigias, ler, resolver
 class TesteVigias(unittest.TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
+        self.pasta = pasta.name
         self.addCleanup(pasta.cleanup)
         self.banco = Banco(pasta.name)
         self.addCleanup(self.banco.fechar)
@@ -56,6 +57,64 @@ class TesteVigias(unittest.TestCase):
         self.assertFalse(self.avisos)
         self.conferir()
         self.assertEqual(len(self.avisos), 1)
+
+    def test_interrupcao_entre_gravacao_e_exibicao(self):
+        self.vigias.adicionar(self.url)
+        self.portao.ajustar('internet', True)
+        self.conferir()
+        self.pagina = 'Mudou'
+        with self.assertRaises(InterruptedError):
+            self.vigias.verificar(lambda *args, **kw: self.falha_envio())
+        anterior = self.vigias.lista()[0]
+        self.banco.fechar()
+        self.banco = Banco(self.pasta)
+        self.addCleanup(self.banco.fechar)
+        self.vigias = Vigias(self.banco, self.portao, self.buscar, lambda: self.agora)
+        self.agora += datetime.timedelta(minutes=15)
+        self.vigias.buscar = self.falha_envio
+        self.vigias.verificar(lambda tipo, **msg: self.avisos.append(msg))
+        self.assertEqual(self.avisos[0]['id'], anterior['aviso']['id'])
+        self.assertEqual(self.avisos[0]['validade'], 2700)
+        self.assertEqual(self.vigias.lista()[0]['assinatura'], anterior['assinatura'])
+        self.vigias.reagir(dict(id='outro', como='entregue'))
+        self.vigias.reagir(dict(id=self.avisos[0]['id'], como='segurada'))
+        self.assertIn('aviso', self.vigias.lista()[0])
+        self.vigias.verificar(lambda tipo, **msg: self.avisos.append(msg))
+        self.assertEqual(len(self.avisos), 1)
+        self.vigias.reagir(dict(id=self.avisos[0]['id'], como='entregue'))
+        self.assertNotIn('aviso', self.vigias.lista()[0])
+        self.vigias = Vigias(self.banco, self.portao, self.buscar, lambda: self.agora)
+        self.vigias.verificar(lambda tipo, **msg: self.avisos.append(msg))
+        self.assertEqual(len(self.avisos), 1)
+
+    def falha_envio(self, *args):
+        raise InterruptedError()
+
+    def test_revogacao_validade_e_reenvio(self):
+        self.vigias.adicionar(self.url)
+        self.portao.ajustar('internet', True)
+        self.conferir()
+        self.pagina = 'Mudou'
+        self.conferir()
+        id = self.avisos[0]['id']
+        self.agora -= datetime.timedelta(minutes=30)
+        self.vigias.reagir(dict(id=id, como='adiada'))
+        self.portao.ajustar('internet', False)
+        self.vigias.verificar(lambda tipo, **msg: self.avisos.append(msg))
+        self.assertEqual(len(self.avisos), 1)
+        self.portao.ajustar('internet', True)
+        self.vigias.verificar(lambda tipo, **msg: self.avisos.append(msg))
+        self.assertEqual(self.avisos[1]['id'], id)
+        self.vigias.receber({'acao': 'remover', 'url': self.url}, lambda *a, **kw: None)
+        self.assertEqual(self.vigias.lista(), [])
+        self.vigias.adicionar(self.url)
+        self.agora += datetime.timedelta(minutes=30)
+        self.conferir()
+        self.pagina = 'Outra mudança'
+        self.conferir()
+        self.conferir()
+        self.assertEqual(len(self.avisos), 3)
+        self.assertNotIn('aviso', self.vigias.lista()[0])
 
     def test_pausa(self):
         self.vigias.adicionar(self.url)

@@ -18,6 +18,8 @@
         routine = ''
         goals = ''
         stories = ''
+        pauseIntentions = ''
+        workshop = ''
         investigate = $true
     }
     if ($json) {
@@ -335,6 +337,7 @@ function Add-SlimeBranch($panel, $branch, [string]$status) {
     [void]$info.Children.Add((New-SlimeLabel "Geração $($branch.Generation) · $status" 14 '#30253E' $true))
     [void]$info.Children.Add((New-SlimeLabel $branch.Traits 13 '#426955'))
     if ($branch.Phrase) { [void]$info.Children.Add((New-SlimeLabel ('“' + $branch.Phrase + '”') 13 '#60516F')) }
+    if ($branch.Comparison) { [void]$info.Children.Add((New-SlimeLabel $branch.Comparison 12 '#514167')) }
     [void]$card.Children.Add($info)
     [void]$row.Children.Add((New-SlimeCard $card '#E8F3EA'))
     [void]$panel.Children.Add($row)
@@ -342,7 +345,7 @@ function Add-SlimeBranch($panel, $branch, [string]$status) {
 
 function Update-SlimeLineageTree($ui) {
     if (-not $ui.lineage) { return }
-    $key="$($mind.Gen):$($mind.Child.Phrase):$($night.Family.Days):$($brain.familyFacts):$($brain.familyOpinions):$(Get-SlimeTraditions)"
+    $key="$($mind.Gen):$($mind.Child.Phrase):$($night.Family.Samples):$($night.Family.CurrentSamples):$($brain.familyFacts):$($brain.familyOpinions):$(Get-SlimeTraditions)"
     if ($key -eq $ui.lineageKey) { return }
     $ui.lineageKey=$key
     $panel=$ui.lineage
@@ -366,6 +369,7 @@ function Update-SlimeLineageTree($ui) {
     if ($mind.Child) {
         $branch=[SlimeBranch]::new()
         $branch.Generation=$mind.Gen+1; $branch.Genome=$mind.Child.G; $branch.Phrase=$mind.Child.Phrase
+        $branch.Comparison=$night.Family.Report
         $days=[int]$night.Family.Days
         $period=if ($days -eq 1) { '1 dia avaliado' } else { "$days dias avaliados" }
         Add-SlimeBranch $panel $branch "Ativo · $period"
@@ -483,6 +487,7 @@ function Refresh-World {
     if (-not $q.worldWindow) { return }
     $ui=$q.worldUI
     if ($ui.sites) { Update-SlimeRefugePanel $ui }
+    if ($ui.crops) { Update-SlimeWorkshopPanel $ui }
     Update-SlimeLineageTree $ui
     $today=[DateTime]::Today.ToString('yyyyMMdd')
     $focus=if ($q.world.focusDay -eq $today) { $q.world.focusMinutes } else {0}
@@ -560,9 +565,16 @@ function Open-World {
         @{art=$art; status=$status}
     })
     $ui.lineage=[Windows.Controls.StackPanel]::new()
-    foreach ($section in @(@('Abrigo',$shelter),@('Jardim',$garden),@('Álbum',$album),@('Mochila',$bag),@('Linhagem',$ui.lineage))) {
+    $sections=@(@('Abrigo',$shelter),@('Jardim',$garden),@('Álbum',$album),@('Mochila',$bag),@('Linhagem',$ui.lineage))
+    if ($q.workshop) {
+        $sections+=,@('Horta',(New-SlimeWorkshopPanel $ui $false))
+        $sections+=,@('Laboratório',(New-SlimeWorkshopPanel $ui $true))
+    }
+    foreach ($section in $sections) {
         $tab=[Windows.Controls.TabItem]::new(); $tab.Header=$section[0]
         if ($section[1] -eq $ui.lineage) { $ui.lineageTab=$tab }
+        if ($section[0] -eq 'Horta') { $ui.cropTab=$tab }
+        if ($section[0] -eq 'Laboratório') { $ui.labTab=$tab }
         $scroll=[Windows.Controls.ScrollViewer]::new(); $scroll.VerticalScrollBarVisibility='Auto'
         $scroll.Padding=[Windows.Thickness]::new(12); $scroll.Content=$section[1]
         $tab.Content=$scroll; [void]$tabs.Items.Add($tab)

@@ -135,15 +135,43 @@ class TesteConversa(unittest.TestCase):
 
     def test_ferramenta_cria_lembrete_e_para_em_6_voltas(self):
         c = self.conversa(ferramenta('criar_lembrete', {'texto': 'ligar', 'quando': '2026-03-02 09:00'}), texto('Marcado.'))
-        c.responder(1, 'me lembra de ligar', 'conversa')
+        c.responder(1, 'me lembra de ligar amanhã às 9h', 'conversa')
         pedido = [c for t, c in self.enviados if t == 'intencao' and c['quer'] == 'criar_lembrete']
         self.assertEqual((pedido[0]['texto'], pedido[0]['quando']), ('ligar', '2026-03-02 09:00'))
-        self.assertEqual(self.ditas(), ['Marcado.'])
+        self.assertEqual(self.ditas(), [])
+        self.assertEqual(len(self.claude.pedidos), 1)
         self.enviados.clear()
         c = self.conversa(*[ferramenta('lembrar', {'busca': 'x'}) for _ in range(20)])
         c.responder(2, 'laço', 'conversa')
         self.assertEqual(len(self.claude.pedidos), 6)
         self.assertEqual(len(self.ditas()), 1)
+
+    def test_pergunta_e_ambiguidades_nao_agendam(self):
+        proposta = ferramenta('criar_lembrete', {'texto': 'ligar', 'quando': '2026-03-02 09:00'})
+        for frase in ('Que horas amanhã às 9h?', 'me lembra de ligar', 'me lembra amanhã às 9h ou 10h',
+                      'me lembra de ligar hoje às 9h', 'me lembra de ligar amanhã às 9h?'):
+            self.enviados.clear()
+            c = self.conversa(proposta)
+            c.responder(1, frase, 'conversa')
+            self.assertEqual(len(self.ditas()), 1)
+            self.assertTrue(self.ditas()[0].endswith('?'))
+            self.assertFalse(c._pendentes)
+
+    def test_resultados_independentes_fora_de_ordem(self):
+        c = self.conversa(*(ferramenta('criar_lembrete', {'texto': tarefa, 'quando': '2026-03-02 09:00'})
+                            for tarefa in ('ligar', 'estudar')))
+        for i, tarefa in enumerate(('ligar', 'estudar')):
+            c.responder(i, f'me lembra de {tarefa} amanhã às 9h', 'conversa')
+        a, b = [m for t, m in self.enviados if t == 'intencao']
+        self.assertNotEqual(a['id'], b['id'])
+        self.assertEqual((a['pedido'], b['pedido']), (0, 1))
+        c._nova()
+        self.assertFalse(c.resultado_lembrete(dict(b, pedido=0, como='salvo', lembrete='id')))
+        self.assertFalse(c.resultado_lembrete(dict(b, como='salvo')))
+        self.assertTrue(c.resultado_lembrete(dict(b, como='salvo', lembrete='id')))
+        self.assertFalse(c.resultado_lembrete(dict(b, como='salvo', lembrete='id')))
+        self.assertTrue(c.resultado_lembrete(dict(a, como='falhou')))
+        self.assertEqual(self.ditas(), [])
 
     def test_memoria_lista_corrige_e_esquece_mostrando(self):
         self.fatos.anotar('o carro é azul', 'voce', 'disse')

@@ -1,6 +1,8 @@
 """vida.db: tabelas, migração, cópias diárias e recuperação."""
 import datetime
 import glob
+import json
+from contextlib import contextmanager
 import logging
 import os
 import shutil
@@ -107,6 +109,38 @@ class Banco:
         with self._trava:
             return self.db.execute(sql, params)
 
+    @contextmanager
+    def transacao(self):
+        with self._trava:
+            self.db.execute('begin')
+            try:
+                yield self.db
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+
+    @staticmethod
+    def atualizar_referencias(con, antigo, novo=None):
+        # A chave inteira do SQLite pode ser reutilizada depois de apagar um fato.
+        for chave in ('linhagem:marcas', 'linhagem:filho'):
+            linha = con.execute('select valor from estado where chave=?', (chave,)).fetchone()
+            if not linha:
+                continue
+            dados = json.loads(linha[0])
+            if chave == 'linhagem:marcas':
+                if str(antigo) not in dados:
+                    continue
+                marca = dados.pop(str(antigo))
+                if novo is not None:
+                    dados.setdefault(str(novo), marca)
+            else:
+                if antigo not in dados['fatos']:
+                    continue
+                dados['fatos'] = list(dict.fromkeys(novo if i == antigo else i for i in dados['fatos']
+                                                    if i != antigo or novo is not None))
+            con.execute('update estado set valor=? where chave=?', (json.dumps(dados), chave))
+
     def copiar(self, hoje):
         destino = os.path.join(self.copias, f'vida-{hoje.isoformat()}.db')
         with self._trava:
@@ -127,7 +161,10 @@ class Banco:
                 con = sqlite3.connect(caminho, isolation_level=None)
                 try:
                     con.execute('pragma secure_delete=on')
+                    con.execute('begin')
+                    self.atualizar_referencias(con, id)
                     con.execute('delete from fatos where id=?', (id,))
+                    con.commit()
                     con.execute("insert into fatos_busca(fatos_busca) values('optimize')")
                     con.execute('vacuum')
                 finally:

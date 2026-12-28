@@ -48,6 +48,47 @@ try {
     Undo
     Undo
     if ($rem.Count -or $q.tasks[0].text -ne 'Baixa' -or [IO.File]::ReadAllText($notesFile) -ne 'Original') { throw 'Desfazer plano' }
+    $plan=New-SlimePlan 'plano lembrete amanhã às 14h Ligar; rascunho Preparar; ordenar tarefas'
+    $journal=New-SlimePlanJournal $plan
+    $entry=$journal.steps[0]
+    $entry.status='writing'
+    Save-SlimePlanJournal $journal
+    $item=New-SlimeReminder ([datetime]::new([long]$entry.due)) $entry.text 'scheduled' 'none'
+    $item.id=$entry.reminder
+    [void](Save-SlimeUndo criar_lembrete $item.id (Get-SlimeReminderVersion $item) $entry.id)
+    $recovery=Get-SlimePlanRecovery
+    if ($recovery.done -ne 0 -or $rem.Count -or $recovery.preview -notmatch 'Pendente') { throw 'Interrupção antes da gravação' }
+    $answer=Invoke-SlimePlan $recovery
+    if ($rem.Count -ne 1 -or $rem[0].id -ne $entry.reminder -or @(Get-SlimeUndo).Count -ne 3 -or (Test-Path (Get-SlimePlanPath))) { throw 'Retomada anterior à gravação' }
+    Undo
+    Undo
+    Undo
+    $plan=New-SlimePlan 'plano lembrete amanhã às 14h Ligar; rascunho Preparar'
+    $journal=New-SlimePlanJournal $plan
+    $entry=$journal.steps[0]
+    $entry.status='writing'
+    Save-SlimePlanJournal $journal
+    Add-Rem ([datetime]::new([long]$entry.due)) $entry.text 'none' $entry.minutes -Id $entry.reminder -PlanStep $entry.id
+    $rem=[Collections.ArrayList]@(Read-SlimeData $remFile ${function:ConvertFrom-SlimeReminders})
+    $recovery=Get-SlimePlanRecovery
+    if ($recovery.done -ne 1 -or $recovery.preview -notmatch 'Confirmado' -or $rem.Count -ne 1) { throw 'Interrupção após gravar' }
+    $answer=Invoke-SlimePlan $recovery
+    if ($rem.Count -ne 1 -or @(Get-SlimeUndo).Count -ne 2 -or (Test-Path (Get-SlimePlanPath))) { throw 'Lembrete duplicado' }
+    Undo
+    Undo
+    $plan=New-SlimePlan 'plano rascunho Primeiro; lembrete amanhã às 14h Ligar'
+    $journal=New-SlimePlanJournal $plan
+    $journal.steps[0].status='writing'
+    Save-SlimePlanJournal $journal
+    Save-SlimeDraft 'Primeiro' $journal.steps[0].id
+    $recovery=Get-SlimePlanRecovery
+    Write-SlimeFile $notesFile 'Alteração externa'
+    $failed=$false
+    try { Invoke-SlimePlan $recovery } catch { $failed=$true }
+    if (-not $failed -or $rem.Count -or [IO.File]::ReadAllText($notesFile) -cne 'Alteração externa') { throw 'Caderno externo' }
+    [IO.File]::Delete((Get-SlimePlanPath))
+    [IO.File]::Delete((Get-SlimeUndo | Select-Object -First 1).FullName)
+    Write-SlimeFile $notesFile 'Original'
     $future=[datetime]::Today.AddDays(1).AddHours(10)
     Add-Rem $future.Date.AddHours(12) 'Reunião' 'none' 45
     $plan=New-SlimePlan 'organize minha tarde' $future
@@ -56,12 +97,40 @@ try {
     try { New-SlimePlan 'plano lembrete amanhã às 12h reunião; rascunho teste' } catch { $failed=$true }
     if (-not $failed) { throw 'Sobreposição' }
     $q.tasks[0].previsto=6
+    Save-State
     $failed=$false
     try { Invoke-SlimePlan $plan } catch { $failed=$true }
     if (-not $failed -or $rem.Count -ne 1) { throw 'Prévia desatualizada' }
     Undo
+    $brain.intentions.Clear()
+    foreach ($phrase in 'me lembra de ligar','me lembra de ligar amanhã às 9h ou 10h','me lembra amanhã às 9h','me lembra de ligar amanhã às 9h e às 10h') {
+        Run-Cmd $phrase
+        if ($rem.Count -or $result -notmatch '\?$') { throw "Pedido ambíguo $phrase" }
+    }
+    $one=@{id='p1';pedido='f1';quer='criar_lembrete';texto='Ligar';quando='2030-01-02 09:00'}
+    $two=@{id='p2';pedido='f2';quer='criar_lembrete';texto='Estudar';quando=$one.quando}
+    Receive-SlimeIntention $one
+    $first=$sent
+    Receive-SlimeIntention $two
+    Receive-SlimeIntention $one
+    $stored=@(Read-SlimeData $remFile ${function:ConvertFrom-SlimeReminders})
+    if ($stored.Count -ne 2 -or $brain.intentions.Count -ne 2 -or $first.pedido -ne 'f1' -or $sent.pedido -ne 'f2' -or
+        $first.lembrete -ne $stored[0].id -or $sent.lembrete -ne $stored[1].id -or $first.lembrete -eq $sent.lembrete) {
+        throw 'Resultados dos dois pedidos ou repetição da proposta'
+    }
+    Undo
+    Undo
+    $brain.intentions.Clear()
+    function Save-Rem {}
+    Receive-SlimeIntention @{id='p3';pedido='f3';quer='criar_lembrete';texto='Teste';quando=$one.quando}
+    if ($sent.como -ne 'falhou' -or $sent.lembrete -or $brain.intentions[0].text -match 'salvo') { throw 'Arquivo sem registro' }
+    if ($rem.Count) { throw 'Lembrete sem registro ficou em memória' }
     $plan=New-SlimePlan 'plano rascunho Primeiro; lembrete amanhã às 14h Ligação; ordenar tarefas'
     function Save-Rem { throw 'Disco cheio' }
+    Run-Cmd '15 reunião'
+    if ($result -notmatch 'confirmar' -or $rem.Count) { throw 'Confirmação indevida no comando direto' }
+    Receive-SlimeIntention @{id='p4';pedido='f4';quer='criar_lembrete';texto='Teste';quando=$one.quando}
+    if ($sent.como -ne 'falhou' -or $sent.lembrete -or $brain.intentions[0].text -match 'salvo' -or $rem.Count) { throw 'Disco cheio' }
     $failed=$false
     try { Invoke-SlimePlan $plan } catch { $failed=$_.Exception.Message -match '1 confirmado' }
     if (-not $failed -or $rem.Count -or $q.taskManual) { throw 'Falha parcial' }

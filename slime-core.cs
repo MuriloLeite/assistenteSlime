@@ -178,6 +178,55 @@ public static class BlenderAudio {
 }
 
 public class Blob {
+  // O gesto usa o deslocamento real do mouse. A pressão usa a posição no sprite.
+  public double PetStrength { get; private set; }
+  public bool PetActive { get; private set; }
+  double petX, petY, petWave, petTravel, previousX, previousY;
+  int petFrames, petOutside, petStill;
+  bool petTracking;
+
+  public bool Hit(double x, double y, double scale, Matrix transform) {
+    if(!painted || !transform.HasInverse) return false;
+    transform.Invert();
+    Point p=transform.Transform(new Point(x,y));
+    int col=(int)Math.Floor(p.X/scale), row=(int)Math.Floor(p.Y/scale);
+    return col>=0 && col<W && row>=0 && row<H && shown[(row*W+col)*4+3]!=0;
+  }
+
+  public bool Touch(double x, double y, double left, double top, double scale,
+                    Matrix transform, bool inside, bool eligible, bool reduced) {
+    double dx=(x-previousX)/scale, dy=(y-previousY)/scale;
+    double speed=petTracking ? Math.Sqrt(dx*dx+dy*dy) : 0;
+    previousX=x; previousY=y;
+    petTracking=eligible && transform.HasInverse;
+    petOutside=inside ? 0 : petOutside+1;
+    petStill=speed<.08 ? petStill+1 : 0;
+    // Uma pequena falha de contato pode ser a própria borda cedendo ao toque.
+    if(!petTracking || petOutside>=6 || petStill>=25 || (!PetActive && speed>2.5)) {
+      PetActive=false; petFrames=0; petTravel=0;
+    } else if(inside && !PetActive) {
+      petFrames++;
+      petTravel+=speed;
+    }
+    bool start=!PetActive && petFrames>=12 && petTravel>=5;
+    if(start) PetActive=true;
+    if(reduced) PetStrength=0;
+    else if(PetActive && inside && petStill<12) {
+      transform.Invert();
+      Point p=transform.Transform(new Point(x-left,y-top));
+      double u=p.X/scale, v=p.Y/scale;
+      if(start || PetStrength==0) { petX=u; petY=v; petWave=0; }
+      petX+=(u-petX)*.38; petY+=(v-petY)*.38;
+      PetStrength+=(1-PetStrength)*.24;
+    } else {
+      PetStrength*=.82;
+      if(PetStrength<.01) PetStrength=0;
+    }
+    if(PetStrength>0) petWave=(petWave+.55)%12;
+    return start;
+  }
+
+  public double PetLean { get { return (petX-cx)/W0*PetStrength*.26; } }
   public const int W = 64, H = 48; public const double BY = 44.0, W0 = 24, H0 = 19;
   public double cx = 32, sx = 1, sy = 1, tip, lean, wob, wobPh, edge, t, bub, armR, armRA, armL, armLA, hb, eyeDx, eyeDy, ball, wf, fxX, fxY, hX, hY, mX, mY;
   public int eye, mouth, typing, blush, wink, form, hue, bottle, cap, glasses, snack, accessory, lid, brow;
@@ -221,7 +270,7 @@ public class Blob {
   double Cl(double v){ return cx+lean*Ws*0.45*v*v; }
 
   void Body(){
-    double reach=Ws*(.5+Math.Abs(lean)*.45);
+    double reach=Ws*(.5+Math.Abs(lean)*.45)+(PetStrength>0 ? 2 : 0);
     int firstX=Math.Max(0,(int)Math.Floor(cx-reach)), lastX=Math.Min(W-1,(int)Math.Ceiling(cx+reach));
     double wobble=wob*0.07*Math.Min(1.0,sy), b1=.2+.04*breath, b2=.55+.05*breath;
     for(int x=firstX;x<=lastX;x++){
@@ -232,16 +281,25 @@ public class Blob {
       m+=fluid*(.13*wave+.045*lip+.13*fluidFlow*xr);
       if(fluidVolume>.01) m+=fluidVolume*(.14*Math.Sin(xr*7+.6)-.06);
       m=Math.Max(.28,m);
-      int firstY=Math.Max(0,(int)Math.Floor(BY-Hs*m));
+      int firstY=Math.Max(0,(int)Math.Floor(BY-Hs*m)-(PetStrength>0 ? 2 : 0));
       for(int y=firstY;y<(int)BY;y++){
       double py=y+0.5;
-      double v=(BY-py)/(Hs*m); if(v<0||v>1) continue;
+      double v=(BY-py)/(Hs*m), push=0, ring=0;
+      if(PetStrength>0){
+        double dx=px-petX, dy=py-petY, distance=Math.Sqrt(dx*dx+dy*dy);
+        double front=distance-petWave;
+        ring=PetStrength*Math.Exp(-front*front/3)*(1-petWave/12);
+        push=.23*PetStrength*Math.Exp(-distance*distance/28)-.12*ring;
+        v+=push*(BY-petY)/Hs;
+      }
+      if(v<0||v>1) continue;
       double rowB=BY-py, hw=(Ws/2)*Prof(v)*(0.86+0.14*Math.Min(1.0,rowB/2.0));
-      double dxp=px-Cl(v); if(Math.Abs(dxp)>hw) continue;
+      double dxp=px-Cl(v)+push*(petX-cx); if(Math.Abs(dxp)>hw) continue;
       double e=1-Math.Abs(dxp)/hw; int c = v<b1?3 : v<b2?2 : 1;
       if(e<0.16){ if(dxp>0) c=3; else if(v>0.3) c=1; }
       if(fluid>.22 && v>.65 && v<.82 && e>.12 && e<.48 && wave>.48) c=5;
       if(((x+y)&1)==0){ if(v>=b1&&v<b1+.07) c=3; else if(v>=b2&&v<b2+.07) c=2; }
+      if(ring>.5 && e>.12) c=5;
       b[y*W+x]=c; } }
     if(Hs>9){                                   // brilho e bolhas internas
       double hx=Cl(0.72)-Ws*0.27+highlightLag, hy=BY-Hs*0.72, rx=Math.Max(1.3,Ws*0.07), ry=Math.Max(1.3,Hs*0.1);

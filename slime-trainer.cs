@@ -59,6 +59,7 @@ public static class SlimeTrainer {
     for (int i = index + 1; i < window.End; i++) {
       SlimeMoment next = window.Day[i];
       if (next.Time.Ticks - spoken.Time.Ticks > TimeSpan.TicksPerMinute) break;
+      if ((next.Flags & (1 | SlimeMoment.SpeechBoundary)) != 0) break;
       if ((next.Flags & SlimeMoment.Disturbed) != 0) return 1;
       if ((next.Flags & SlimeMoment.Welcomed) != 0) return 0;
     }

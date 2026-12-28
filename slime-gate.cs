@@ -203,6 +203,7 @@ public sealed class SlimeInstinct {
 
   public void Observe(SlimeMoment moment) {
     if (net == null || moment.Time.Date < Gate.Day || moment.Situation >= 12) return;
+    if ((moment.Flags & SlimeMoment.SpeechBoundary) != 0) speech = DateTime.MinValue;
     Gate.Advance(moment.Time);
     if (!Ready || (moment.Flags & 2) != 0 || moment.Time < prior || (moment.Time-prior).TotalSeconds > 60) {
       net.Reset();

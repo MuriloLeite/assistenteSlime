@@ -61,9 +61,7 @@ public static class SlimeSoul {
     if (name.EndsWith(".bin",StringComparison.Ordinal) && name.Contains("/redes/") && !name.EndsWith("filho.bin"))
       SlimeNet.Parse(bytes);
     if (name.EndsWith("/filho.bin",StringComparison.Ordinal)) {
-      int length=new SlimeNet(0).Save().Length;
-      if (bytes.Length!=length+53) throw new InvalidDataException("Filho inválido.");
-      var data=new byte[length]; Array.Copy(bytes,53,data,0,length); SlimeNet.Parse(data);
+      SlimeLineage.ValidateArchive(bytes);
     }
     if (name.Contains("/momentos/")) {
       if (bytes.Length%64!=0) throw new InvalidDataException("Momento cortado.");

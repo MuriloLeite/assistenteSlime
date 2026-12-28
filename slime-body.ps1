@@ -3,6 +3,7 @@
 $floorY = $gy0; $floorMinX = $minX; $floorMaxX = $maxX
 $life = [Life]::new([Environment]::TickCount); $climate = [Climate]::new(); $perch = [Perch]::new()
 $point = [Terrain+Point]::new()
+$impactForecast = [Terrain+Flight]::new()
 function Start-SlimePoint([IntPtr]$window) {
     if (-not $habitatOn -or -not $q.observeWindow -or $q.quiet -or $q.reducedMotion -or $q.dormindo -or
         $q.st -notin 'idle','look' -or $q.drag -or $q.asking -or $senses.Typing -or $q.pomo -eq 'work') { return }
@@ -43,6 +44,7 @@ function Get-SlimeLedges {
 
 # Troca o chão sem tirar o Slime do lugar: a altura compensa a mudança de $gy0.
 function Set-Support([double]$y, [double]$x0, [double]$x1) {
+    if ($gy0 -ne $y) { $impactForecast.Clear() }
     $q.h = [math]::Max(0.0, $q.h + $y - $gy0)
     $script:gy0 = $y
     $margin = [math]::Min(12*$S, ($x1-$x0)/2 - 1)
@@ -51,6 +53,7 @@ function Set-Support([double]$y, [double]$x0, [double]$x1) {
 
 function Set-FloorSupport {
     if (-not $perch.On) { return }
+    $impactForecast.Clear()
     $perch.On = $false
     $q.h += $floorY - $gy0
     $script:gy0 = $floorY; $script:minX = $floorMinX; $script:maxX = $floorMaxX

@@ -151,13 +151,15 @@ public static class SlimeLives {
         here = old.Seen[key] == 0 ? 0.5 : old.Here[key];
         if (!present || current == "meet" || context.Focus) continue;
         if (i == 25 && old.MaySpeak()) {
+          old.DeliveredSpeech("simulated", true, -1);
           m.Act = 11;
           m.Flags = 1;
           bool upset = person == 3 || (person == 2 ? random.Next(2) == 0 : current != "chat");
           score[1].Add(Entropy(upset ? 1-old.Talk : old.Talk),
               Entropy(upset ? prediction[SlimeNet.Disturb] : 1-prediction[SlimeNet.Disturb]));
           senses.Mark("fala");
-          old.Event(upset ? "throw" : "command", 8);
+          old.ReactToSpeech("simulated", upset ? "throw" : "pet");
+          old.Event(upset ? "throw" : "pet", 8);
           // A reação é observada no próximo momento, sem alterar a previsão atual.
           reaction = upset ? SlimeMoment.Disturbed : SlimeMoment.Welcomed;
         } else if (i % 4 == 0) {

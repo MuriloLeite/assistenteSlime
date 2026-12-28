@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
@@ -27,6 +28,7 @@ public sealed class SlimeNight {
   public volatile double[] Dream;
   public SlimeLineage Family { get; private set; }
   private string ChildPath { get { return Path.Combine(folder,"filho.bin"); } }
+  private string WorldPath { get { return Path.Combine(folder,"mundo.bin"); } }
 
   public void BeginFamily(int generation, DateTime utc, SlimeNet model) {
     Stop();
@@ -34,7 +36,7 @@ public sealed class SlimeNight {
     Directory.CreateDirectory(folder);
     var parent = model ?? new SlimeNet(seed);
     if (File.Exists(ChildPath)) {
-      try { Family=SlimeLineage.Load(ChildPath,generation,parent); return; }
+      try { Family=SlimeLineage.Load(ChildPath,generation,model); Family.Save(); return; }
       catch (InvalidDataException) { }
       catch (EndOfStreamException) { }
       catch (ArgumentException) { }
@@ -51,7 +53,6 @@ public sealed class SlimeNight {
     if (winner) {
       Publish(Family.ChildCopy(),CancellationToken.None);
       RolledBack=true;  // a troca exige uma avaliação nova da trava
-      World=null;
       recent.Clear();
     }
     File.Delete(ChildPath);
@@ -70,13 +71,63 @@ public sealed class SlimeNight {
     File.Delete(ChildPath);
   }
   private readonly long[] movementSince = new long[SlimeMind.ActionSlots];
-  public void SetMovement(int slot, long since) {
+  private readonly string[] movementData = new string[SlimeMind.ActionSlots];
+  private readonly double[] movementDuration = new double[SlimeMind.ActionSlots];
+  public void SetMovement(int slot, long since, string encoded=null, double duration=0) {
     if (running || slot < SlimeMind.FirstMovement || slot >= SlimeMind.ActionSlots)
       throw new InvalidOperationException("Treino em andamento ou posição inválida.");
     movementSince[slot] = since;
+    movementData[slot] = encoded;
+    movementDuration[slot] = duration;
     if (Family!=null) Family.ClearMovement(slot);
-    World = null;
+    if (World!=null) DiscardWorld();
     recent.Clear();
+  }
+
+  private byte[] WorldIdentity(SlimeNet net) {
+    using (var buffer = new MemoryStream())
+    using (var writer = new BinaryWriter(buffer))
+    using (var hash = SHA256.Create()) {
+      writer.Write(net.Save());
+      for (int i=SlimeMind.FirstMovement; i<movementSince.Length; i++) {
+        writer.Write(movementSince[i]);
+        writer.Write(movementData[i] ?? "");
+        writer.Write(movementDuration[i]);
+      }
+      return hash.ComputeHash(buffer.ToArray());
+    }
+  }
+
+  private void DiscardWorld() {
+    World=null;
+    try { if (File.Exists(WorldPath)) File.Delete(WorldPath); }
+    catch (IOException) { }
+    catch (UnauthorizedAccessException) { }
+  }
+
+  // Só depois de registrar todos os movimentos e validar a rede atual.
+  public void RestoreWorld(SlimeNet net) {
+    if (running) throw new InvalidOperationException("Treino em andamento.");
+    World=null;
+    if (!File.Exists(WorldPath)) return;
+    try {
+      if (net==null || new FileInfo(WorldPath).Length!=SlimeWorldModel.FileSize) {
+        DiscardWorld();
+        return;
+      }
+      World=SlimeWorldModel.Parse(File.ReadAllBytes(WorldPath),WorldIdentity(net));
+    } catch (InvalidDataException) { DiscardWorld(); }
+      catch (IOException) { }
+      catch (UnauthorizedAccessException) { }
+  }
+
+  private void PublishWorld(SlimeWorldModel world, SlimeNet net) {
+    if (world.RealTransitions==0) return;
+    World=world;
+    try {
+      WriteAtomic(WorldPath,world.Save(WorldIdentity(net)),null,CancellationToken.None);
+    } catch (IOException) { Summary += " Modelos disponíveis apenas nesta sessão."; }
+      catch (UnauthorizedAccessException) { Summary += " Modelos disponíveis apenas nesta sessão."; }
   }
 
   private void ResetOldMovements(SlimeNet net, long fileTime) {
@@ -185,6 +236,7 @@ public sealed class SlimeNight {
     byte[] data = net.Save();
     stop.ThrowIfCancellationRequested();
     WriteAtomic(modelPath, data, backup, stop);
+    DiscardWorld();
     installed = net;
     string[] files = Archives();
     for (int i = 0; i < files.Length-5; i++) File.Delete(files[i]);
@@ -201,6 +253,7 @@ public sealed class SlimeNight {
       data = previous.Save();
       stop.ThrowIfCancellationRequested();
       WriteAtomic(modelPath, data, null, stop);
+      DiscardWorld();
       installed = previous;
       File.Delete(files[i]);
       return true;
@@ -326,8 +379,9 @@ public sealed class SlimeNight {
       if (clock.Elapsed >= limit) throw new TimeoutException();
       if (count == 0 || double.IsNaN(score+baseline) || double.IsInfinity(score+baseline))
         throw new InvalidDataException("Validação inválida.");
+      SlimeWorldModel world = null;
       if (score <= baseline && clock.Elapsed < limit) {
-        var world = new SlimeWorldModel(seed);
+        world = new SlimeWorldModel(seed);
         var recentDays = train.GetRange(Math.Max(0,train.Count-4), Math.Min(4,train.Count));
         using (var budget = CancellationTokenSource.CreateLinkedTokenSource(stop)) {
           budget.CancelAfter(limit-clock.Elapsed);
@@ -336,21 +390,20 @@ public sealed class SlimeNight {
           world = world.ValidateImagination(history,validation.ToArray(),budget.Token,frame => Dream = frame);
         }
         stop.ThrowIfCancellationRequested();
-        World = world;
       }
       candidate.Reset();
-      if (Family!=null) {
-        bool improves=childScore<=childBaseline && !double.IsInfinity(childScore);
-        stop.ThrowIfCancellationRequested();
-        Family.Install(score<=baseline ? candidate : original, improves ? childCandidate : null, score<=baseline);
-      }
       string detail = String.Format(CultureInfo.GetCultureInfo("pt-BR"),
           "{0} em {1:N2} s. Erro médio em sete dias: {2:N4} → {3:N4}.",
           report.Batches == 1 ? "1 lote" : report.Batches + " lotes", clock.Elapsed.TotalSeconds, baseline/count, score/count);
-      if (score <= baseline && World != null)
-        detail += World.ImaginedTransitions > 0 ? " Imaginação aprovada: " + World.ImaginedTransitions + " passos." :
+      if (world != null)
+        detail += world.ImaginedTransitions > 0 ? " Imaginação aprovada: " + world.ImaginedTransitions + " passos." :
                                                    " Mantive apenas os momentos reais.";
       CheckCandidate(date, candidate, baseline, score, stop, detail);
+      if (Family!=null) {
+        bool improves=childScore<=childBaseline && !double.IsInfinity(childScore);
+        Family.Install(installed, improves ? childCandidate : null, installed!=null);
+      }
+      if (world!=null) PublishWorld(world,candidate);
     } catch (OperationCanceledException) {
       Cancelled = true;
       Summary = "Treino interrompido. A rede continua como estava.";
@@ -380,6 +433,7 @@ public sealed class SlimeNight {
     sinceAdjustment.Restart();
     bool applied = instinct.net.AdjustHeads(recent.ToArray(), sinceAdjustment);
     AdjustmentMs = sinceAdjustment.Elapsed.TotalMilliseconds;
+    if (applied && Family!=null) Family.Install(instinct.net,null,false);
     return applied;
   }
 }

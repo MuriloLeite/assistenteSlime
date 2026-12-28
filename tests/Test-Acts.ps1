@@ -9,6 +9,7 @@ foreach ($action in 'PULAR','comprar','comando','falar') {
     $step.faz=$action
     if (Test-SlimeMovement @($step)) { throw 'Ação inválida' }
 }
+foreach ($action in 'achatar','inclinar') { $step.faz=$action; if (-not (Test-SlimeMovement @($step))) { throw "Peça nova $action" } }
 $step.faz='olhar'
 $step.dura=[double]::NaN
 if (Test-SlimeMovement @($step)) { throw 'Número inválido' }
@@ -56,6 +57,20 @@ try {
     $json=ConvertTo-Json -InputObject ($steps.Clone()) -Compress
     Receive-SlimeMovement @{id='outro';dados=$json}
     if ($q.movementWindow) { throw 'Pedido velho' }
+    # o que ele inventa sozinho não pede licença: ensaia e guarda
+    function Add-SlimeMemory($text) { $script:memory=$text }
+    $script:sent=@(); function Send-Brain($m) { $script:sent+=,$m }
+    $at=[datetime]'2026-12-28T15:00:00'; $brain.movementId=$null
+    Request-SlimeInvention $at; Request-SlimeInvention $at.AddHours(5); Request-SlimeInvention $at.AddHours(5).AddMinutes(1)
+    if (@($sent).Count -ne 1 -or $sent[0].acao -ne 'inventar') { throw 'Invenção própria: uma por vez, a cada poucas horas' }
+    Receive-SlimeMovement @{id=$brain.movementId;dados=$json}
+    if ($q.movementWindow -or $movementSteps.Count -ne 1 -or $memory -ne 'inventou um movimento') { throw 'Invenção própria não foi guardada' }
+    foreach ($i in 1..11) { $null=Install-SlimeMovement $steps }
+    $script:sent=@(); $brain.movementId=$null
+    Request-SlimeInvention $at.AddHours(12)
+    if (@($sent).Count) { throw 'Sem lugar livre, não apaga o que você aprovou' }
+    $mind=[SlimeMind]::new(9); $movementSteps.Clear(); Remove-Item $mindFile
+    $brain.movementId='teste'; $brain.movementSelf=$false
     Receive-SlimeMovement @{id='teste';dados=$json}
     if (-not $q.movementWindow -or $q.movementWindow.Tag.approve.IsEnabled) { throw 'Aprovação antes da prévia' }
     Click-Preview 2

@@ -335,13 +335,13 @@ Uma etapa por vez; cada uma só fecha com a suíte verde e uma conferência sua 
 |---|---|---|
 | **0. Firmar** (feito) | cópias diárias, limites de memória, correções; gestos pela mente e casa no menu | falta você ver ao vivo; commit do que resta |
 | **1. Proteger a leitura** (feito, sem commit) | `nunca-ler.txt` e lista padrão, `◉` quando ele lê, leitura fora da linha da interface (desiste na passada seguinte, ~1 s) | falta ver ao vivo; janela anônima do Chrome não é reconhecida |
-| **2. Um decisor, um sono, uma fome** (feito em parte, sem commit) | sono único na mente; comida só da geladeira; ir para casa e explorar são escolhas da mente; falta: passos do modelo passarem por `Decide` | dormir em casa baixa o sono da mente; sem plantar, não come |
+| **2. Um decisor, um sono, uma fome** (feito, sem commit) | sono único na mente; comida só da geladeira; ir para casa e explorar são escolhas da mente; passo sugerido pelo modelo é descartado se ele aprendeu a evitar | dormir em casa baixa o sono da mente; sem plantar, não come |
 | **3. Horta nova** (feito, sem commit) | nove comidas com tempos próprios, geladeira por item, abas só de leitura, migração da horta antiga | falta ver ao vivo; receitas e usos são a etapa 4 |
-| **4. Cozinha e sugestões** | receitas; pedidos viram bônus, com recusa legível | prato tira mais fome; cansado recusa mais |
-| **5. Casa por dentro e computador** | cômodos, escolha pela mente, pesquisa na Wikipédia | chega antes de usar; só o assunto sai |
-| **6. Aprender olhando** (3.6) | assunto, opiniões melhores | nada do texto da tela em disco; 20 opiniões avaliadas por você |
-| **7. Criação** | gestos próprios, fala aprendida | repertórios diferentes; reação ruim faz falar menos |
-| **8. Propor código** (3.7) | pedidos dele viram mudanças numa cópia, revisadas e aprovadas por você | o que está fora do alcance não muda; nada entra sem aprovação; dá para desfazer |
+| **4. Cozinha e sugestões** (feito, sem commit) | salada, sopa, torta e geleia que ele descobre; magia, divisão, liquidificador e brinquedos pedidos pelo menu ou comando viram sugestão | falta ver ao vivo; a recusa só vale para essas brincadeiras, e o bônus de sugestão na escolha dele (3.3) não foi feito |
+| **5. Casa por dentro e computador** (feito, sem commit) | casa em corte; nas horas livres ele escolhe cama, computador, mesa, horta ou bancada e aprende (gosto próprio da casa, separado da mente); pesquisa na Wikipédia, 4 por dia | falta ver ao vivo; precisa de `internet on` e `privacidade aberto` |
+| **6. Aprender olhando** (feito em parte, sem commit) | assunto de até 5 palavras tirado da tela pelo modelo local, lista `assuntos`, vira pesquisa depois de 1 h | nada do texto em disco; falta você avaliar as opiniões |
+| **7. Criação** (feito em parte, sem commit) | inventa sozinho a cada 4 h de uso, até 3 por dia, com achatar e inclinar; sem falas prontas | continuam 12 lugares de movimento, não 64 |
+| **8. Propor objetos** (feito, sem commit; reduzido) | `obra`: o Claude desenha um objeto em blocos, você aprova, recusa ou remove; **não escreve código** | rodar código escrito por ele ficou de fora por segurança |
 | **Depois** | construção, desgaste, móveis extras, reflexões | só se a casa estiver em uso |
 
 

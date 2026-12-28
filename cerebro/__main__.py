@@ -30,6 +30,9 @@ def _razao(nucleo, canal, banco, portao, pasta):
     from opiniao import Opiniao
     from trabalho import Trabalho
     from delegar import Delegar
+    from assuntos import Assuntos
+    import local
+    from obras import Obras
 
     try:
         with open(os.path.join(pasta, 'config.json'), encoding='utf-8-sig') as f:
@@ -54,6 +57,8 @@ def _razao(nucleo, canal, banco, portao, pasta):
     pastas = Pastas(banco, claude, portao)
     acoes = Acoes(portao, pastas)
     delegar = Delegar(portao, pastas, canal.enviar, energia)
+    assuntos = Assuntos(banco, portao)
+    obras = Obras(claude)
     if acoes.conflito:
         canal.enviar('acao', texto='Uma movimentação foi interrompida. Confira os arquivos e reinicie o Slime.')
     noite = Noite(claude, fatos, banco, canal.enviar, lambda: portao.chaves['privacidade'])
@@ -108,8 +113,10 @@ def _razao(nucleo, canal, banco, portao, pasta):
         def pensar():
             if portao.chaves['dormindo'] or portao.chaves['escondido']:
                 return
-            fala, passos = espontaneo.pensar(msg.get('estado') or {}, msg.get('falas') or [])
+            estado = msg.get('estado') or {}
+            fala, passos = espontaneo.pensar(estado, msg.get('falas') or [])
             canal.enviar('espontaneo', fala=fala, passos=passos)
+            assuntos.extrair(estado.get('na_tela'), local.conversar)   # guarda só o assunto; o texto morre aqui
         # atalho: divide o trabalhador com a conversa; separar se a demora incomodar
         nucleo.trabalhar(pensar)
 
@@ -243,6 +250,9 @@ def _razao(nucleo, canal, banco, portao, pasta):
     nucleo.registrar('linhagem', lambda msg: linhagem.receber(msg, canal.enviar))
     nucleo.registrar('experimento', lambda msg: experimentos.receber(msg, canal.enviar))
     nucleo.registrar('pesquisa', pesquisar)
+    nucleo.registrar('saber', lambda msg: nucleo.trabalhar(lambda: assuntos.receber(msg, canal.enviar))
+                     if msg.get('acao') == 'pesquisar' else assuntos.receber(msg, canal.enviar))
+    nucleo.registrar('obra', lambda msg: nucleo.trabalhar(lambda: (obras.receber(msg, canal.enviar), nivel())))
     nucleo.registrar('trabalho', tarefas)
     nucleo.registrar('arquivo', arquivos)
     nucleo.registrar('acao', lambda msg: acoes.receber(msg, canal.enviar))

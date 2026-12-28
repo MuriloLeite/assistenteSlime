@@ -249,8 +249,8 @@ $q.speechDuration = if ($sv.speechDuration -in '1','2','3') {[double]$sv.speechD
 $q.soundVolume = if ($sv.soundVolume -match '^\d+$') {[int]([FX]::Clamp([int]$sv.soundVolume, 0, 100))} else {0}
 $q.blendVoiceVolume = if ($sv.blendVoiceVolume -in '0','25','50','75','100') { [int]$sv.blendVoiceVolume } else { 100 }
 $q.blendEffectsVolume = if ($sv.blendEffectsVolume -in '0','25','50','75','100') { [int]$sv.blendEffectsVolume } else { 75 }
-$q.fruitMemory = @(0,0,0,0,0,0,0,0,0,0)
-if ($sv.fruitMemory -match '^\d+(,\d+){3,9}$') { $i=0; foreach ($n in $sv.fruitMemory -split ',') { $q.fruitMemory[$i++]=[int]$n } }
+$q.fruitMemory = [int[]]::new(14)
+if ($sv.fruitMemory -match '^\d+(,\d+){3,13}$') { $i=0; foreach ($n in $sv.fruitMemory -split ',') { $q.fruitMemory[$i++]=[int]$n } }
 $q.playMemory = if ($sv.playMemory -match '^\d+,\d+$') { @($sv.playMemory -split ',' | ForEach-Object {[int]$_}) } else { @(0,0) }
 $q.tasks = [Collections.ArrayList]::new()
 $q.taskManual = $sv.taskManual -eq '1'
@@ -937,13 +937,13 @@ function New-SlimeInteractionMenu {
             switch ($sender.Tag) {
                 'food' { if (-not $q.fruit) { Give-SlimeFruit } else { Say 'A fruta está ali. Arraste até mim.' 180 1 } }
                 'wardrobe' { Open-Preferences }
-                'blender' { if ($q.blenderOpen) { Hide-Blender } else { Show-Blender } }
-                'split' { if ($twin) { Join-Slime } else { Split-Slime } }
-                'magic' { Fantasy }
+                'blender' { if ($q.blenderOpen) { Hide-Blender } else { Invoke-SlimeSuggestion 'blender' { Show-Blender } } }
+                'split' { if ($twin) { Join-Slime } else { Invoke-SlimeSuggestion 'split' { Split-Slime } } }
+                'magic' { Invoke-SlimeSuggestion 'magic' { Fantasy } }
                 'world' { Open-World }
                 'stars' { Open-StarGame }
                 'hide' { Request-SlimeHide }
-                { $_ -in 'press','pinball','trampoline' } { Toggle-SlimeToy $sender.Tag }
+                { $_ -in 'press','pinball','trampoline' } { if ($q.toy -and $q.toy.kind -eq $sender.Tag) { Toggle-SlimeToy $sender.Tag } else { Invoke-SlimeSuggestion $sender.Tag { Toggle-SlimeToy $sender.Tag } } }
             }
         })
         [void]$menu.Items.Add($item)
@@ -1194,11 +1194,11 @@ function Run-Cmd($t) {
   elseif ($t -match '^liquidificador(?:\s+(on|off))?$') { if ($Matches[1] -eq 'off' -or (-not $Matches[1] -and $q.blenderOpen)) { Hide-Blender } else { Show-Blender } }
   elseif ($t -eq 'soltar' -and $q.st -eq 'blend') { Press-BlenderButton }
   elseif ($t -eq 'soltar' -and $q.st -eq 'toy') { Complete-SlimeToy }
-  elseif ($t -match '^(dividir|separar|clonar)$') { Split-Slime }
+  elseif ($t -match '^(dividir|separar|clonar)$') { Invoke-SlimeSuggestion 'split' { Split-Slime } }
   elseif ($t -match '^(juntar|unir)$') { Join-Slime }
   elseif ($t -match '^(prensa|pinball|cama(?: el[aá]stica)?)$') {
     $kind=if ($t -eq 'prensa') {'press'} elseif ($t -eq 'pinball') {'pinball'} else {'trampoline'}
-    Toggle-SlimeToy $kind
+    if ($q.toy -and $q.toy.kind -eq $kind) { Toggle-SlimeToy $kind } else { Invoke-SlimeSuggestion $kind { Toggle-SlimeToy $kind } }
   }
   elseif ($t -eq 'guardar brinquedo') { Close-SlimeToy }
   elseif ($t -match '^intensidade\s+(suave|padr[aã]o|ca[oó]tico)$') {

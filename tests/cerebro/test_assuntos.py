@@ -1,0 +1,96 @@
+import datetime
+import tempfile
+import unittest
+
+import _caminho
+from assuntos import Assuntos
+from banco import Banco
+from portao import Portao
+
+
+class TesteAssuntos(unittest.TestCase):
+    def setUp(self):
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.banco = Banco(pasta.name)
+        self.addCleanup(self.banco.fechar)
+        self.portao = Portao(self.banco)
+        self.portao.ajustar('internet', True)
+        self.portao.ajustar('privacidade', 'aberto')
+        self.hora = datetime.datetime(2026, 12, 28, 10, tzinfo=datetime.timezone.utc)
+        self.saiu = []
+        self.a = Assuntos(self.banco, self.portao, lambda: self.hora, self.buscar)
+
+    def buscar(self, tema):
+        self.saiu.append(tema)
+        return 'Resumo de ' + tema
+
+    def test_anotar_curto_mascarado_sem_repetir(self):
+        self.assertEqual(self.a.anotar('Planilha de fim de ano muito longa demais'), 'Planilha de fim de ano')
+        self.assertEqual(self.a.anotar('conta de fulano@exemplo.com 123456789'), 'conta de')
+        self.assertEqual(self.a.anotar('senha: abc12345'), '')
+        self.a.anotar('planilha de fim de ano')
+        self.assertEqual(len(self.a.listar()), 2)
+
+    def test_assunto_da_tela_espera_uma_hora_e_tem_limite(self):
+        for tema in ('abóboras', 'foguetes', 'marés'):
+            self.a.anotar(tema)
+        self.assertIsNone(self.a.pesquisar(''))
+        self.hora += datetime.timedelta(hours=2)
+        self.assertEqual([self.a.pesquisar('')[0] for _ in range(2)], ['abóboras', 'foguetes'])
+        self.assertIsNone(self.a.pesquisar(''))
+        self.assertEqual(self.a.pesquisar('Sopa')[0], 'Sopa')
+        self.assertEqual(self.a.pesquisar('Torta')[0], 'Torta')
+        self.assertIsNone(self.a.pesquisar('Geleia'))   # quatro por dia
+        self.assertEqual(len(self.a.registro()), 4)
+
+    def test_hora_real_com_microssegundos(self):
+        self.hora = self.hora.replace(microsecond=123456)
+        self.a.anotar('marés')
+        self.hora += datetime.timedelta(hours=2)
+        self.assertEqual(self.a.pesquisar('')[0], 'marés')
+
+    def test_termo_proibido_nao_sai(self):
+        self.banco.executar("insert into estado(chave,valor) values('proibido:abobora','abobora')")
+        self.assertIsNone(self.a.pesquisar('Abóbora'))
+        self.assertEqual(self.saiu, [])
+
+    def test_limpar_memorias_nao_religa(self):
+        import types
+        from conversa import Conversa
+        self.a.ligar('assuntos', False)
+        self.a.anotar('x')
+        falso = types.SimpleNamespace(banco=self.banco, _falar=lambda t: t, _nova=lambda: None)
+        Conversa.memoria(falso, 'limpar')
+        self.assertFalse(self.a.ligado('assuntos'))
+
+    def test_chaves_e_desligar(self):
+        for chave, valor in (('internet', False), ('privacidade', 'fechado'), ('dormindo', True)):
+            antes = self.portao.chaves[chave]
+            self.portao.ajustar(chave, valor)
+            self.assertIsNone(self.a.pesquisar('Sopa'))
+            self.portao.ajustar(chave, antes)
+        self.portao.ajustar('escondido', True)   # esconder é ir para casa: lá ele pesquisa
+        self.assertIsNotNone(self.a.pesquisar('Sopa'))
+        self.a.ligar('computador', False)
+        self.assertIsNone(self.a.pesquisar('Torta'))
+        self.a.ligar('assuntos', False)
+        self.assertEqual(self.a.anotar('marés'), '')
+        self.assertEqual(self.saiu, ['Sopa'])
+
+    def test_extrair_apagar_e_vencer(self):
+        visto = []
+        def modelo(mensagens):
+            visto.append(mensagens[-1]['content'])
+            return 'Assunto: orçamento anual.\n'
+        self.assertEqual(self.a.extrair('texto da tela bem comprido', modelo), 'orçamento anual')
+        self.a.anotar('marés')
+        self.assertTrue(self.a.apagar('1'))
+        self.assertEqual(len(self.a.listar()), 1)
+        self.hora += datetime.timedelta(days=31)
+        self.assertEqual(self.a.listar(), [])
+        self.assertNotIn('texto da tela', str(self.banco.executar('select * from estado').fetchall()))
+
+
+if __name__ == '__main__':
+    unittest.main()

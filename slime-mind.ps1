@@ -360,7 +360,7 @@ function Reset-SlimeSleepMemory {
 
 function Reset-SlimeRoutine {
     if ($q.routine) { $q.routine.Forget() }
-    $q.fruitMemory=@(0,0,0,0,0,0,0,0,0,0)
+    $q.fruitMemory=[int[]]::new(14)
     if ($q.mindWindow -and $q.mindWindow.Title -in 'Rotina do Refúgio','Objetivos do Refúgio','Projetos','Lembranças do Refúgio','Tradições do Refúgio') { $q.mindWindow.Close() }
 }
 

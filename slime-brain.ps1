@@ -93,6 +93,9 @@ function Receive-SlimeMessage($m) {
     elseif ($m.tipo -eq 'arquivo') { Receive-SlimeFile $m }
     elseif ($m.tipo -eq 'movimento') { Receive-SlimeMovement $m }
     elseif ($m.tipo -eq 'espontaneo') { Receive-SlimeImpulse $m }
+    elseif ($m.tipo -eq 'saber') { Receive-SlimeFinding $m }
+    elseif ($m.tipo -eq 'obra') { Receive-SlimeBuild $m }
+    elseif ($m.tipo -eq 'saber_lista') { Open-SlimeText 'Assuntos · só o tema, nunca o texto' ([string]$m.texto) }
     elseif ($m.tipo -eq 'emocao' -and $mind) { $mind.Feel([int]$m.tipo_emocao) }
     elseif ($m.tipo -eq 'linhagem_lista') { Open-SlimeText 'Lembranças da família' ([string]$m.texto) }
     elseif ($m.tipo -eq 'linhagem' -and $mind.Child -and $m.geracao -eq ($mind.Gen+1)) {
@@ -848,6 +851,17 @@ function Invoke-SlimeBrainCommand([string]$text) {
         } else { Send-Brain @{tipo='vigias';acao='listar'} }
         return $true
     }
+    if ($t -match '^(assuntos|computador)(\s+(on|off))?$|^assuntos\s+apagar\s+(\d+|tudo)$') {
+        if (-not $brain.channel) { Say 'Preciso do cérebro local para isso.' 200 1; return $true }
+        if ($Matches[4]) { Send-Brain @{tipo='saber';acao='apagar';qual=$Matches[4]} }
+        elseif ($Matches[3]) {
+            Send-Brain @{tipo='saber';acao='ligar';chave=$Matches[1];valor=($Matches[3] -eq 'on')}
+            Say $(if ($Matches[3] -eq 'on') { "Ligado: $($Matches[1])." } else { "Desligado: $($Matches[1])." }) 200 1
+        }
+        else { Send-Brain @{tipo='saber';acao='listar'} }
+        return $true
+    }
+    if ($t -match '^obra(?:\s+(aprovar|recusar|remover))?$') { Invoke-SlimeBuildCommand ([string]$Matches[1]); return $true }
     if ($t -match '^pesquisas\s+(on|off)$') {
         $on = $Matches[1] -eq 'on'
         if ($on -and (-not $q.internet -or -not $q.claude -or $q.privacidade -ne 'aberto')) {

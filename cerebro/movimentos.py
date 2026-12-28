@@ -3,7 +3,7 @@ import datetime
 import json
 import random
 
-ACOES = ('pular', 'esticar', 'olhar', 'brilhar', 'falar', 'esperar')
+ACOES = ('pular', 'esticar', 'achatar', 'inclinar', 'olhar', 'brilhar', 'falar', 'esperar')
 
 
 def validar(passos):
@@ -38,23 +38,20 @@ class Movimentos:
 
     def propor(self, passos):
         validar(passos)
-        semana = self.hoje().isocalendar()
-        chave = f'movimentos:{semana.year}-{semana.week:02d}'
+        chave = 'movimentos:' + self.hoje().isoformat()
         linha = self.banco.executar('select valor from estado where chave=?', (chave,)).fetchone()
-        if linha and int(linha[0]) >= 2:
-            raise ValueError('Já houve duas propostas nesta semana.')
+        if linha and int(linha[0]) >= 3:
+            raise ValueError('Já inventei três hoje.')
         self.banco.executar('insert or replace into estado(chave,valor) values(?,?)',
                             (chave, str(1 + (int(linha[0]) if linha else 0))))
         return json.dumps(passos, ensure_ascii=False)
 
     def inventar(self):
         # Uma variação local de gestos, sem ferramentas nem texto de terceiros.
-        gestos = random.sample(('pular', 'esticar', 'olhar', 'brilhar'), 3)
+        gestos = random.sample(('pular', 'esticar', 'achatar', 'inclinar', 'olhar', 'brilhar'), 3)
         passos = [dict(faz=gesto, forca=round(random.uniform(0.45, 1), 2),
                        dura=round(random.uniform(0.6, 1.5), 2)) for gesto in gestos]
         passos.insert(1, dict(faz='esperar', forca=0, dura=0.3))
-        passos.append(dict(faz='falar', forca=0.5, dura=1.5,
-                           texto=random.choice(('Tcharam!', 'Viu isso?', 'Ainda estou treinando.'))))
         return self.propor(passos)
 
     def receber(self, msg, enviar):

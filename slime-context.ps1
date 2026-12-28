@@ -165,7 +165,7 @@ function Get-SlimeWill($facts) {
 function Start-SlimeWill([datetime]$now) {
     if ($mind) { return }   # com mente, ir ou não é escolha dela (Decide)
     if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.pomo -or $q.st -ne 'idle' -or $context.plan.Count) { return }
-    $stock = 0; if ($q.workshop) { foreach ($i in 0..9) { $stock += $q.workshop.Stock($i) } }
+    $stock = 0; if ($q.workshop) { foreach ($i in 0..13) { $stock += $q.workshop.Stock($i) } }
     $will = Get-SlimeWill @{ hour=$now.Hour; sleepy=$q.sleepy; hunger=$q.hunger; stock=$stock; sees=(Test-SlimeSees); sides=@(Get-SlimeSides).Count
         sinceHome=($now - $context.lastHome).TotalMinutes; sinceExplore=($now - $context.lastExplore).TotalMinutes }
     if ($will) { Set-SlimeWillPlan $will $now }
@@ -291,6 +291,24 @@ function Get-SlimeScreenText {
     } catch { '' }
 }
 
+# Seus pedidos de brincadeira são sugestões: cansado ou com fome ele recusa mais, e insistir pesa a favor.
+$asked = @{ kind=''; at=[datetime]::MinValue }
+function Get-SlimeWillingness([bool]$insisting) {
+    $p = 1.0 - [math]::Max(0, $q.sleepy - 40)/80.0 - [math]::Max(0, $q.hunger - 60)/80.0
+    if ($q.mood -lt 30) { $p -= .3 }
+    if ($insisting) { $p += .35 }
+    [math]::Max(.1, [math]::Min(1.0, $p))
+}
+function Invoke-SlimeSuggestion([string]$kind, [scriptblock]$do) {
+    $now = [datetime]::Now
+    $insisting = $asked.kind -eq $kind -and ($now - $asked.at).TotalSeconds -lt 30
+    $asked.kind = $kind; $asked.at = $now
+    if ($forceMode -or $simMode -or $rnd.NextDouble() -lt (Get-SlimeWillingness $insisting)) { & $do; return }
+    # recusa que se lê no corpo: boceja de sono, ou desvia o olhar
+    if ($q.st -in 'idle','hop','wave','stretch','look','kiss','dance') { Set-State $(if ($q.sleepy -ge 60) { 'yawn' } else { 'look' }) }
+    Emo '…' '#C9C3D6' 90
+}
+
 # Chegou na porta: entra por conta própria e sabe quando sai.
 function Enter-SlimeHome([datetime]$now) {
     if ($context.going) { Hide-Slime; return }   # foi a pedido: fica até ser chamado
@@ -327,6 +345,7 @@ function Update-SlimeContext {
     }
     if ($context.home -and ($now - $context.home.at).TotalMinutes -gt 5) { $context.home = $null }
     Start-SlimeWill $now
+    if (Get-Command Request-SlimeInvention -ErrorAction SilentlyContinue) { Request-SlimeInvention $now }
     if ($context.input -ne $q.lastInput) {
         if ($context.lastActive) {
             $gap = ($now - $context.lastActive).TotalMinutes
@@ -367,6 +386,16 @@ function Update-SlimeContext {
     Send-Brain @{ tipo='espontaneo'; estado=$state; falas=@($context.memory | Where-Object { $_.line } | ForEach-Object { $_.line }) }
 }
 
+# O modelo sugere; o que ele aprendeu a evitar, não faz.
+function Select-SlimeSteps($passos) {
+    foreach ($step in $passos) {
+        if (-not $step) { continue }
+        $name = $slimeSteps[[string]$step]; $liked = $true
+        if ($mind -and $name) { for ($i=0; $i -lt $mind.Choices.Count; $i++) { if ($mind.Choices[$i] -and $mind.Choices[$i].Name -eq $name) { $liked = $mind.Value($i) -gt -.25; break } } }
+        if ($liked) { [string]$step }
+    }
+}
+
 # O que o modelo decidiu: dizer, fazer, os dois ou nada.
 function Receive-SlimeImpulse($m) {
     if (-not $context.asked -or ([datetime]::Now - $context.asked).TotalMinutes -gt 2) { return }
@@ -377,6 +406,6 @@ function Receive-SlimeImpulse($m) {
         Say ([string]$m.fala) 320 0 -generated
         if ($q.speechDelivery -ne $before) { Add-SlimeMemory "disse `"$($m.fala)`"" ([string]$m.fala) }
     }
-    $context.plan = @($m.passos | Where-Object { $_ -and $slimeDid.ContainsKey([string]$_) } | Select-Object -First 4)
+    $context.plan = @(Select-SlimeSteps $m.passos | Where-Object { $slimeDid.ContainsKey($_) } | Select-Object -First 4)
     $context.planUntil = [datetime]::Now.AddMinutes(2); $context.wait = [datetime]::MinValue
 }

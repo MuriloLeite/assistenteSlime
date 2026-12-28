@@ -66,4 +66,18 @@ Check 'a horta antiga continua' ((Plots $old) -eq '4,2,0' -and $old.Crop(0) -eq 
 $back=[SlimeWorkshop]::Load($w.Save(),1)
 Check 'grava e volta igual' ($back.Save() -eq $w.Save())
 Check 'texto estragado recomeça' ((Plots ([SlimeWorkshop]::Load('2,1,9',1))) -eq '0,0,0')
+# cozinha: pratos 10 salada, 11 sopa, 12 torta, 13 geleia
+function Kitchen([string]$stock,[int]$seed=3) { [SlimeWorkshop]::Load("2,$seed,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,1,0,0,2,0,0,$stock",$seed) }
+function Cook($k) { foreach ($i in 1..3000) { if ($k.Tick($true) -eq 'cozinha') { return $true } }; $false }
+$k=Kitchen '0,0,0,0,2,0,0,2,0,0'
+foreach ($i in 0..2) { } 
+Check 'com sobra ele experimenta misturar' (Cook $k)
+Check 'a tentativa gasta um de cada' ($k.Stock(4) -eq 1 -and $k.Stock(7) -eq 1)
+Check 'alface com tomate vira salada' ($k.LastCrop -eq 10 -and $k.Stock(10) -eq 1 -and $k.Knows(10))
+$before=$k.Save(); Check 'o que descobriu fica gravado' ([SlimeWorkshop]::Load($before,1).Knows(10))
+$bad=Kitchen '0,0,0,0,2,0,2,0,0,0'
+Check 'mistura que não presta não vira prato' ((Cook $bad) -and $bad.LastCrop -eq -1 -and $bad.Stock(4) -eq 1)
+$again=[SlimeWorkshop]::Load($bad.Save(),3)
+Check 'não repete o que já deu errado' (-not (Cook $again) -and $again.Stock(4) -eq 1)
+Check 'prato não se planta' ([SlimeWorkshop]::Yield(10) -eq 0 -and [SlimeWorkshop]::Foods -eq 14)
 'Horta: tudo certo'

@@ -593,7 +593,11 @@ $slimeMeals=@(
     @{bites=@(24,37,50); finish=66; crumbs='#FFA548'; text=''; note=430},
     @{bites=@(18,29,40); finish=56; crumbs='#EF5A48'; text=''; note=520},
     @{bites=@(28,44,58); finish=76; crumbs='#FFA948'; text=''; note=330},
-    @{bites=@(20,30,40); finish=58; crumbs='#FFE27A'; text=''; note=590}
+    @{bites=@(20,30,40); finish=58; crumbs='#FFE27A'; text=''; note=590},
+    @{bites=@(20,32,44); finish=60; crumbs='#8FD070'; text=''; note=560},
+    @{bites=@(24,38,52); finish=70; crumbs='#F09A55'; text=''; note=380},
+    @{bites=@(28,44,60); finish=78; crumbs='#D9A066'; text=''; note=350},
+    @{bites=@(18,28,38); finish=54; crumbs='#C24670'; text=''; note=640}
 )
 
 function Set-SlimeFruitBite([int]$bite) {

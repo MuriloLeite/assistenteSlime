@@ -16,34 +16,36 @@ class TesteMovimentos(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validar(dados)
 
-    def test_semana(self):
-        pasta = tempfile.TemporaryDirectory()
-        self.addCleanup(pasta.cleanup)
-        banco = Banco(pasta.name)
-        self.addCleanup(banco.fechar)
-        dia = datetime.date(2026, 12, 25)
-        mov = Movimentos(banco, lambda: dia)
-        passo = [dict(faz='olhar', forca=0.2, dura=1)]
-        mov.propor(passo)
-        mov.propor(passo)
-        with self.assertRaises(ValueError):
-            mov.propor(passo)
-        dia += datetime.timedelta(days=7)
-        mov.propor(passo)
-
-    def test_inventar(self):
+    def test_por_dia(self):
         with tempfile.TemporaryDirectory() as pasta:
             banco = Banco(pasta)
             try:
-                mov = Movimentos(banco)
-                mensagens = []
-                for i in range(3):
-                    mov.receber(dict(acao='inventar', id=i), lambda tipo, **m: mensagens.append(m))
-                for proposta in mensagens[:2]:
-                    passos = validar(json.loads(proposta['dados']))
-                    self.assertEqual(len(passos), 5)
-                    self.assertEqual(passos[-1]['faz'], 'falar')
-                self.assertIn('duas propostas', mensagens[2]['erro'])
-                self.assertEqual(mensagens[2]['id'], 2)
+                dia = datetime.date(2026, 12, 25)
+                mov = Movimentos(banco, lambda: dia)
+                passo = [dict(faz='achatar', forca=0.2, dura=1), dict(faz='inclinar', forca=1, dura=1)]
+                for _ in range(3):
+                    mov.propor(passo)
+                with self.assertRaises(ValueError):
+                    mov.propor(passo)
+                dia += datetime.timedelta(days=1)
+                mov.propor(passo)
             finally:
                 banco.fechar()
+
+    def test_inventar_sem_fala_pronta(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            banco = Banco(pasta)
+            try:
+                mensagens = []
+                mov = Movimentos(banco)
+                for i in range(4):
+                    mov.receber(dict(acao='inventar', id=i), lambda tipo, **m: mensagens.append(m))
+                for proposta in mensagens[:3]:
+                    passos = validar(json.loads(proposta['dados']))
+                    self.assertEqual(len(passos), 4)
+                    self.assertNotIn('falar', [p['faz'] for p in passos])
+                self.assertIn('hoje', mensagens[3]['erro'])
+            finally:
+                banco.fechar()
+
+

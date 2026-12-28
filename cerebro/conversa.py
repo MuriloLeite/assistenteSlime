@@ -227,7 +227,9 @@ class Conversa:
         if que == 'limpar':
             for tabela in ('fatos', 'opinioes', 'projetos', 'experimentos', 'habilidades', 'acoes', 'concessoes',
                            'monologo', 'conversas', 'estado'):
-                self.banco.executar(f'delete from {tabela}')
+                # o que você desligou continua desligado
+                sobra = " where chave not like 'liga:%'" if tabela == 'estado' else ''
+                self.banco.executar(f'delete from {tabela}{sobra}')
             self.banco.executar('update envios set corpo=null')   # o custo fica, o texto não
             self.banco.executar("insert into fatos_busca(fatos_busca) values('optimize')")
             self.banco.executar('vacuum')

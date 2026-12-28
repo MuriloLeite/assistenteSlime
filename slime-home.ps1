@@ -2,21 +2,123 @@
 $homeView = $null
 $homeLog = $null      # o que aconteceu desde que a casa abriu; continua valendo depois de fechar
 $homeTints = @{}
-$homeFruitColors = '#D74968','#EC8B2E','#8155B4','#7DAF45','#6FBF5A','#E0405F','#F08A24','#D93A2B','#E8871E','#F2C83B'
+$homeFruitColors = '#D74968','#EC8B2E','#8155B4','#7DAF45','#6FBF5A','#E0405F','#F08A24','#D93A2B','#E8871E','#F2C83B','#7FBF4F','#E0813C','#C98A4B','#B0305A'
 # quanta fome cada colheita nova tira (maçã, laranja e uva seguem o gosto aprendido no refúgio)
-$slimeCropValue = @{ 4=.35; 5=.45; 6=.55; 7=.5; 8=1.0; 9=.5 }
+$slimeCropValue = @{ 4=.35; 5=.45; 6=.55; 7=.5; 8=1.0; 9=.5; 10=1.0; 11=1.0; 12=1.0; 13=.8 }
 
-# O que ele quer fazer agora. facts: hour, minute, hunger, stock (frutas guardadas), due, next, rain.
+# Nas horas livres ninguém manda: cada objeto oferece algo, ele escolhe, vê no que deu e aprende. Repetir cansa.
+$slimeHomeActs = 'descansar','computador','bancada','horta','cama'
+function Select-SlimeHomeActivity($taste, [string]$last, [double]$roll) {
+    $w = @(foreach ($a in $slimeHomeActs) { [math]::Exp(2.5*[double]$taste[$a]) * $(if ($a -eq $last) { .2 } else { 1 }) })
+    $at = $roll * ($w | Measure-Object -Sum).Sum
+    for ($i=0; $i -lt $w.Count; $i++) { $at -= $w[$i]; if ($at -lt 0) { return $slimeHomeActs[$i] } }
+    $slimeHomeActs[-1]
+}
+function Step-SlimeHomeTaste($taste, [string]$name, [double]$relief) { if ($name) { $taste[$name] = [double]$taste[$name] + .2*($relief - [double]$taste[$name]) } }
+function Format-SlimeHomeTaste($taste) { @(foreach ($a in $slimeHomeActs) { if ($taste.ContainsKey($a)) { $a + ':' + ([double]$taste[$a]).ToString('0.###',[Globalization.CultureInfo]::InvariantCulture) } }) -join ';' }
+function Read-SlimeHomeTaste([string]$text) {
+    $taste = @{}
+    foreach ($part in $text -split ';') {
+        $name, $value = $part -split ':', 2; $v = 0.0
+        if ($name -in $slimeHomeActs -and [double]::TryParse($value,[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$v)) { $taste[$name] = [math]::Max(-1.0,[math]::Min(1.0,$v)) }
+    }
+    $taste
+}
+# quanto a escolha que acabou de fazer lhe rendeu
+function Get-SlimeHomeRelief([string]$name, $view) {
+    switch ($name) {
+        'computador' { [double][bool]$view.found }
+        'cama' { [math]::Min(1.0, $q.sleepy/60.0) }
+        'horta' { if (@(0..2 | Where-Object { $q.workshop.Plot($_) -ge 2 }).Count) { .6 } else { .1 } }
+        'bancada' { if ($q.workshop.LabStage) { .5 } else { .1 } }
+        default { .3 }
+    }
+}
+
+# No computador ele pesquisa uma vez por visita; o cérebro decide o assunto e o que pode sair.
+function Ask-SlimeHomeComputer($view) {
+    if ($view.what -ne 'computador' -or $view.asked -or $view.worked -lt 40 -or -not $brain -or -not $brain.channel) { return }
+    if (-not (Test-SlimeHomeWorking $q 12)) { return }   # silêncio, foco e reunião: nada sai
+    $view.asked = $true
+    $tema = ''; if ($q.workshop.LastCrop -ge 0) { $tema = $slimeFruitNames[$q.workshop.LastCrop] }
+    Send-Brain @{ tipo='saber'; acao='pesquisar'; tema=$tema }
+}
+# Texto de fora é só informação: aparece na casa e não manda em nada.
+function Receive-SlimeFinding($m) {
+    $line = ([string]$m.assunto + ' — ' + [string]$m.resumo) -replace '\s+', ' '
+    $q.finding = $line.Substring(0, [math]::Min(300, $line.Length))
+    if ($homeView) { $homeView.found = $true }
+    if ($homeLog) { $homeLog.read = [string]$m.assunto }
+}
+
+# Obras: o que ele propõe é só desenho em blocos. Nada vira código; você aprova ou recusa.
+$slimeWishes = 'rádio','poltrona','estante','banheira','quadro','tapete','vaso de planta','relógio'
+function Test-SlimeBuild($b) {
+    if (-not $b -or $b.nome -isnot [string] -or $b.nome.Length -notin 1..30) { return $false }
+    $tiles = @($b.blocos); if ($tiles.Count -notin 1..40) { return $false }
+    foreach ($t in $tiles) {
+        foreach ($n in $t.x,$t.y,$t.w,$t.h) { if ($n -isnot [int] -and $n -isnot [long]) { return $false } }
+        if ($t.x -lt 0 -or $t.y -lt 0 -or $t.w -lt 1 -or $t.h -lt 1 -or $t.x + $t.w -gt 32 -or $t.y + $t.h -gt 32 -or
+            $t.cor -isnot [string] -or $t.cor -cnotmatch '^#[0-9A-Fa-f]{6}$') { return $false }
+    }
+    $true
+}
+function Get-SlimeBuilds {
+    if (-not $q.world -or -not $q.world.builds) { return }
+    try { $saved = ConvertFrom-Json $q.world.builds -ErrorAction Stop } catch { return }
+    foreach ($b in $saved) { if (Test-SlimeBuild $b) { $b } }
+}
+function Save-SlimeBuilds($builds) { $q.world.builds = if (@($builds).Count) { ConvertTo-Json -InputObject @($builds) -Depth 4 -Compress } else { '' }; if (Get-Command Save-State -ErrorAction SilentlyContinue) { Save-State } }
+function Receive-SlimeBuild($m) {
+    if ($m.erro) { Say ([string]$m.erro) 260 1; return }
+    $build = [pscustomobject]@{ nome=$m.nome; blocos=@($m.blocos) }
+    if (-not (Test-SlimeBuild $build)) { return }
+    $q.proposal = $build
+    Say "Pensei em ter $($build.nome) em casa. Está na aba Casa: obra aprovar ou obra recusar." 420 1
+}
+function Invoke-SlimeBuildCommand([string]$action) {
+    $builds = @(Get-SlimeBuilds)
+    switch ($action) {
+        'aprovar' { if ($q.proposal) { Save-SlimeBuilds ($builds + $q.proposal); $q.proposal = $null; Say 'Entrou na casa.' 200 1 } }
+        'recusar' { if ($q.proposal) { $q.proposal = $null; Say 'Certo. Fica sem.' 200 1 } }
+        'remover' { if ($builds.Count) { Save-SlimeBuilds @($builds | Select-Object -First ($builds.Count - 1)); Say 'Tirei o último.' 200 1 } }
+        default {
+            if ($builds.Count -ge 4) { Say 'A parede está cheia. Use obra remover.' 240 1; return }
+            $wish = $slimeWishes | Where-Object { $_ -notin @($builds | ForEach-Object { $_.nome }) } | Select-Object -First 1
+            if (-not $brain -or -not $brain.channel) { Say 'Preciso do cérebro local para isso.' 200 1; return }
+            Send-Brain @{ tipo='obra'; desejo=$wish }
+            Say "Vou imaginar: $wish." 200 1
+        }
+    }
+}
+# na parede, um lugar para cada obra; a proposta aparece apagada
+function Draw-SlimeHomeBuilds($canvas) {
+    $slot = 0
+    $all = @(Get-SlimeBuilds | ForEach-Object { @{ b=$_; opacity=1.0 } }); if ($q.proposal) { $all += @{ b=$q.proposal; opacity=.45 } }
+    foreach ($entry in $all | Select-Object -First 4) {
+        foreach ($t in $entry.b.blocos) { Add-HomeTile $canvas (40 + 26*$slot + $t.x*.75) (47 + $t.y*.75) ($t.w*.75) ($t.h*.75) $t.cor; $canvas.Children[$canvas.Children.Count-1].Opacity = $entry.opacity }
+        $slot++
+    }
+}
+
+# O que ele quer fazer agora. facts: hour, minute, hunger, stock (frutas guardadas), due, next, rain, free.
 function Get-SlimeHomePlan($facts) {
     if ($facts.hour -ge 23 -or $facts.hour -lt 7) { return @{ what='dormir'; spot='porta' } }
     if ($facts.hunger -ge 50 -and $facts.stock -gt 0) { return @{ what='comer'; spot='mesa' } }
     if ($facts.sleepy -ge 60) { return @{ what='dormir'; spot='porta' } }
     if ($facts.due) {
-        $spot = 'bancada'; if ($facts.next -lt 3) { $spot = "canteiro$($facts.next)" }
+        $spot = 'bancada'; if ($facts.next -eq 4) { $spot = 'mesa' } elseif ($facts.next -lt 3) { $spot = "canteiro$($facts.next)" }
         return @{ what='trabalhar'; spot=$spot }
     }
+    if ($facts.rain -and $facts.free -in $null,'','horta','descansar') { return @{ what='descansar'; spot='mesa' } }
+    switch ($facts.free) {
+        'computador' { return @{ what='computador'; spot='computador' } }
+        'cama' { return @{ what='dormir'; spot='porta' } }
+        'bancada' { return @{ what='descansar'; spot='bancada' } }
+        'horta' { return @{ what='descansar'; spot="canteiro$([int][math]::Floor($facts.minute/3) % 3)" } }
+        'descansar' { return @{ what='descansar'; spot='mesa' } }
+    }
     if ($facts.minute % 30 -ge 25) { return @{ what='dormir'; spot='porta' } }
-    if ($facts.rain) { return @{ what='descansar'; spot='mesa' } }
     $walk = @('mesa','canteiro0','mesa','canteiro1','mesa','canteiro2')   # descansa na cadeira e de vez em quando olha a horta
     @{ what='descansar'; spot=$walk[[int][math]::Floor($facts.minute / 3) % $walk.Count] }
 }
@@ -25,6 +127,7 @@ function Get-SlimeHomePlan($facts) {
 function Get-SlimeFood {
     if (-not $q.workshop) { return -1 }
     $best = -1; $most = 0
+    foreach ($i in 10..13) { if ($q.workshop.Stock($i)) { return $i } }   # prato pronto primeiro
     foreach ($i in 0..9) { if ($q.workshop.Stock($i) -gt $most) { $best = $i; $most = $q.workshop.Stock($i) } }
     $best
 }
@@ -53,6 +156,7 @@ function Add-SlimeHomeEvent([string]$action) {
     $work=$q.workshop
     if ($action -eq 'estouro') { $homeLog.accidents++ }
     elseif ($action -eq 'laboratorio' -and $work.LabStage -eq 2) { $homeLog.successes++ }
+    elseif ($action -eq 'cozinha') { if ($work.LastCrop -ge 0) { $homeLog.dishes[$work.LastCrop]++ } else { $homeLog.ruined++ } }
     elseif ($action -eq 'horta' -and $work.LastCropStage -eq 4) {
         $homeLog.harvest[$work.LastCrop]++
         if ($homeView) { $homeView.carry=$work.LastCrop }   # falta levar até a despensa
@@ -62,10 +166,13 @@ function Add-SlimeHomeEvent([string]$action) {
 # Fatos para o modelo de linguagem, não uma fala. '' se nada aconteceu ou se as memórias foram apagadas.
 function Get-SlimeHomeReport {
     if (-not $homeLog -or $homeLog.work -ne $q.workshop) { return '' }
-    $count={ param($n) @(foreach ($i in 0..9) { if ($n[$i]) { "$($n[$i]) $($slimeFruitNames[$i].ToLower())$(if ($n[$i] -gt 1) {'s'})" } }) -join ', ' }
+    $count={ param($n) @(foreach ($i in 0..13) { if ($n[$i]) { "$($n[$i]) $($slimeFruitNames[$i].ToLower())$(if ($n[$i] -gt 1) {'s'})" } }) -join ', ' }
     $facts=@()
     if ($t=& $count $homeLog.harvest) { $facts+="colheita: $t" }
     if ($t=& $count $homeLog.meals) { $facts+="refeições: $t" }
+    if ($t=& $count $homeLog.dishes) { $facts+="cozinhei: $t" }
+    if ($homeLog.read) { $facts+="li sobre $($homeLog.read)" }
+    if ($homeLog.ruined) { $facts+="misturas que não prestaram: $($homeLog.ruined)" }
     if ($homeLog.successes) { $facts+="experiências que deram certo: $($homeLog.successes)" }
     if ($homeLog.accidents) { $facts+="poções que estouraram: $($homeLog.accidents)" }
     $facts -join '; '
@@ -129,14 +236,14 @@ function New-SlimeHome {
 }
 
 function Get-SlimeHomeX([string]$spot) {
-    switch ($spot) { 'porta' { 25 } 'despensa' { 114 } 'mesa' { 128 } 'bancada' { 322 } default { 144 + 52*[int]$spot.Substring(8) } }
+    switch ($spot) { 'porta' { 25 } 'computador' { 40 } 'despensa' { 114 } 'mesa' { 128 } 'bancada' { 322 } default { 144 + 52*[int]$spot.Substring(8) } }
 }
 
 function Step-SlimeMealHunger([int]$fruit,[bool]$shared) {
     if ($slimeCropValue.ContainsKey($fruit)) { $q.hunger=$q.hunger*(1 - $slimeCropValue[$fruit]*$(if ($shared) { .5 } else { 1 })) }
     elseif ($mind -and $q.routine) { $q.hunger=$q.routine.Eat($mind,$fruit,$q.hunger,$shared) }
     else { $q.hunger=0 }
-    if ($fruit -eq 5) { Mood 6 }   # morango anima
+    if ($fruit -eq 5 -or $fruit -ge 10) { Mood 6 }   # morango e prato feito animam
 }
 
 # Comeu uma fruta da despensa.
@@ -160,16 +267,18 @@ function Draw-SlimeHomeBody($view,[bool]$moving,[int]$dir) {
     $b.sy=$sy; $b.sx=1/[math]::Sqrt($sy)
     $b.lean=0.0; if ($moving) { $b.lean=.18*$dir } elseif ($view.what -eq 'trabalhar') { $b.lean=.14 }
     $b.eye=0; $b.mouth=0; $b.blush=0; $b.eyeDx=0; $b.eyeDy=0; $b.lid=0; $b.armR=0; $b.armL=0
-    if ($f % 45 -lt 2) { $b.lid=2 }
+    if ($f % 45 -lt 2 -or $view.inside) { $b.lid=2 }
     if ($moving) { $b.eyeDx=2*$dir }
     elseif ($view.what -eq 'trabalhar') { $b.eyeDx=2; $b.eyeDy=1; $b.armR=1; $b.armRA=-.1 + .35*[math]::Sin($f/3.0) }
     elseif ($view.what -eq 'guardar') { $b.eyeDx=-2; $b.eyeDy=-1; $b.mouth=3 }
     elseif ($view.what -eq 'comer') { $b.mouth=@(1,0)[[int](($f % 6) -ge 3)]; $b.blush=1; $b.eyeDx=1.5 }
+    elseif ($view.what -eq 'computador') { $b.eyeDx=2; $b.eyeDy=-1; $b.armR=1; $b.armRA=.2*[math]::Sin($f/2.0) }
     elseif ($view.what -eq 'descansar') { $b.mouth=3; $b.eyeDx=[math]::Round(1.6*[math]::Sin($f/23.0)) }
     [void]$b.Paint($view.bmp)
     $hop=0; if ($moving -and -not $q.reducedMotion) { $hop=[math]::Abs([math]::Sin($f*.55))*9 }
     [Windows.Controls.Canvas]::SetLeft($view.image,$view.x - 32)
     if (-not $moving -and $view.spot -eq 'mesa') { $hop=8 }   # sentado na cadeira
+    if ($view.inside) { $hop=10 }   # deitado na cama
     [Windows.Controls.Canvas]::SetTop($view.image,112 - [Blob]::BY - $hop)
 }
 
@@ -182,7 +291,7 @@ function Draw-SlimeHomeAction($view,[bool]$moving) {
         foreach ($i in 0..2) {
             $rise=($f/2 + $i*9) % 27
             $z=New-SlimeLabel 'z' (9+$i*2) '#E8F4FF'
-            [Windows.Controls.Canvas]::SetLeft($z,62 + $rise/2); [Windows.Controls.Canvas]::SetTop($z,44 - $rise); [void]$fx.Children.Add($z)
+            [Windows.Controls.Canvas]::SetLeft($z,40 + $rise/2); [Windows.Controls.Canvas]::SetTop($z,44 - $rise); [void]$fx.Children.Add($z)
         }
         return
     }
@@ -192,6 +301,11 @@ function Draw-SlimeHomeAction($view,[bool]$moving) {
         return
     }
     if ($moving) { return }
+    if ($view.what -eq 'computador') {   # a tela acende e as linhas correm
+        Add-HomeTile $fx 52 77 18 12 '#9FF4FF'
+        foreach ($n in 0..2) { Add-HomeTile $fx 54 (79+4*$n) (6 + ($f/4 + $n*5) % 9) 2 '#2F6F8A' }
+        return
+    }
     if ($view.what -eq 'comer') {
         $fruit=Get-SlimeFood
         if ($fruit -ge 0) {
@@ -201,7 +315,12 @@ function Draw-SlimeHomeAction($view,[bool]$moving) {
         }
         return
     }
-    if ($view.what -ne 'trabalhar' -or $view.spot -eq 'bancada') { return }
+    if ($view.what -eq 'trabalhar' -and $view.spot -eq 'mesa') {   # cozinha: panela e vapor
+        Add-HomeTile $fx ($x+12) 90 18 9 '#6E6A7C'; Add-HomeTile $fx ($x+10) 88 22 3 '#8D899C'
+        foreach ($n in 0..2) { $d=($f + $n*5) % 16; Add-HomeTile $fx ($x+14+$n*5) (84 - $d) 3 3 '#EEF4FF' }
+        return
+    }
+    if ($view.what -ne 'trabalhar' -or $view.spot -notlike 'canteiro*') { return }
     $i=[int]$view.spot.Substring(8); $plot=$x + 24; $stage=$q.workshop.Plot($i)
     if ($stage -eq 0) {                       # semeia
         Add-HomeTile $fx ($x+14) 84 8 8 '#C9A36B'
@@ -291,17 +410,19 @@ function Draw-SlimeHomeScene($view,$stock) {
         $cloud=if ($snow) { '#E3EAF3' } else { '#8C9DB3' }
         Add-HomeTile $b 172 10 140 7 $cloud; Add-HomeTile $b 188 5 44 5 $cloud; Add-HomeTile $b 246 2 46 8 $cloud
     }
-    # casa
-    Add-HomeTile $b 8 62 62 50 '#D9B48A'
-    foreach ($i in 0..4) {
-        Add-HomeTile $b (4+7*$i) (56-7*$i) (70-14*$i) 8 '#A4495A'
-        if ($snow) { Add-HomeTile $b (4+7*$i) (55-7*$i) $(if ($i -eq 4) { 14 } else { 7 }) 3 '#F4F8FF'; Add-HomeTile $b (67-7*$i) (55-7*$i) 7 3 '#F4F8FF' }
-    }
-    Add-HomeTile $b 16 80 20 32 $(if ($view.inside) { '#4A3228' } else { '#6B4A3A' })
-    if ($view.inside) { Add-SceneTile $b 44 72 18 16 '#FFE08A' } else { Add-HomeTile $b 44 72 18 16 '#A9D8EE' }
+    # casa em corte: ele anda entre os cômodos
+    $wall=if ($view.inside) { '#B8936C' } else { '#D9B48A' }
+    Add-HomeTile $b 2 46 144 66 $wall
+    Add-HomeTile $b 2 40 144 6 '#A4495A'; Add-HomeTile $b 12 34 124 6 '#A4495A'; Add-HomeTile $b 26 28 96 6 '#A4495A'
+    if ($snow) { Add-HomeTile $b 26 26 96 3 '#F4F8FF'; Add-HomeTile $b 2 39 24 3 '#F4F8FF'; Add-HomeTile $b 122 39 24 3 '#F4F8FF' }
+    Add-HomeTile $b 2 46 3 66 '#8A5A44'; Add-HomeTile $b 45 66 2 46 '#B8936C'; Add-HomeTile $b 144 46 3 66 '#8A5A44'
+    if ($view.inside) { Add-SceneTile $b 16 54 16 12 '#FFE08A' } else { Add-HomeTile $b 16 54 16 12 '#A9D8EE' }
+    Add-HomeTile $b 6 100 38 7 '#7C93C9'; Add-HomeTile $b 6 96 10 5 '#F7F6FF'; Add-HomeTile $b 6 107 4 5 '#8C5E3C'; Add-HomeTile $b 40 107 4 5 '#8C5E3C'   # cama
+    Add-HomeTile $b 50 75 22 16 '#4B4658'; Add-HomeTile $b 52 77 18 12 '#2A3550'; Add-HomeTile $b 59 91 4 4 '#4B4658'; Add-HomeTile $b 47 95 26 3 '#8C5E3C'; Add-HomeTile $b 58 98 3 14 '#8C5E3C'   # computador
+    Draw-SlimeHomeBuilds $b
     # despensa: uma prateleira para cada uma das três primeiras comidas que há
     Add-HomeTile $b 75 78 30 34 '#8A5A44'
-    $shown=@(0..9 | Where-Object { $stock[$_] -gt 0 } | Select-Object -First 3)
+    $shown=@(13..0 | Where-Object { $stock[$_] -gt 0 } | Select-Object -First 3)
     foreach ($row in 0..2) {
         Add-HomeTile $b 77 (80+10*$row) 26 8 '#5B3B2E'
         if ($row -ge $shown.Count) { continue }
@@ -330,7 +451,7 @@ function Draw-SlimeHomeScene($view,$stock) {
 }
 
 function Get-SlimeFridgeText {
-    $have=@(foreach ($i in 0..9) { if ($q.workshop -and $q.workshop.Stock($i)) { "$($slimeFruitNames[$i]) × $($q.workshop.Stock($i))" } })
+    $have=@(foreach ($i in 0..13) { if ($q.workshop -and $q.workshop.Stock($i)) { "$($slimeFruitNames[$i]) × $($q.workshop.Stock($i))" } })
     if ($have) { 'Geladeira: ' + ($have -join ', ') } else { 'Geladeira vazia. Falta colher.' }
 }
 
@@ -345,6 +466,7 @@ function Sync-SlimeHomePanel {
         $ui.homeHost.Child=$away
     }
     $text=Get-SlimeFridgeText
+    if ($q.finding) { $text+="`nDescobriu: $($q.finding)" }
     if ($ui.fridge.Text -ne $text) { $ui.fridge.Text=$text }
 }
 
@@ -364,9 +486,15 @@ function Update-SlimeHome([datetime]$now=[datetime]::Now) {
     $view.frame++
     Sync-SlimeHomePanel
     $view.light=Get-SlimeHomeLight $now.Hour; $view.weather=[string]$q.amb
-    $stock=@(foreach ($i in 0..9) { $work.Stock($i) })
+    $stock=@(foreach ($i in 0..13) { $work.Stock($i) })
     $due=$work.Due -and (Test-SlimeHomeWorking $q $now.Hour) -and -not (Test-SlimeHomeSkip $work $view.weather)
-    $plan=Get-SlimeHomePlan @{ hour=$now.Hour; minute=$now.Minute; hunger=$q.hunger; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; sleepy=$q.sleepy; rain=$view.weather -eq 'rain' }
+    if (-not $view.freeUntil -or $now -ge $view.freeUntil) {
+        $taste=Read-SlimeHomeTaste ([string]$q.world.homeTaste)
+        if ($view.free) { Step-SlimeHomeTaste $taste $view.free (Get-SlimeHomeRelief $view.free $view); if ($q.world) { $q.world.homeTaste=Format-SlimeHomeTaste $taste } }
+        $view.free=Select-SlimeHomeActivity $taste $view.free ((Get-Random -Maximum 1000)/1000.0)
+        $view.freeUntil=$now.AddSeconds(90); $view.found=$false; $view.asked=$false
+    }
+    $plan=Get-SlimeHomePlan @{ hour=$now.Hour; minute=$now.Minute; hunger=$q.hunger; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; sleepy=$q.sleepy; rain=$view.weather -eq 'rain'; free=$view.free }
     if ($view.carry -ge 0) { $plan=@{ what='guardar'; spot='despensa' } }
     if ($view.what -ne $plan.what -or $view.spot -ne $plan.spot) { $view.what=$plan.what; $view.spot=$plan.spot; $view.worked=0; $view.eating=0; $view.storing=0 }
     $dx=(Get-SlimeHomeX $plan.spot) - $view.x
@@ -374,18 +502,18 @@ function Update-SlimeHome([datetime]$now=[datetime]::Now) {
     $view.x+=[math]::Sign($dx)*[math]::Min([math]::Abs($dx),$step)
     $moving=[math]::Abs($dx) -gt 1
     if (-not $moving) {
-        if ($plan.what -eq 'trabalhar') { $view.worked++ }
+        if ($plan.what -in 'trabalhar','computador') { $view.worked++ }
+        Ask-SlimeHomeComputer $view
         if ($plan.what -eq 'comer' -and ++$view.eating -ge 45) { $view.eating=0; Complete-SlimeHomeMeal (Get-SlimeFood) }
         if ($plan.what -eq 'guardar' -and ++$view.storing -gt 10) { $view.carry=-1; $view.storing=0 }
     }
     # a fruta que ele ainda carrega não está na prateleira
-    $shelf=@(foreach ($i in 0..9) { $work.Stock($i) - [int]($view.carry -eq $i) })
+    $shelf=@(foreach ($i in 0..13) { $work.Stock($i) - [int]($view.carry -eq $i) })
     # dormindo, ele entra: some da grama e a janela acende
     $view.inside=$plan.what -eq 'dormir' -and -not $moving
-    $view.image.Visibility=if ($view.inside) { 'Hidden' } else { 'Visible' }
     # sem ninguém olhando ele vive do mesmo jeito, só não se desenha
     if (-not $env:MASCOTE_TEST -and -not $view.scene.IsVisible) { $view.timer.Interval=[TimeSpan]::FromMilliseconds(250); return }
-    $key="$($view.inside)|$($work.Plot(0))$($work.Plot(1))$($work.Plot(2))|$($work.Crop(0)),$($work.Crop(1)),$($work.Crop(2))|$($work.LabStage)|$shelf|$($view.light.name)|$($view.weather)"
+    $key="$($view.inside)|$($work.Plot(0))$($work.Plot(1))$($work.Plot(2))|$($work.Crop(0)),$($work.Crop(1)),$($work.Crop(2))|$($work.LabStage)|$shelf|$($view.light.name)|$($view.weather)|$($q.world.builds)|$($q.proposal.nome)"
     if ($view.key -ne $key) { $view.key=$key; Draw-SlimeHomeScene $view $shelf }
     $view.timer.Interval=[TimeSpan]::FromMilliseconds($(if ($view.inside) { 250 } else { 100 }))   # dormindo, quase nada muda
     Draw-SlimeHomeBody $view $moving ([math]::Sign($dx))
@@ -398,7 +526,7 @@ function Show-SlimeHome {
     if (-not $q.workshop) { return }
     Close-SlimeHome
     $script:homeView=New-SlimeHome
-    $script:homeLog=@{ work=$q.workshop; harvest=@(0,0,0,0,0,0,0,0,0,0); meals=@(0,0,0,0,0,0,0,0,0,0); successes=0; accidents=0 }
+    $script:homeLog=@{ work=$q.workshop; harvest=[int[]]::new(14); meals=[int[]]::new(14); dishes=[int[]]::new(14); ruined=0; successes=0; accidents=0 }
     Update-SlimeHome
     $homeView.timer.Start()
 }

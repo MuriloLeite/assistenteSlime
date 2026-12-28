@@ -15,7 +15,7 @@ function Update-SlimeWorkshopPanel($ui) {
     $work=$q.workshop
     $key="$($work.Enabled):$($work.LabStage):$($work.Accidents):$($work.Successes):$($work.LastPlot)"
     foreach ($i in 0..2) { $key+=":$($work.Plot($i)):$($work.Crop($i))" }
-    foreach ($i in 0..9) { $key+=":$($work.Stock($i))" }
+    foreach ($i in 0..13) { $key+=":$($work.Stock($i))" }
     if ($ui.workshopKey -eq $key) { return }
     $ui.workshopKey=$key
     $garden=$ui.crops.scene
@@ -92,6 +92,8 @@ function Update-SlimeWorkshop {
             Poof $q.x ($gy0-24*$S) @('#FFCD66','#FF829E','#AC96E3','#E0F8FF') 19
             $q.shake=7
         }
+    } elseif ($action -eq 'cozinha' -and $q.workshop.LastCrop -ge 0) {
+        Add-SlimeDiary ('Cozinhei: '+$slimeFruitNames[$q.workshop.LastCrop]+'.')
     } elseif ($action -eq 'horta' -and $q.workshop.LastCropStage -eq 4) {
         Add-SlimeDiary ('Colhi uma fruta na horta. '+$slimeFruitNames[$q.workshop.LastCrop]+'.')
     }

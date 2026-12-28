@@ -4,7 +4,7 @@ function Test-SlimeMovement($steps) {
     $total = 0.0
     foreach ($step in $steps) {
         if ($step -isnot [pscustomobject] -or $step.faz -isnot [string] -or
-            $step.faz -cnotin 'pular','esticar','olhar','brilhar','falar','esperar') { return $false }
+            $step.faz -cnotin 'pular','esticar','achatar','inclinar','olhar','brilhar','falar','esperar') { return $false }
         $allowed = @('faz','forca','dura')
         if ($step.faz -eq 'falar') {
             $allowed += 'texto'
@@ -44,6 +44,14 @@ function Get-SlimeMovementPose($steps, [double]$time, $body) {
                     $body.sy *= 1+0.62*$power
                     $body.sx /= [math]::Sqrt(1+0.62*$power)
                     $body.eyeDy = -1.6*$power
+                }
+                'achatar' {
+                    $body.sy *= 1-0.42*$power
+                    $body.sx /= [math]::Sqrt(1-0.42*$power)
+                }
+                'inclinar' {
+                    $body.lean = 0.55*$power
+                    $body.eyeDx = 1.5*$power
                 }
                 'olhar' {
                     $body.eyeDx = 2.5*$step.forca*[math]::Sin(2*[math]::PI*$phase)
@@ -266,12 +274,28 @@ function Show-SlimeMovementPreview($steps) {
 function Receive-SlimeMovement($m) {
     if (-not $brain.movementId -or $brain.movementId -cne $m.id) { return }
     $brain.movementId=$null
-    if ($m.erro) { Say $m.erro 230 1; return }
+    if ($m.erro) { if (-not $brain.movementSelf) { Say $m.erro 230 1 }; $brain.movementSelf=$false; return }
     if ($q.dormindo -or $q.quiet -or $q.reducedMotion -or $cv.Visibility -eq 'Collapsed') { return }
+    $self=[bool]$brain.movementSelf
     try {
         $steps=ConvertFrom-Json $m.dados -ErrorAction Stop
+        if ($brain.movementSelf) {   # inventou sozinho: ensaia, guarda e aprende pelo que der
+            $brain.movementSelf=$false
+            if (Test-SlimeMovementRun $steps) { $null=Install-SlimeMovement $steps; Add-SlimeMemory 'inventou um movimento' }
+            return
+        }
         Show-SlimeMovementPreview $steps
-    } catch { Say 'Não consegui validar a proposta.' 230 1 }
+    } catch { if (-not $self) { Say 'Não consegui validar a proposta.' 230 1 } }
+}
+
+# De tempos em tempos ele inventa um jeito novo de se mexer, sem pedir licença.
+function Request-SlimeInvention([datetime]$now) {
+    if (-not $brain.nextInvention) { $brain.nextInvention=$now.AddHours(4); return }
+    if ($now -lt $brain.nextInvention -or -not $brain.ready -or $brain.movementId -or $q.movementWindow -or $q.quiet -or $q.dormindo -or $q.reducedMotion) { return }
+    $brain.nextInvention=$now.AddHours(4)
+    if (-not $mind -or -not @(12..23 | Where-Object { -not $mind.Choices[$_] }).Count) { return }   # nunca por cima de um aprovado
+    $brain.movementId=[guid]::NewGuid().ToString('N'); $brain.movementSelf=$true
+    Send-Brain @{tipo='movimento';acao='inventar';id=$brain.movementId}
 }
 
 function Invoke-SlimeMovementCommand([string]$text) {
@@ -291,6 +315,7 @@ function Invoke-SlimeMovementCommand([string]$text) {
         } elseif ($q.movementWindow) {
             [void]$q.movementWindow.Activate()
         } elseif (-not $brain.movementId) {
+            $brain.movementSelf=$false
             $brain.movementId=[guid]::NewGuid().ToString('N')
             Send-Brain @{tipo='movimento';acao='inventar';id=$brain.movementId}
         }

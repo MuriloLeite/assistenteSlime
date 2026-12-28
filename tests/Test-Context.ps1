@@ -164,6 +164,23 @@ Check 'com mente, nenhuma regra manda para casa' (-not $context.plan.Count)
 Set-SlimeWillPlan 'casa' ([datetime]::Now)
 Check 'a escolha da mente vira o caminho de casa' ($context.plan[0] -eq 'ir_para_casa')
 $context.plan=@(); $mind=$null
+# o que o modelo sugere passa pelo que ele aprendeu
+$mind=[pscustomobject]@{ Choices=@([pscustomobject]@{Name='wave'},[pscustomobject]@{Name='boing'}) }
+$mind | Add-Member ScriptMethod Value { param($i) @(-.6,.2)[$i] }
+Check 'gesto que ele aprendeu a evitar é descartado' ((@(Select-SlimeSteps @('acenar','pular','ir_centro')) -join ',') -eq 'pular,ir_centro')
+$mind=$null
+
+# seus pedidos são sugestões
+$script:state=''; function Set-State($s) { $script:state=$s }
+$q.sleepy=0; $q.hunger=0; $q.mood=60; $done=0; foreach ($i in 1..40) { $asked.kind=''; Invoke-SlimeSuggestion 'prensa' { $script:done++ } }
+Check 'descansado e alimentado, ele topa' ($done -eq 40)
+$q.sleepy=95; $q.hunger=90; $done=0; foreach ($i in 1..200) { $asked.kind=''; Invoke-SlimeSuggestion 'prensa' { $script:done++ } }
+Check 'com sono e fome, quase sempre recusa e boceja' ($done -lt 60 -and $state -eq 'yawn') "$done"
+$was=$q.st; $q.st='toy'; $state=''; $script:state=''; foreach ($i in 1..40) { $asked.kind=''; Invoke-SlimeSuggestion 'magic' { } }
+Check 'recusar não interrompe o que ele está fazendo' ($state -eq '')
+$q.st=$was
+Check 'insistir aumenta a chance' ((Get-SlimeWillingness $true) -gt (Get-SlimeWillingness $false))
+$q.sleepy=10; $q.hunger=10
 Check 'com fome vai plantar mesmo sem comida' ((Get-Will -hunger 60 -home_ 6) -eq 'casa')
 Check 'com sono vai para a cama' ((Get-SlimeWill @{ hour=15; sleepy=70; hunger=0; stock=0; sinceHome=0; sinceExplore=0; sees=$true; sides=1 }) -eq 'casa' -and
     (Get-SlimeHomePlan @{ hour=15; minute=0; hunger=0; stock=0; due=$true; next=0; sleepy=70 }).what -eq 'dormir')

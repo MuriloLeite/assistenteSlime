@@ -19,13 +19,13 @@ $night=@{Running=$false}; $mind=$null; $blob=[Blob]::new(); $cv=@{Visibility='Co
 function New-Work([string]$plots='0,0,0',[string]$stock='0,0,0',[int]$turn=0,[int]$lab=0) {
     $q.workshop=[SlimeWorkshop]::Load("1,5,1,179,$turn,$lab,0,0,-1,0,$plots,$stock",5)
 }
-$q=@{ form=0; hue=0; hunger=0; fedAt=[datetime]::Now; fruitMemory=@(0,0,0,0,0,0,0,0,0,0); reducedMotion=$false; amb=''; dormindo=$false }
+$q=@{ form=0; hue=0; hunger=0; fedAt=[datetime]::Now; fruitMemory=[int[]]::new(14); reducedMotion=$false; amb=''; dormindo=$false }
 function Step($clock,[int]$n=1) { foreach ($i in 1..$n) { Update-SlimeHome $clock } }
 $noon=[datetime]'2026-12-28T14:05:00'
 
 Check 'sem casa aberta, não há relato' ((Get-SlimeHomeReport) -eq '')
 New-Work '4,0,0'
-Show-SlimeHome; $homeView.timer.Stop()
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
 Check 'nada aconteceu, relato vazio' ((Get-SlimeHomeReport) -eq '')
 Step $noon 100
 Check 'chegou ao canteiro e trabalhou' ($homeView.spot -eq 'canteiro0' -and $homeView.worked -ge 25)
@@ -45,7 +45,7 @@ Close-SlimeHome
 $report=Get-SlimeHomeReport
 Check 'relato vale depois de fechar a casa' ($report -match 'colheita: 1 maçã, 3 uvas' -and $report -match 'refeições: 1 maçã' -and
     $report -match 'deram certo: 1' -and $report -match 'estouraram: 2')
-Show-SlimeHome; $homeView.timer.Stop()
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
 Check 'abrir de novo começa outro relato' ((Get-SlimeHomeReport) -eq '')
 
 New-Work '1,0,0' '0,0,0' 3 1
@@ -55,7 +55,7 @@ Check 'apagar as memórias apaga o relato' ($(New-Work; Get-SlimeHomeReport) -eq
 
 # chuva
 New-Work '1,0,0'; $q.amb='rain'
-Show-SlimeHome; $homeView.timer.Stop()
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
 Step $noon 60
 Check 'na chuva ele não rega: fica na cadeira' ($homeView.what -eq 'descansar' -and $homeView.spot -eq 'mesa')
 Update-SlimeWorkshop
@@ -67,6 +67,51 @@ Check 'despensa cheia: não finge colher, vai a outro canteiro' ($homeView.spot 
 Step $noon 90   # anda até o outro canteiro antes de mexer
 Update-SlimeWorkshop
 Check 'despensa cheia não trava a oficina' ($q.workshop.Plot(1) -eq 1 -and $q.workshop.Plot(0) -eq 4)
+
+# por dentro: nas horas livres é ele quem escolhe, e aprende com o que dá
+$taste=@{}
+$count={ param($t,$last) $n=0; foreach ($i in 0..199) { if ((Select-SlimeHomeActivity $t $last ($i/200.0)) -eq 'computador') { $n++ } }; $n }
+$fresh=& $count $taste ''
+Check 'o que acabou de fazer perde a graça' ((& $count $taste 'computador') -lt $fresh)
+foreach ($i in 1..10) { Step-SlimeHomeTaste $taste 'computador' 1 }
+Check 'o que rendeu ele escolhe mais' ((& $count $taste '') -gt $fresh) "$fresh"
+Check 'o gosto vai e volta como texto' ((Read-SlimeHomeTaste (Format-SlimeHomeTaste $taste)).computador -gt .5)
+$plan=Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=0; rain=$false; free='computador' }
+Check 'escolhendo o computador, vai até ele' ($plan.spot -eq 'computador' -and $plan.what -eq 'computador')
+Check 'fome ainda vence a escolha' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=90; stock=2; due=$false; sleepy=0; free='computador' }).what -eq 'comer')
+$script:sent=@(); function Send-Brain($m) { $script:sent+=,$m }; $brain=@{ channel=$true }
+$view=@{ what='computador'; worked=40; asked=$false }
+Ask-SlimeHomeComputer $view; Ask-SlimeHomeComputer $view
+Check 'no computador ele pesquisa uma vez por visita' (@($sent).Count -eq 1 -and $sent[0].tipo -eq 'saber')
+function Test-SlimeHomeWorking($state,[int]$hour) { -not $state.manualQuiet }
+$q.manualQuiet=$true; $view=@{ what='computador'; worked=40; asked=$false }; Ask-SlimeHomeComputer $view
+Check 'em silêncio, foco ou reunião nada sai' (@($sent).Count -eq 1)
+$q.manualQuiet=$false; function Test-SlimeHomeWorking($state,[int]$hour) { $true }
+Receive-SlimeFinding ([pscustomobject]@{ assunto='abóbora'; resumo='Fruto de várias espécies.' })
+$q.worldUI=@{}; $null=New-SlimeHomePanel $q.worldUI
+Check 'o que ele descobre aparece na casa' ($q.worldUI.fridge.Text -match 'abóbora')
+$q.worldUI.homeHost.Child=$null; $q.worldUI=$null; $q.finding=$null
+
+# obras: a proposta é só desenho, conferido de novo aqui
+$radio=[pscustomobject]@{ nome='rádio'; blocos=@([pscustomobject]@{x=0;y=16;w=30;h=14;cor='#8A5A44'}) }
+Check 'desenho válido passa' (Test-SlimeBuild $radio)
+foreach ($bad in [pscustomobject]@{x=30;y=0;w=10;h=4;cor='#8A5A44'}, [pscustomobject]@{x=0;y=0;w=4;h=4;cor='Red'}, [pscustomobject]@{x='0;calc';y=0;w=4;h=4;cor='#8A5A44'}) {
+    Check 'bloco fora da regra é recusado' (-not (Test-SlimeBuild ([pscustomobject]@{ nome='x'; blocos=@($bad) })))
+}
+$q.world=@{ builds=''; homeTaste='' }; function Say($t) { $script:said=$t }; $script:sent=@()
+Invoke-SlimeBuildCommand ''
+Check 'ele pede o que ainda não tem' ($sent[0].tipo -eq 'obra' -and $sent[0].desejo -eq 'rádio')
+Receive-SlimeBuild ([pscustomobject]@{ nome='rádio'; blocos=$radio.blocos })
+Check 'a proposta espera sua resposta' ($q.proposal.nome -eq 'rádio' -and -not $q.world.builds)
+Invoke-SlimeBuildCommand 'aprovar'
+Check 'aprovado, vira parte da casa' (-not $q.proposal -and @(Get-SlimeBuilds)[0].nome -eq 'rádio')
+$sent=@(); $script:sent=@(); Invoke-SlimeBuildCommand ''
+Check 'depois pede outro' ($sent[0].desejo -eq 'poltrona')
+Receive-SlimeBuild ([pscustomobject]@{ nome='poltrona'; blocos=$radio.blocos }); Invoke-SlimeBuildCommand 'recusar'
+Check 'recusado não entra' (-not $q.proposal -and @(Get-SlimeBuilds).Count -eq 1)
+Invoke-SlimeBuildCommand 'remover'
+Check 'dá para desfazer' (@(Get-SlimeBuilds).Count -eq 0)
+$q.world=$null
 
 # luz
 Check 'manhã, dia, tarde e noite têm luz própria' (@(6,12,18,22 | ForEach-Object { (Get-SlimeHomeLight $_).name } | Select-Object -Unique).Count -eq 4)
@@ -101,12 +146,17 @@ Step $noon
 Check 'a geladeira mostra as comidas novas' ($q.worldUI.fridge.Text -match 'Abóbora × 2') $q.worldUI.fridge.Text
 $q.hunger=80; Complete-SlimeHomeMeal 8
 Check 'abóbora é refeição inteira' ($q.hunger -eq 0 -and $q.fruitMemory.Count -ge 4 -and $q.workshop.Stock(8) -eq 1)
+$q.hunger=90; $q.workshop=[SlimeWorkshop]::Load('2,5,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,1,0,0,2,0,0,3,0,0,0,0,0,0,0,0,0',5)
+$dish=[SlimeWorkshop]::Load('3,5,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,1,0,0,2,0,0,3,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0',5); $q.workshop=$dish
+Check 'havendo prato pronto, é ele que come' ((Get-SlimeFood) -eq 11)
+Complete-SlimeHomeMeal 11
+Check 'sopa mata a fome' ($q.hunger -eq 0 -and $q.workshop.Stock(11) -eq 0)
 $x=$homeView.x; New-Work '4,0,0'; Step $noon 3
 Check 'sem ninguém olhando ele continua andando lá dentro' ($homeView.x -ne $x)
 Close-SlimeHome
 Check 'fora de casa a aba diz que ele saiu, e a geladeira continua' ($q.worldUI.homeHost.Child.Text -match 'passeando' -and $q.worldUI.fridge.Text -match 'vazia')
 $q.worldUI=$null
-Show-SlimeHome; $homeView.timer.Stop()
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
 
 if ($Folha) {
     $W=396; $H=130; $z=2
@@ -126,7 +176,7 @@ if ($Folha) {
         $s=$shots[$i]; $turn=$s.turn; $seconds=179; if ($turn -eq 9) { $turn=0; $seconds=0 }
         $q.workshop=[SlimeWorkshop]::Load("1,5,1,$seconds,$turn,$($s.lab),0,0,-1,0,$($s.plots),$($s.stock)",5)
         $q.amb=$s.amb; $q.hunger=[int]$s.hunger
-        Show-SlimeHome; $homeView.timer.Stop()
+        Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
         if ($null -ne $s.carry) { $homeView.carry=$s.carry; $homeView.x=200 }
         Step ([datetime]$s.at) $s.n
         $scene=$homeView.scene

@@ -57,7 +57,7 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 - **Botão direito:** alimentar, trocar skin, liquidificador, surpresa mágica, refúgio, colher estrelas, prensa de gelatina, pinball, cama elástica e esconder.
 - **Esconder:** ele some da tela, mas segue ativo; lembretes chegam pela notificação do Windows. Volta com Ctrl+Alt+H, pela bandeja (duplo clique) ou abrindo o Slime de novo.
 - **Casa:** fora da tela ele vive dentro de casa, que você vê na aba Casa do Refúgio (comando `casa`), junto com a geladeira. Lá ele anda até os canteiros, semeia, rega e colhe (cerca de uma hora de atividade por fruta), come da própria despensa quando tem fome, tira sonecas e dorme lá das 23h às 7h. Ninguém precisa cuidar de nada. Para chamá-lo de volta: Ctrl+Alt+H ou o ícone da bandeja.
-- **Vontade própria:** ele só percebe o que está na tela dele. Por isso explora a outra tela, e vai sozinho para casa quando a horta chama, quando tem fome ou à noite, e volta depois de 12 a 20 minutos (ou às 7h). A horta só anda quando ele está lá. Se você mandar esconder, ele fica escondido até ser chamado.
+- **Vontade própria:** ele só percebe o que está na tela dele. Por isso explora a outra tela, e decide sozinho quando ir para casa (fome e sono pesam na escolha), e volta depois de 12 a 20 minutos (ou às 7h). A horta só anda quando ele está lá. Se você mandar esconder, ele fica escondido até ser chamado.
 - **Leitura da tela:** ele lê a janela da frente quando vai pensar e mostra `◉`; o texto fica na memória e neste computador. Nunca lê banco, gerenciador de senhas, janela InPrivate/privativa, WhatsApp, Telegram, Signal, Discord, Outlook ou Gmail; acrescente os seus em `nunca-ler.txt`, um por linha. A janela anônima do Chrome não dá para reconhecer. `não ler tela` desliga tudo.
 - **Fome e sono:** pesam no humor e deixam os pulos fracos. A comida vem só da horta, então ele precisa plantar. Com sono, vai dormir em casa.
 - **Esconder:** ele vai andando para casa e fica lá até ser chamado. Pedir de novo faz sumir na hora.
@@ -91,7 +91,7 @@ Botão do meio sobre o Slime, ou **Ctrl+Alt+L**:
 | `pausa 10` / `ciclos 4` | duração da pausa e número de ciclos |
 | `agua 30` / `agua 1h` / `postura 60` | intervalo dos avisos (0 ou `off` desliga) |
 | `expediente 18` | hora do aviso de fim de expediente |
-| `comida` | joga uma fruta |
+| `comida` | dá uma fruta da geladeira dele (vazia, ele precisa plantar) |
 | `liquidificador on/off` | liga ou guarda o liquidificador |
 | `dividir` / `juntar` | o Slime se divide em dois, cada um com metade do tamanho, e eles interagem (abraço, toca aqui, trombada, cochilo juntos) |
 | `linhagem` | abre a árvore de gerações no Refúgio |

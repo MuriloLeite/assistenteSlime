@@ -205,6 +205,11 @@ function Invoke-SlimeWill {
         return $true
     }
     if ($act -eq 'fantasy') { Fantasy; $script:mindAct = $q.st; return $true }
+    if ($act -in 'casa','explorar') {
+        Set-SlimeWillPlan $act ([datetime]::Now)
+        if (-not $context.plan.Count) { $mind.CancelEffect() }
+        Set-State 'idle'; return $true
+    }
     Set-State $act
     $script:mindAct = $q.st
     if ($act -eq 'hop') {
@@ -242,7 +247,7 @@ function Update-SlimeMind {
         }
         if (-not $gap) { $rate=$q.refuge.RecoveryRate }
     }
-    $mind.Step($dt, [DateTime]::Now.TimeOfDay.TotalHours, ($away -or $gap), ($gap -or $q.st -eq 'sleep'), $q.hunger/100.0, $rate)
+    $mind.Step($dt, [DateTime]::Now.TimeOfDay.TotalHours, ($away -or $gap), ($gap -or (Test-SlimeAsleep)), $q.hunger/100.0, $rate)
     $q.mood = [FX]::Clamp(50 + 50*$mind.Mood, 0, 100)
     # o gêmeo pode aparecer e sumir sem aviso
     $hasTwin = [bool]$twin

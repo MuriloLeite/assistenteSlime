@@ -89,6 +89,12 @@ Check 'a casa não abre janela nenhuma' (-not $homeView.ContainsKey('window'))
 $q.worldUI=@{}; $panel=New-SlimeHomePanel $q.worldUI
 New-Work '0,0,0' '2,0,1'; Step $noon
 Check 'a aba mostra a cena e o que há na geladeira' ($q.worldUI.homeHost.Child -eq $homeView.scene -and $q.worldUI.fridge.Text -match 'Maçã × 2' -and $q.worldUI.fridge.Text -match 'Uva × 1' -and $q.worldUI.fridge.Text -notmatch 'Laranja')
+function Spawn-Fruit([int]$harvest=-1) { $script:fruit=$harvest }
+function Say($text,$frames) { $script:said=$text }
+New-Work '0,0,0' '0,1,0'; $q.fruit=$null; $script:fruit=-9; Give-SlimeFruit
+Check 'a fruta sai da geladeira dele' ($fruit -eq 1 -and $q.workshop.Stock(1) -eq 0)
+$script:fruit=-9; Give-SlimeFruit
+Check 'geladeira vazia: não nasce fruta de graça' ($fruit -eq -9 -and $said -match 'plantar')
 $x=$homeView.x; New-Work '4,0,0'; Step $noon 3
 Check 'sem ninguém olhando ele continua andando lá dentro' ($homeView.x -ne $x)
 Close-SlimeHome

@@ -156,6 +156,14 @@ Check 'pedir de novo some na hora' ($hid -eq 1)
 $cv.Visibility='Visible'; Reset-Body; $q.pomo=''; $hid=0; Request-SlimeHide; $context.goingUntil=[datetime]::Now.AddSeconds(-1); Update-SlimeContext
 Check 'se não der para chegar, some assim mesmo' ($hid -eq 1)
 $cv.Visibility='Visible'; $context.hiddenAt=$null
+$q.sleepy=10
+Check 'um sono só: o do corpo é o da mente' ((Get-SlimeSleepy @{ S=0.7 } $false) -eq 70 -and (Get-SlimeSleepy $null $false) -gt 10)
+$homeView=@{ what='dormir' }; Check 'dormindo em casa conta como sono' (Test-SlimeAsleep); $homeView=@{ what='plantar' }; $q.st='idle'; Check 'trabalhando em casa não' (-not (Test-SlimeAsleep)); $homeView=$null
+Reset-Body; $q.pomo=''; $context.plan=@(); $mind=@{ S=0.1 }; $context.lastHome=[datetime]::Now.AddHours(-2); Start-SlimeWill ([datetime]::Now)
+Check 'com mente, nenhuma regra manda para casa' (-not $context.plan.Count)
+Set-SlimeWillPlan 'casa' ([datetime]::Now)
+Check 'a escolha da mente vira o caminho de casa' ($context.plan[0] -eq 'ir_para_casa')
+$context.plan=@(); $mind=$null
 Check 'com fome vai plantar mesmo sem comida' ((Get-Will -hunger 60 -home_ 6) -eq 'casa')
 Check 'com sono vai para a cama' ((Get-SlimeWill @{ hour=15; sleepy=70; hunger=0; stock=0; sinceHome=0; sinceExplore=0; sees=$true; sides=1 }) -eq 'casa' -and
     (Get-SlimeHomePlan @{ hour=15; minute=0; hunger=0; stock=0; due=$true; next=0; sleepy=70 }).what -eq 'dormir')

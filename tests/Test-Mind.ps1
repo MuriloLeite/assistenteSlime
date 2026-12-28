@@ -87,6 +87,8 @@ $m.Event('join', 0)
 Check 'fusão encerra o filho' ($null -eq $m.Child -and $m.Gen -eq 1)
 
 # ---- fase 2: semanas simuladas
+function Set-SlimeWillPlan($will, $now) { }
+function Test-SlimeAsleep { $q.st -eq 'sleep' }
 $o = [SlimeMind]
 function Step-Mind($m, [double]$hour, [bool]$typing, [bool]$away, [string]$ctx, [bool]$weekend = $false, [double]$dt = 60) {
     $m.Sense($dt, $hour, $weekend, $typing, $false, $away, $ctx, $false, $false)
@@ -95,9 +97,17 @@ function Step-Mind($m, [double]$hour, [bool]$typing, [bool]$away, [string]$ctx, 
 
 # gestos do dia a dia: quem escolhe é a mente, e o que aprende deles é salvo pelo nome
 $m=[SlimeMind]::new(5); $gestures='pensar','ver','tocar','ouvir','provar','cochilar','respirar','espiar','farejar','sacudir','derreter','sol'
-$chosen=@{}
-foreach ($i in 1..6000) { Step-Mind $m (9 + ($i % 180)/20.0) $false $false '' $false 30; $a=$m.Decide(); if ($a -in $gestures) { $chosen[$a]=1 } }
-Check 'a mente escolhe os gestos sozinha' ($chosen.Count -ge 4) ($chosen.Keys -join ',')
+$chosen=@{}; $least=99
+foreach ($seed in 1..6) {
+    $m=[SlimeMind]::new($seed); $own=@{}
+    foreach ($i in 1..3000) { Step-Mind $m (9 + ($i % 180)/20.0) $false $false '' $false 30; $m.S=0.25; $a=$m.Decide(); if ($a -in $gestures) { $own[$a]=1; $chosen[$a]=1 } }
+    $least=[math]::Min($least, $own.Count)
+}
+Check 'a mente escolhe os gestos sozinha' ($chosen.Count -ge 10) ($chosen.Keys -join ',')
+Check 'todo temperamento faz gestos variados' ($least -ge 6) "$least"
+$m=[SlimeMind]::new(5); $busy=0
+foreach ($i in 1..600) { Step-Mind $m 10 $false $false 'meet'; if ($m.Decide() -in $gestures) { $busy++ } }
+Check 'em reunião quase não gesticula' ($busy -lt 30) "$busy"
 $m.Q[24]=0.5; $text=$m.Save()
 Check 'gesto é salvo pelo nome, sem mexer nas listas antigas' ($text -match '(?m)^act\.pensar=0\.5,' -and ($text -match '(?m)^q=(.*)$') -and $Matches[1].Split(',').Count -eq 24)
 Check 'os pesos antigos continuam com o tamanho antigo (o app anterior ainda lê)' (($text -match '(?m)^w=(.*)$') -and $Matches[1].Split(',').Count -eq 240)
@@ -114,7 +124,7 @@ foreach ($i in 1..6000) {
 }
 $picked = @{ livre=0; reuniao=0 }; $value = @{}
 foreach ($case in 'livre','reuniao') {
-    $copy = Enable-TestInstinct ([SlimeMind]::Parse($m.Save()))
+    $copy = Enable-TestInstinct ([SlimeMind]::Parse($m.Save())); $copy.Choices[36]=$null; $copy.Choices[37]=$null   # com a rede falsa a dança quase some; aqui só se mede o aprendido por situação
     foreach ($i in 1..600) { Step-Mind $copy 10 $false $false $(if ($case -eq 'reuniao') {'meet'} else {''}); if ($copy.Decide() -eq 'dance') { $picked[$case]++ } }
     $value[$case] = $copy.Value($dance)
 }

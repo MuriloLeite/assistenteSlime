@@ -109,7 +109,10 @@ public sealed partial class SlimeMind {
     Gesture("farejar",  "farejar o chão",     V(0,0,0,.053,.165,0,0),   .1,  4),
     Gesture("sacudir",  "se sacudir",         V(0,0,0,.09,0,0,.038),   .3,  3),
     Gesture("derreter", "derreter de tédio",  V(0,.075,0,.15,0,0,0),   .0,  6),
-    Gesture("sol",      "ficar tomando sol",  V(0,.075,0,0,0,0,.09),   .0,  7) };
+    Gesture("sol",      "ficar tomando sol",  V(0,.075,0,0,0,0,.09),   .0,  7),
+    // sair do lugar também é escolha; o corpo não baixa fome nem sono por decidir ir
+    new SlimeAct("casa",     "ir para casa",    V(.20,.10,.20,0,0,0,0),  .1, D(0,0,0), 900, 5, false, 600),
+    new SlimeAct("explorar", "explorar a tela", V(0,0,0,.07,.15,0,0),      .2, D(0,0,0), 600, 5, false, 240) };
   static SlimeAct Gesture(string name, string text, double[] g, double cost, double dur) {
     return new SlimeAct(name, text, g, cost, D(0,0,0), 300, dur, false, 45); }
   static double[] V(double a, double b, double c, double d, double e, double f, double g) { return new double[] { a, b, c, d, e, f, g }; }
@@ -119,7 +122,7 @@ public sealed partial class SlimeMind {
   public readonly List<SlimeBranch> Branches = new List<SlimeBranch>();
   public double T, Mood, Resp = 1, S = 0.25, RestLeft, ActSum, PauseSum;
   public double[] X = new double[7], L = new double[16], F = new double[16];
-  public const int FirstMovement = 12, ActionSlots = 24, Places = 36;
+  public const int FirstMovement = 12, ActionSlots = 24, Places = 38;
   readonly List<string> unknownActs = new List<string>();
   public readonly SlimeAct[] Choices = new SlimeAct[Places];
   public readonly string[] MovementData = new string[ActionSlots];
@@ -640,7 +643,30 @@ public sealed partial class SlimeMind {
     if (T - LastSneeze > 1800 && rg.NextDouble() < 0.02) { LastSneeze = T; ActSum += 1.6; LastAct = -1; Why = "poeira"; return "sneeze"; }
     return Choose();
   }
+  // Os gestos são o que ele faz numa pausa: disputam só entre si, pelo que sente e aprendeu.
+  const int PauseGestures = 12;
+  string PauseGesture() {
+    if (Focus || Concentrated || Typing || Ctx == "meet" || Ctx == "video" || Now[8] > 0) return null;
+    double[] w = new double[PauseGestures]; double total = 0;
+    for (int j = 0; j < PauseGestures; j++) {
+      int i = ActionSlots + j; SlimeAct a = Choices[i];
+      if (a == null || T - Last[i] < a.Min) continue;
+      double u = Liking(a.Name) + 0.6 * Value(i) - 0.22 * Math.Exp(-(T - Last[i]) / a.Tau);
+      for (int k = 0; k < 7; k++) u += Drive(a, k);
+      w[j] = Math.Exp(u / 0.15); total += w[j];
+    }
+    if (total <= 0) return null;
+    double at = rg.NextDouble() * total; int pick = 0;
+    while (pick < PauseGestures - 1 && (at -= w[pick]) >= 0) pick++;
+    while (w[pick] == 0) pick--;
+    double acted = ActSum;
+    string name = Begin(ActionSlots + pick);
+    double dur = Choices[ActionSlots + pick].Dur;
+    ActSum = acted; PauseSum += dur; RestLeft = Math.Max(0, RestLeft - dur);   // conta como pausa
+    return name;
+  }
   string Rest() {
+    if (RestLeft > 6 && rg.NextDouble() < 0.2) { string gesture = PauseGesture(); if (gesture != null) return gesture; }
     RestSeconds = Math.Min(RestLeft, 6 + 4 * rg.NextDouble());
     RestLeft -= RestSeconds; return "rest";
   }

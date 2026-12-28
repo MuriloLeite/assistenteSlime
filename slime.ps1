@@ -934,7 +934,7 @@ function New-SlimeInteractionMenu {
         $item.Add_Click({
             param($sender,$eventArgs)
             switch ($sender.Tag) {
-                'food' { if (-not $q.fruit) { Spawn-Fruit } else { Say 'A fruta está ali. Arraste até mim.' 180 1 } }
+                'food' { if (-not $q.fruit) { Give-SlimeFruit } else { Say 'A fruta está ali. Arraste até mim.' 180 1 } }
                 'wardrobe' { Open-Preferences }
                 'blender' { if ($q.blenderOpen) { Hide-Blender } else { Show-Blender } }
                 'split' { if ($twin) { Join-Slime } else { Split-Slime } }
@@ -1204,7 +1204,7 @@ function Run-Cmd($t) {
     $q.gelIntensity=if ($Matches[1] -eq 'suave') {0} elseif ($Matches[1] -like 'padr*') {1} else {2}
     Save-State; Say ("Intensidade: "+$slimeIntensities[$q.gelIntensity]) 105
   }
-  elseif ($t -match '^(comida|fruta)$') { if (-not $q.fruit -and $q.st -ne 'eat') { Spawn-Fruit } }
+  elseif ($t -match '^(comida|fruta)$') { Give-SlimeFruit }
   elseif ($t -match '^tom\s+(suave|normal|[aá]cido)$') {
     $q.tone = if ($Matches[1] -eq 'suave') {0} elseif ($Matches[1] -eq 'normal') {1} else {2}
     Save-State; Say ('Tom: ' + @('suave','normal','ácido')[$q.tone] + '.') 100
@@ -1434,11 +1434,10 @@ function Tick-Assistant {
   $canAskForFood = -not $q.refuge.Goals.Paused -and $q.st -notin 'eat','nest','sleep','wake','focus'
   if ($q.hunger -ge 60 -and $canAskForFood -and -not $q.fruit -and -not $q.fdrag -and $cv.Visibility -ne 'Collapsed') {
       $own = Get-SlimeFood; if ($own -ge 0 -and $q.workshop.Take($own)) { Spawn-Fruit $own } }
-  if ($q.hunger -ge 60 -and $canAskForFood -and ($q.fr - $q.growlAt) -gt 18000) { $q.growlAt = $q.fr; Say (@('Minha fome já virou assunto.','Estou esperando comida. Sem pressão.','Tem uma fruta aí, ou vai ficar só olhando?')[$rnd.Next(3)]) 160; $q.shake = 10 }
+  if ($q.hunger -ge 60 -and $canAskForFood -and ($q.fr - $q.growlAt) -gt 18000) { $q.growlAt = $q.fr; $q.shake = 10 }   # o corpo reclama; a fala é do modelo
   # o desconto vai também para a mente: ela regrava o humor a cada segundo
   if ($q.hunger -ge 60) { $d = if ($q.hunger -ge 80) { -0.1 } else { -0.05 }; Send-SlimeMood $d; $q.mood = [FX]::Clamp($q.mood + $d, 0, 100) }
-  $asleep = ($homeView -and $homeView.what -eq 'dormir') -or $q.st -in 'sleep','cochilar'
-  $q.sleepy = Step-SlimeSleepy $q.sleepy $asleep 1
+  $q.sleepy = Get-SlimeSleepy $mind (Test-SlimeAsleep)
   if ($q.sleepy -ge 60) { Send-SlimeMood -0.05; $q.mood = [FX]::Clamp($q.mood - 0.05, 0, 100) }
   $dk = $now.ToString('yyyyMMdd'); if ($q.lastDay -ne $dk) { if ($q.lastDay) { Queue-Alert 'Novo dia. As pendências continuam onde você deixou.' 'cheer' }; $q.lastDay = $dk; Add-Experience 8; Save-State }
   if ($now -ge $q.nextSave) { if ($q.taskFocusId) { Sync-SlimeTaskTime $now; Refresh-Tasks }; Save-State; $q.nextSave = $now.AddMinutes(1) }
@@ -2390,7 +2389,7 @@ foreach ($kind in 'press','pinball','trampoline') {
     $menuToy.Add_Click({param($sender,$eventArgs) Toggle-SlimeToy ([string]$sender.Tag)})
 }
 $menuFood=$tray.ContextMenuStrip.Items.Add('Jogar fruta')
-$menuFood.Add_Click({ if (-not $q.fruit -and $q.st -ne 'eat') { Spawn-Fruit } })
+$menuFood.Add_Click({ Give-SlimeFruit })
 $menuCommands = $tray.ContextMenuStrip.Items.Add('Comandos')
 $menuCommands.Add_Click({ Open-Ask })
 $menuQuiet = $tray.ContextMenuStrip.Items.Add('Modo silencioso')

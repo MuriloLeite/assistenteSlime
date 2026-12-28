@@ -27,6 +27,14 @@ function Get-SlimeFood {
     $best
 }
 
+# Alimentar é abrir a geladeira dele: sem plantar, não há o que comer.
+function Give-SlimeFruit {
+    if ($q.fruit -or $q.st -eq 'eat') { return }
+    if (-not $q.workshop) { Spawn-Fruit; return }
+    $own = Get-SlimeFood
+    if ($own -ge 0 -and $q.workshop.Take($own)) { Spawn-Fruit $own } else { Say 'A geladeira está vazia. Falta plantar.' 200 1 }
+}
+
 # Silêncio pedido, reunião e foco param a casa. Esconder só o tira da tela.
 function Test-SlimeHomeWorking($state, [int]$hour) {
     -not ($state.manualQuiet -or $state.contextQuiet -or $state.pomo -eq 'work' -or $state.dormindo -or $hour -ge 23 -or $hour -lt 7)

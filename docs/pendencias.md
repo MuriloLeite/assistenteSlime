@@ -114,6 +114,16 @@ Uma mente só, em dois lugares. O que aprende em um vale no outro.
 - Um comando desliga a coleta.
 - Ele pesquisa sozinho, inclusive assunto vindo da tela (decidido por você em 28/12). Cada pesquisa fica registrada com o que saiu.
 
+### 3.7 Propor código
+
+Depois dos gestos próprios (etapa 7). Ele **propõe**, você aprova; nada entra sozinho.
+
+1. Ele anota o que sentiu falta: uma peça de movimento, um objeto, um desenho.
+2. O Claude (só `claude-haiku-5-5`, com a sua chave e limite diário) escreve a mudança numa **cópia separada** do projeto. Vai só o pedido e o código do app: nunca memórias, tela ou arquivos seus.
+3. A cópia só altera desenho, animação e objetos da casa. Proteções de leitura, privacidade, gasto, testes e o próprio mecanismo de proposta ficam fora do alcance.
+4. O código é revisado **antes** de rodar: sem rede, sem apagar ou ler arquivos, sem abrir programas. Só depois a suíte roda na cópia.
+5. Você vê o que muda e o ensaio, e aprova ou recusa. Recusa vira aprendizado; aprovado, fica um commit que dá para desfazer.
+
 ## 4. O que ele percebe
 
 | Percebe | Não percebe |
@@ -142,7 +152,7 @@ Um lugar dele, **dentro do menu** (Refúgio → Casa, ou o comando `casa`), nunc
 
 **Regra firme:** a casa funciona mesmo sem ele aparecer na tela e sem a aba aberta. É lá que ele interage com as coisas e aprende.
 
-Hoje a casa segue um roteiro (`Get-SlimeHomePlan`: comer com fome, trabalhar quando dá a hora, dormir às 23h). Ele sai quando cada objeto virar uma ação da mente (etapas 1 e 2).
+Hoje a casa segue um roteiro (`Get-SlimeHomePlan`: comer com fome, trabalhar quando dá a hora, dormir às 23h). Ir para casa já é escolha da mente; o que ele faz lá dentro ainda segue o roteiro (etapa 5).
 
 ### 5.1 Como fica por dentro
 
@@ -325,12 +335,13 @@ Uma etapa por vez; cada uma só fecha com a suíte verde e uma conferência sua 
 |---|---|---|
 | **0. Firmar** (feito) | cópias diárias, limites de memória, correções; gestos pela mente e casa no menu | falta você ver ao vivo; commit do que resta |
 | **1. Proteger a leitura** (feito, sem commit) | `nunca-ler.txt` e lista padrão, `◉` quando ele lê, leitura fora da linha da interface (desiste na passada seguinte, ~1 s) | falta ver ao vivo; janela anônima do Chrome não é reconhecida |
-| **2. Um decisor, um sono, uma fome** | casa, exploração e sequências do modelo passam por `Decide`; some o comando que cria fruta grátis | dormir em casa baixa o sono da mente; sem plantar, não come |
+| **2. Um decisor, um sono, uma fome** (feito em parte, sem commit) | sono único na mente; comida só da geladeira; ir para casa e explorar são escolhas da mente; falta: passos do modelo passarem por `Decide` | dormir em casa baixa o sono da mente; sem plantar, não come |
 | **3. Horta nova** (5.2) | culturas com tempos, geladeira por item, migração da horta | cada uma cresce no seu tempo; estoque preservado |
 | **4. Cozinha e sugestões** | receitas; pedidos viram bônus, com recusa legível | prato tira mais fome; cansado recusa mais |
 | **5. Casa por dentro e computador** | cômodos, escolha pela mente, pesquisa na Wikipédia | chega antes de usar; só o assunto sai |
 | **6. Aprender olhando** (3.6) | assunto, opiniões melhores | nada do texto da tela em disco; 20 opiniões avaliadas por você |
 | **7. Criação** | gestos próprios, fala aprendida | repertórios diferentes; reação ruim faz falar menos |
+| **8. Propor código** (3.7) | pedidos dele viram mudanças numa cópia, revisadas e aprovadas por você | o que está fora do alcance não muda; nada entra sem aprovação; dá para desfazer |
 | **Depois** | construção, desgaste, móveis extras, reflexões | só se a casa estiver em uso |
 
 
@@ -338,6 +349,9 @@ Uma etapa por vez; cada uma só fecha com a suíte verde e uma conferência sua 
 
 | Risco | O que fazer |
 |---|---|
+| gestos quase nunca apareciam | resolvido: nas pausas eles disputam só entre si; todo temperamento faz os 12 na simulação; falta ver ao vivo se a frequência agrada |
+| com a rede no comando, as ações fora dela (gestos, casa, explorar) disputam em outra escala | treinar a rede com elas ou normalizar antes de comparar |
+| código proposto apaga ou envia dados | revisão antes de rodar, áreas proibidas, cópia separada e sua aprovação; a cópia não isola a execução, então a revisão vem primeiro |
 | os primeiros dias parecem aleatórios | gostos iniciais de nascença |
 | vício num hábito só | o repetido perde graça (tédio); comando para esquecer hábitos |
 | recusa irrita | mostrar o motivo; o essencial é sempre obedecido |

@@ -163,11 +163,18 @@ function Get-SlimeWill($facts) {
 }
 
 function Start-SlimeWill([datetime]$now) {
+    if ($mind) { return }   # com mente, ir ou não é escolha dela (Decide)
     if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.pomo -or $q.st -ne 'idle' -or $context.plan.Count) { return }
     $stock = 0; if ($q.workshop) { foreach ($i in 0..2) { $stock += $q.workshop.Stock($i) } }
     $will = Get-SlimeWill @{ hour=$now.Hour; sleepy=$q.sleepy; hunger=$q.hunger; stock=$stock; sees=(Test-SlimeSees); sides=@(Get-SlimeSides).Count
         sinceHome=($now - $context.lastHome).TotalMinutes; sinceExplore=($now - $context.lastExplore).TotalMinutes }
-    if (-not $will) { return }
+    if ($will) { Set-SlimeWillPlan $will $now }
+}
+
+# A escolha vira passos do corpo; a regra acima só vale sem mente.
+function Set-SlimeWillPlan([string]$will, [datetime]$now) {
+    # ensaio, brinquedo, foco ou silêncio: a vontade fica para depois
+    if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.toy -or $q.fixed -or $perch.On -or $q.pomo) { return }
     if ($will -eq 'casa') { $context.plan = @('ir_para_casa') }
     else {
         $context.lastExplore = $now
@@ -188,6 +195,13 @@ function Request-SlimeHide {
 }
 
 # 0 a 100: sobe 1 a cada 6 minutos acordado, desce 2 por minuto dormindo.
+# Um sono só: o da mente, que é quem o guarda.
+function Get-SlimeSleepy($mind, [bool]$asleep) {
+    if ($mind) { return 100.0 * $mind.S }
+    Step-SlimeSleepy $q.sleepy $asleep 1
+}
+function Test-SlimeAsleep { ($homeView -and $homeView.what -eq 'dormir') -or $q.st -in 'sleep','cochilar' }
+
 function Step-SlimeSleepy([double]$sleepy, [bool]$asleep, [double]$seconds) {
     $change = $seconds/360; if ($asleep) { $change = -$seconds/30 }
     [math]::Max(0.0, [math]::Min(100.0, $sleepy + $change))

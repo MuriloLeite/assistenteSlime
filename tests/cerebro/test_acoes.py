@@ -18,7 +18,8 @@ class TesteAcoes(unittest.TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
-        self.pasta = Path(pasta.name)
+        # O TEMP pode vir no formato curto (NOME~1); o programa grava o longo.
+        self.pasta = Path(pasta.name).resolve()
         self.banco = Banco(self.pasta)
         self.addCleanup(self.banco.fechar)
         self.portao = Portao(self.banco)
@@ -206,6 +207,15 @@ class TesteAcoes(unittest.TestCase):
                 self.assertTrue(self.portao.desfazer())
             self.assertEqual(self.portao.decidir('mover', alvo, 3, False), 'perguntar')
             self.assertFalse(self.banco.executar("select * from estado where chave like 'confianca:%'").fetchall())
+
+    def test_outra_grafia_da_pasta(self):
+        alvo = str(self.pasta)
+        for _ in range(10):
+            oferta = self.acoes.oferecer(alvo)
+        self.acoes.conceder(oferta, True)
+        with self.assertRaises((ValueError, OSError)):
+            self.acoes.propor([(str(self.pasta).upper()+os.sep+'sumiu', self.pasta/'x')])
+        self.assertEqual(self.portao.decidir('mover', alvo, 3, False), 'perguntar')
 
     def test_escopo_da_confianca(self):
         destino = self.pasta/'outra'

@@ -307,13 +307,16 @@ public sealed class SlimeNight {
               m.Reward = double.NaN;
             }
           }
-          if (day < date.AddDays(-7)) train.Add(values);
-          else validation.Add(values);
+          train.Add(values);
         }
       }
+      // Os sete dias mais recentes com registro, seguidos ou não: PC desligado não trava o treino.
+      int cut = Math.Max(0, train.Count-7);
+      validation = train.GetRange(cut, train.Count-cut);
+      train.RemoveRange(cut, validation.Count);
       stop.ThrowIfCancellationRequested();
       if (train.Count == 0 || validation.Count != 7) {
-        Finish(date, "Aguardando histórico. Preciso de sete dias completos para comparar e de dias anteriores para treinar.");
+        Finish(date, "Aguardando histórico. Preciso de sete dias com registro para comparar e de pelo menos um anterior para treinar.");
         return;
       }
       SlimeNet original = File.Exists(modelPath) ? SlimeNet.Parse(File.ReadAllBytes(modelPath)) : new SlimeNet(seed);

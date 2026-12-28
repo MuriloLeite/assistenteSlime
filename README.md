@@ -206,7 +206,7 @@ O cartão mostra as conclusões e o tempo dedicado às tarefas entre segunda e s
 
 ### Instinto local (8.0, tarefas 1.1 a 1.6)
 
-A rede local recebe os 48 valores dos sentidos e produz 39 estimativas. O treino começa em segundo plano após dez minutos de ausência com o computador na tomada. Voltar, desligar da tomada ou fechar o Slime interrompe o treino. A primeira avaliação exige sete dias completos de registros para comparação e pelo menos um dia anterior para aprender. Até existir uma rede aprovada, a versão 7.0 decide.
+A rede local recebe os 48 valores dos sentidos e produz 39 estimativas. O treino começa em segundo plano após dez minutos de ausência com o computador na tomada. Voltar, desligar da tomada ou fechar o Slime interrompe o treino. A primeira avaliação exige sete dias com registro (não precisam ser seguidos) para comparação e pelo menos um dia anterior para aprender. Até existir uma rede aprovada, a versão 7.0 decide.
 
 Digite `cérebro` para acompanhar a energia, o treino, a última noite e o placar. O Slime só instala uma rede se o erro nos sete dias reservados for igual ou menor. Guarda cinco versões anteriores e volta à anterior após três noites piores. O ajuste breve antes de dormir altera só a saída em memória. O teste local está em `tests\Test-Night.ps1`.
 

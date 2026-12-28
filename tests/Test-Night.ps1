@@ -32,16 +32,12 @@ try {
     $night.Tick($today,600,$true)
     Wait-Night
     Check 'sem histórico suficiente não instala' (-not (Test-Path "$folder\atual.bin"))
-    foreach ($age in 1..9) { Write-Day $today.AddDays(-$age) 64 }
+    foreach ($age in 1,2,3,6,7,8,9) { Write-Day $today.AddDays(-$age) 64 }
     $night.Tick($today.AddDays(1),600,$true)
     Wait-Night
-    Check 'dia ausente na validação bloqueia publicação' (-not (Test-Path "$folder\atual.bin"))
-    Write-Day $today 64
-    $night.Tick($today.AddDays(2),600,$true)
-    Wait-Night
-    Check 'sete dias completos exigidos' (-not (Test-Path "$folder\atual.bin"))
-    Write-Day $today.AddDays(1) 64
-    Write-Day $today.AddDays(2) 64
+    Check 'sete dias para comparar e mais um para treinar' (-not (Test-Path "$folder\atual.bin"))
+    # Oito dias com registro, com buracos de dias desligado.
+    Write-Day $today.AddDays(-12) 64
     $night.Tick($today.AddDays(3),600,$true)
     Wait-Night
     $model=Join-Path $folder 'atual.bin'

@@ -195,7 +195,8 @@ class Acoes:
         except (ValueError, OSError):
             for origem, _ in pares:
                 if isinstance(origem, (str, Path)) and Path(origem).is_absolute():
-                    self.portao.suspender('mover', str(Path(origem).parent))
+                    # resolve: a concessão é gravada com o nome longo e a caixa real da pasta.
+                    self.portao.suspender('mover', str(Path(origem).parent.resolve()))
             raise
         alvo = str(Path(plano[0][0]).parent)
         if any(Path(caminho).parent != Path(alvo) for a, b, _ in plano for caminho in (a, b)):
@@ -262,7 +263,7 @@ class Acoes:
         if not isinstance(alvo, str) or not Path(alvo).is_absolute():
             raise ValueError('Informe a pasta completa.')
         pastas = banco.executar("select distinct alvo from concessoes where acao='mover' and suspensa_em is null")
-        revogadas = [pasta for (pasta,) in pastas if Path(pasta) == Path(alvo)]
+        revogadas = [pasta for (pasta,) in pastas if Path(pasta) == Path(alvo).resolve()]
         for pasta in revogadas:
             self.portao.suspender('mover', pasta)
         return 'Confiança revogada.' if revogadas else 'Nenhuma concessão ativa nesta pasta.'

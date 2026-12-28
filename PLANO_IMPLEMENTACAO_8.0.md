@@ -631,7 +631,7 @@ GRU de 64 unidades sobre 48 entradas: 21.696 parâmetros. Saídas (24 + 1 + 12 +
 - [x] Suspensão no meio do treino: a sequência é cortada no buraco e a rede salva não muda.
 - [ ] Medir o tempo real de uma noite. Acima de 10 min, reduzir passadas antes de reduzir a rede.
 
-**Implementação:** `SlimeTrainer.Run` usa uma cópia da rede e publica os pesos somente ao concluir. A seleção exclui o dia UTC atual e os sete anteriores. Quando há dados recentes e antigos, o grupo menor é reutilizado para manter a proporção. Sair e voltar usam a transição de presença no momento seguinte. Uma recompensa tardia conserva o ato original. A primeira reação à fala em até 60 s define o alvo. O clique no balão registra o fechamento.
+**Implementação:** `SlimeTrainer.Run` usa uma cópia da rede e publica os pesos somente ao concluir. A noite separa para comparação os sete dias mais recentes com registro, seguidos ou não, e treina com os anteriores. Quando há dados recentes e antigos, o grupo menor é reutilizado para manter a proporção. Sair e voltar usam a transição de presença no momento seguinte. Uma recompensa tardia conserva o ato original. A primeira reação à fala em até 60 s define o alvo. O clique no balão registra o fechamento.
 
 **Verificação:** `tests/Test-Train.ps1` usa dados sintéticos. O ensaio com 37 dias levou 17,1 s e o cancelamento conservou a rede. A medição com histórico real fica pendente até haver momentos elegíveis e execução noturna na tarefa 1.5. Ver `docs/medidas.md`.
 

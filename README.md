@@ -156,6 +156,8 @@ Depois reabra o Slime e digite `claude on`.
 | `o que saiu`, `quanto gastei` | conferência |
 | `memorias limpar sim` | apaga o que ele aprendeu, inclusive cópias |
 
+`esquece isso` apaga a memória e também o texto guardado das conversas e de `o que saiu`. O gasto continua registrado.
+
 ### Conselho interno (8.0, fase 3.5)
 
 Com o Claude ligado, digite `me ajuda a decidir se publico hoje ou amanhã?`. Cauteloso avalia riscos, Prático sugere o próximo passo e Do contra questiona a premissa. Cada um recebe só a pergunta. Uma quarta consulta compara as respostas, indica a divergência e explica o que mudaria a conclusão. As quatro consultas usam o orçamento do Claude. Consulte `quanto gastei` para ver o consumo.

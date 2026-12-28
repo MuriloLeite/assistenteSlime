@@ -4,7 +4,7 @@ import datetime
 import threading
 from dataclasses import dataclass
 
-SEUS = ('conversa', 'opiniao', 'decidir', 'trabalho', 'arquivo', 'pesquisa')
+SEUS = ('conversa', 'opiniao', 'decidir', 'trabalho', 'arquivo', 'pesquisa', 'delegar')
 
 
 @dataclass
@@ -45,10 +45,11 @@ class Energia:
             dia += datetime.timedelta(days=1)
         return saldo
 
-    def reservar(self, tipo, estimativa):
+    def reservar(self, tipo, estimativa, diario=True):
+        """`diario=False`: pedido confirmado e maior que a porção do dia; só o teto do mês o segura."""
         with self._trava:
             hoje = self._hoje()
-            if estimativa > self._saldo(hoje) or self._mes(hoje) + estimativa > self.teto:
+            if (diario and estimativa > self._saldo(hoje)) or self._mes(hoje) + estimativa > self.teto:
                 return None
             if tipo not in SEUS and self._mes(hoje, so_dele=True) + estimativa > self.teto / 2:
                 return None

@@ -1,4 +1,5 @@
 import datetime
+import sqlite3
 import tempfile
 import unittest
 
@@ -49,6 +50,18 @@ class TesteFatos(unittest.TestCase):
             self.dia = datetime.date(2026, 3, dia)
             self.f.anotar('corre de manhã', 'voce', 'deduzi')
         self.assertEqual(self.textos('corre', so_dito=True), [])
+
+    def test_esquecer_apaga_tambem_o_texto_guardado(self):
+        i = self.f.anotar('tem um gato', 'voce', 'disse')
+        self.banco.executar("insert into conversas(inicio,fim,mensagens) values('a','a','tenho um gato')")
+        self.banco.executar("insert into envios(quando,tipo,corpo,custo) values('2026-03-01','conversa','um gato',0.5)")
+        self.banco.copiar(self.dia)
+        self.f.esquecer(i)
+        for caminho in [self.banco.caminho] + self.banco._listar_copias():
+            con = sqlite3.connect(caminho)
+            self.assertEqual(con.execute('select count(*) from conversas').fetchone()[0], 0)
+            self.assertEqual(con.execute('select corpo,custo from envios').fetchall(), [(None, 0.5)])
+            con.close()
 
     def test_pontuacao_nao_quebra_e_esquecer_apaga(self):
         i = self.f.anotar('tem um gato', 'voce', 'disse')

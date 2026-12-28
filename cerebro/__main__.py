@@ -52,7 +52,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
     trabalho = Trabalho(claude, portao)
     pastas = Pastas(banco, claude, portao)
     acoes = Acoes(portao, pastas)
-    delegar = Delegar(portao, pastas, canal.enviar)
+    delegar = Delegar(portao, pastas, canal.enviar, energia)
     if acoes.conflito:
         canal.enviar('acao', texto='Uma movimentação foi interrompida. Confira os arquivos e reinicie o Slime.')
     noite = Noite(claude, fatos, banco, canal.enviar, lambda: portao.chaves['privacidade'])

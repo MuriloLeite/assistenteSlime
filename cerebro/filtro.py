@@ -11,6 +11,8 @@ _PADROES = [
     ('chave google', r'\bAIza[\w-]{30,}'),
     ('token jwt', r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}'),
     ('senha', r'(?i)\b(?:senha|password|passwd|pwd|secret|token|api[_-]?key)["\']?\s*[=:]\s*["\']?[^\s"\']{4,}["\']?'),
+    # dita em frase: "minha senha é X". Sem acento ("e") só conta se o valor tiver número.
+    ('senha', r'(?i)\b(?:senha|password)\b(?:\s+(?!é\b|e\b|is\b)[^\s.,;!?]+){0,3}?\s+(?:(?:é|eh|is)\s+|e\s+(?=\S*\d))["\']?[^\s"\']{4,}'),
 ]
 _ARQUIVOS = ('.env', '.env.*', '*.pem', '*.key', '*.pfx', 'id_rsa', 'id_ed25519', '*.kdbx')
 
@@ -21,6 +23,10 @@ def limpar(texto):
         texto, n = re.subn(padrao, '[removido]', texto, flags=re.S)
         achados += [nome] * n
     return texto, achados
+
+
+def arquivos_de_segredo():
+    return _ARQUIVOS
 
 
 def arquivo_proibido(caminho):

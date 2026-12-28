@@ -164,6 +164,9 @@ class Banco:
                     con.execute('begin')
                     self.atualizar_referencias(con, id)
                     con.execute('delete from fatos where id=?', (id,))
+                    # o fato pode estar reescrito em qualquer conversa ou envio: sai o texto todo, o custo fica
+                    con.execute('delete from conversas')
+                    con.execute('update envios set corpo=null')
                     con.commit()
                     con.execute("insert into fatos_busca(fatos_busca) values('optimize')")
                     con.execute('vacuum')

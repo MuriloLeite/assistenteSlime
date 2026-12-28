@@ -101,7 +101,10 @@ class Claude:
     def _reservar(self, tipo, pedido, fator=1.0):
         tokens = len(json.dumps(pedido, ensure_ascii=False).encode('utf-8')) // 2   # pior caso
         buscas = sum(t.get('max_uses', 0) for t in pedido.get('tools', []) if t.get('name') == 'web_search')
-        return self.energia.reservar(tipo, _custo(0, pedido['max_tokens'], escrita=tokens, fator=fator) + buscas * 0.01)
+        # o texto das páginas entra como entrada; a busca não diz o tamanho, então conta 20 mil por uso
+        paginas = sum(t.get('max_uses', 0) * t.get('max_content_tokens', 20_000)
+                      for t in pedido.get('tools', []) if t.get('name') in ('web_search', 'web_fetch'))
+        return self.energia.reservar(tipo, _custo(paginas, pedido['max_tokens'], escrita=tokens, fator=fator) + buscas * 0.01)
 
     def _registrar(self, reserva, pedido, uso, fator=1.0):
         entrada, saida = uso.input_tokens, uso.output_tokens

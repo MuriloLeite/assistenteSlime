@@ -908,7 +908,7 @@ function Invoke-SlimeBrainCommand([string]$text) {
             if (-not $brain.channel) { $text = 'Sem o cérebro em Python não há Claude.' }
             elseif (-not $q.contract) {
                 $q.contract = $true
-                $text = 'Ligado. Agora o que você digitar para mim sai do computador, para a Anthropic. Com `privacidade fechado` sai só isso; `o que saiu` mostra cada envio; `claude off` desliga.'
+                $text = 'Ligado. Agora o que você digitar para mim sai do computador, para a Anthropic. Com `privacidade fechado` saem isso, a conversa em andamento e as memórias que você ditou; `o que saiu` mostra cada envio; `claude off` desliga.'
             }
         }
         Save-State; $q.commandSpeech = $true; try { Say $text 600 } finally { $q.commandSpeech = $false }

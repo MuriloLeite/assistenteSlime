@@ -36,6 +36,16 @@ class TesteFiltro(unittest.TestCase):
         for t in COMUNS:
             self.assertEqual(filtro.limpar(t), (t, []), t)
 
+    def test_senha_dita_em_frase(self):
+        for s in ('minha senha é abacaxi123', 'a senha do banco é hunter22', 'my password is hunter22',
+                  'minha senha e zzz999'):
+            limpo, achados = filtro.limpar(s)
+            self.assertIn('[removido]', limpo, s)
+            self.assertTrue(achados, s)
+            self.assertNotRegex(limpo, 'abacaxi|hunter|zzz')
+        for s in ('esqueci a senha e o usuário', 'onde eu troco a senha?'):
+            self.assertEqual(filtro.limpar(s), (s, []), s)
+
     def test_arquivos_proibidos(self):
         for c in ('.env', 'a/.env.local', 'x\\chave.pem', 'id_rsa', 'cofre.kdbx', 'C:\\p\\.ENV'):
             self.assertTrue(filtro.arquivo_proibido(c), c)

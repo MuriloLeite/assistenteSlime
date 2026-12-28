@@ -68,6 +68,15 @@ class TesteClaude(unittest.TestCase):
         self.portao.ajustar('privacidade', 'resumo')
         self.assertIsNone(self.pedir(sdk, 'triagem').falha)
 
+    def test_reserva_conta_o_texto_das_paginas_pesquisadas(self):
+        c = claude.Claude(self.banco, Energia(self.banco, 50.0), self.portao, None)
+        base = dict(max_tokens=10, messages=[])
+        ferramentas = [{'name': 'web_search', 'max_uses': 3},
+                       {'name': 'web_fetch', 'max_uses': 1, 'max_content_tokens': 3000}]
+        sem = c._reservar('pesquisa', base).estimativa
+        com = c._reservar('pesquisa', dict(base, tools=ferramentas)).estimativa
+        self.assertGreater(com - sem, 3*0.01 + 63000*0.10/1e6)
+
     def test_segredo_e_trocado_no_envio_e_no_registro(self):
         sdk = SDK()
         self.pedir(sdk, texto='minha senha=abacaxi123')

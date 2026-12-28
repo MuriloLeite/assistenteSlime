@@ -11,6 +11,7 @@ from banco import Banco
 from fatos import Fatos
 from portao import Portao
 from arquivos import Pastas
+from energia import Energia
 
 
 class TesteDelegar(unittest.TestCase):
@@ -25,7 +26,8 @@ class TesteDelegar(unittest.TestCase):
         self.pastas = Pastas(self.banco)
         self.pastas.permitir(self.pasta)
         self.saida = []
-        self.d = Delegar(self.p, self.pastas, lambda tipo, **msg: self.saida.append((tipo, msg)))
+        self.d = Delegar(self.p, self.pastas, lambda tipo, **msg: self.saida.append((tipo, msg)),
+                         Energia(self.banco, 5.0))
 
     def test_fatos_e_caixa(self):
         fatos = Fatos(self.banco)
@@ -60,13 +62,27 @@ class TesteDelegar(unittest.TestCase):
         args = popen.call_args.args[0]
         self.assertNotIn(texto, args)
         self.assertIn('Read,Grep,Glob', args)
+        # sem pré-aprovação: só a pasta escolhida é legível, e nunca os segredos dela
+        self.assertNotIn('--allowedTools', args)
+        self.assertIn('Read(**/.env)', args[args.index('--disallowedTools')+1])
+        gasto = lambda: self.banco.executar("select custo,corpo from envios where tipo='delegar'").fetchall()
+        self.assertEqual(gasto()[0][0], 0.30)
+        self.assertIn(texto, gasto()[0][1])
         self.assertFalse(popen.call_args.kwargs['shell'])
         proc = popen.return_value
         proc.returncode = 0
-        proc.communicate.return_value = (b'{"result":"texto externo"}', None)
+        proc.communicate.return_value = (b'{"result":"texto externo","total_cost_usd":0.02}', None)
         self.d.concluir(texto)
         proc.communicate.assert_called_once_with(texto.encode(), timeout=900)
         self.assertEqual(self.saida[-1][0], 'delegacao')
+        self.assertEqual(gasto()[0][0], 0.02)
+        self.d.energia.teto = 0.1
+        self.d.processo = None
+        self.d.receber(pedido)
+        self.d.receber(dict(conf, id=self.saida[-1][1]['id']))
+        popen.assert_called_once()
+        self.assertIn('teto', self.saida[-1][1]['texto'])
+        self.d.energia.teto = 5.0
         self.d.receber(pedido)
         conf['id'] = self.saida[-1][1]['id']
         self.p.chaves['internet'] = False

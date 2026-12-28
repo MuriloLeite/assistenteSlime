@@ -257,4 +257,4 @@ class Conversa:
             self._nova()   # a memória apagada não pode continuar no histórico
             return self._falar('Esquecido.')
         self.apagando = self.ultimo_fato
-        return self._falar(f'Vou apagar «{texto}». Repita `esquece isso` para confirmar.')
+        return self._falar(f'Vou apagar «{texto}». Também apago o texto guardado das conversas e de `o que saiu`. Repita `esquece isso` para confirmar.')

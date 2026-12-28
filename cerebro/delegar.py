@@ -7,12 +7,15 @@ import subprocess
 import threading
 
 from arquivos import _caminho
-from filtro import limpar
+from filtro import arquivos_de_segredo, limpar
+
+TETO = 0.30
+SEGREDOS = ','.join(f'Read(**/{p})' for p in arquivos_de_segredo())
 
 
 class Delegar:
-    def __init__(self, portao, pastas, enviar):
-        self.portao, self.pastas, self.enviar = portao, pastas, enviar
+    def __init__(self, portao, pastas, enviar, energia):
+        self.portao, self.pastas, self.enviar, self.energia = portao, pastas, enviar, energia
         self.pedido = self.processo = None
         self.trava = threading.Lock()
         portao.acao('delegar', 3, sai=True)
@@ -66,10 +69,17 @@ class Delegar:
             if msg.get('sim') is not True or dt.datetime.now() >= prazo or not self.permitido():
                 return
             args = [exe, '-p', '--output-format', 'json', '--model', 'claude-haiku-5-5',
-                    '--max-budget-usd', '0.30', '--permission-prompts', 'none', '--permission-mode', 'dontAsk',
-                    '--allowedTools', 'Read,Grep,Glob', '--tools', 'Read,Grep,Glob',
+                    '--max-budget-usd', f'{TETO:.2f}', '--permission-prompts', 'none', '--permission-mode', 'dontAsk',
+                    # sem --allowedTools: a leitura vale só dentro da pasta (cwd); fora dela, dontAsk nega
+                    '--tools', 'Read,Grep,Glob', '--disallowedTools', SEGREDOS,
                     '--strict-mcp-config', '--no-session-persistence', '--setting-sources', '',
                     '--disable-slash-commands']
+            reserva = self.energia.reservar('delegar', TETO, diario=False)
+            if not reserva:
+                return self.enviar('acao', texto='O teto do mês não cobre essa delegação.')
+            self.energia.banco.executar('update envios set modelo=?,corpo=? where id=?',
+                                        ('claude-haiku-5-5', json.dumps({'pasta': str(pasta), 'pergunta': texto},
+                                                                        ensure_ascii=False), reserva.id))
             try:
                 if _caminho(pasta) != pasta or not self.pastas._autorizado(pasta):
                     raise ValueError()
@@ -77,13 +87,25 @@ class Delegar:
                                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             except (OSError, ValueError):
+                self.energia.acertar(reserva, 0.0)
                 return self.enviar('acao', texto='Não consegui iniciar a delegação.')
+            self.reserva = reserva
         threading.Thread(target=self.concluir, args=(texto,), daemon=True).start()
+
+    def _acertar(self, dados):
+        """Sem custo informado (cancelada, queda), a reserva fica como gasta."""
+        try:
+            custo = json.loads(dados)['total_cost_usd']
+        except (KeyError, TypeError, ValueError):
+            return
+        if type(custo) in (int, float) and 0 <= custo < 100:
+            self.energia.acertar(self.reserva, custo)
 
     def concluir(self, texto):
         p = self.processo
         try:
             dados, _ = p.communicate(texto.encode('utf-8'), timeout=900)
+            self._acertar(dados)
             if p.returncode or not self.permitido() or len(dados) > 1000000:
                 raise ValueError()
             resultado = json.loads(dados)

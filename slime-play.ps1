@@ -616,7 +616,7 @@ function Complete-SlimeMeal([int]$fruit) {
 }
 
 function Start-SlimeTrip {
-    if ($q.fixed -or $q.reducedMotion -or $q.quiet -or $perch.On -or $q.pomo -eq 'work' -or
+    if ($q.fixed -or $q.reducedMotion -or $q.quiet -or $perch.On -or
         $q.toy -or $q.blenderOpen) { return $false }
     $site=$q.routine.Plan($mind,$q.x,$minX,$maxX)
     if ($site -lt 0) { return $false }
@@ -640,42 +640,8 @@ function Get-SlimeSleepSpot {
     [FX]::Clamp($q.x + ([FX]::Clamp($spot-$q.x, -90*$S, 90*$S)), $minX, $maxX)
 }
 
-function Get-SlimeFocusStatus([DateTime]$now = [DateTime]::Now) {
-    if ($q.pomo -notin 'work','break','paused') { return }
-    $kind=if ($q.pomo -eq 'paused') {$q.pPrevious} else {$q.pomo}
-    $duration=if ($kind -eq 'break') {$q.pBreak*60} else {$q.pWorkMinutes*60}
-    $remaining=if ($q.pomo -eq 'paused') {[TimeSpan]::FromTicks($q.pRemaining).TotalSeconds} else {($q.pEnd-$now).TotalSeconds}
-    $seconds=[math]::Max(0.0,[math]::Ceiling($remaining))
-    @{
-        mode=$q.pomo; title=$(switch ($q.pomo) {'work' {'Foco'} 'break' {'Pausa'} default {'Pausado'}})
-        time=('{0:00}:{1:00}' -f [math]::Floor($seconds/60),($seconds%60))
-        progress=([FX]::Clamp(1-$seconds/[math]::Max(1,$duration), 0, 1))
-    }
-}
 
-function New-SlimeFocusBadge {
-    $stack=[Windows.Controls.StackPanel]::new()
-    $line=New-SlimeLabel '' 12 '#4A3561' $true
-    [void]$stack.Children.Add($line)
-    $bar=[Windows.Controls.ProgressBar]::new()
-    $bar.Height=3; $bar.Maximum=1; $bar.Margin=[Windows.Thickness]::new(0,4,0,0)
-    $bar.Foreground=Brush '#9071B1'; $bar.Background=Brush '#E4D9EC'
-    [void]$stack.Children.Add($bar)
-    $card=New-SlimeCard $stack '#FCF8FF'
-    $card.Width=103; $card.Padding=[Windows.Thickness]::new(8,4,8,5)
-    $card.IsHitTestVisible=$false; $card.Visibility='Collapsed'
-    @{card=$card; line=$line; bar=$bar}
-}
 
-function Update-SlimeFocusBadge {
-    $status=Get-SlimeFocusStatus
-    if ($status) {
-        $focusBadge.line.Text="$($status.title)  $($status.time)"
-        $focusBadge.bar.Value=$status.progress
-        $focusBadge.bar.Foreground=if ($status.mode -eq 'break') {Brush '#4E9270'} else {Brush '#9071B1'}
-    }
-    [FX]::Vis($focusBadge.card, $null -ne $status -and $q.st -ne 'blend')
-}
 
 function Get-SlimeAirPose([double]$vertical, [double]$horizontal, [double]$height, [bool]$happy) {
     $speed = [math]::Abs($vertical)

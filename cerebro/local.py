@@ -148,44 +148,10 @@ class ConversaLocal:
             return 'Guardei na memória local. ' + fato
         if re.search(r'\b(?:lembra|lembre|recorda|recorde|memoria)\b', frase):
             return self.lembrar(texto) or 'Não encontrei essa lembrança. O que você quer que eu guarde?'
-        minutos = re.search(r'\b(\d{1,4})\s*min(?:utos?)?\b', frase)
-        tempo = int(minutos[1]) if minutos else 30 if 'meia hora' in frase else 60 if 'uma hora' in frase else None
-        tarefas = re.search(r'\b(?:tarefas?|afazeres|pendencias?|pendentes?|cabe|cabem|prioridades?|'
-                            r'o que (?:posso|devo) fazer|(?:pra|para) fazer em)\b', frase)
-        agenda = self.tem_agenda(frase)
-        if not agenda and (tarefas or tempo is not None and self.assunto == 'tarefas'):
-            self.assunto = 'tarefas'
-            return self.tarefas(contexto, tempo)
-        if agenda:
-            return self.consultar_agenda(contexto, agora, frase)
         self.assunto = None
         if re.search(r'\b(?:meu|minha|meus|minhas|gosto|prefiro|moro|estudo|trabalho)\b', frase) and '?' in texto:
             return self.lembrar(texto) or 'Não encontrei essa informação na minha memória.'
         return self.dialogar(texto)
-
-    def tem_agenda(self, frase):
-        return bool(re.search(r'\b(?:agenda|calendario|compromissos?|reunioes?|lembretes?|marcado|agendado|'
-                              r'o que (?:eu )?tenho|meu dia|minha tarde)\b', frase) or
-                    (self.assunto == 'agenda' and re.search(r'\b(?:amanha|hoje|tarde|manha|noite|almoco)\b', frase)))
-
-    def consultar_agenda(self, contexto, agora, frase):
-        if 'amanha' in frase:
-            self.dia = 1
-        elif 'hoje' in frase or self.assunto != 'agenda':
-            self.dia = 0
-        self.assunto = 'agenda'
-        return self.agenda(contexto, agora.date() + dt.timedelta(days=self.dia), frase)
-
-    def agenda_imediata(self, texto, contexto):
-        agora = self.conversa.agora().astimezone()
-        if self.ultimo and agora-self.ultimo > dt.timedelta(minutes=30):
-            self.limpar()
-        frase = normalizar(texto).strip(' ?!.')
-        if re.match(r'^(?:lembra|lembre|guarde|memorize|recorda|recorde|me lembra|crie|agende)\b', frase) or not self.tem_agenda(frase):
-            self.limpar()
-            return None
-        self.ultimo = agora
-        return self.consultar_agenda(contexto, agora, frase)
 
     def dialogar(self, texto):
         self.fonte = self.assunto = None
@@ -197,36 +163,7 @@ class ConversaLocal:
         mensagens.append({'role': 'user', 'content': texto})
         resposta = self.modelo(mensagens)
         if not resposta:
-            return 'O modelo local está indisponível. Posso consultar sua agenda, tarefas e memórias.'
+            return 'O modelo local está indisponível. Posso consultar suas memórias.'
         if not self.conversa.nao_guardar:
             self.historico.extend([mensagens[-1], {'role': 'assistant', 'content': resposta}])
         return resposta
-
-    def tarefas(self, contexto, tempo):
-        if 'tarefas' not in contexto:
-            return 'Não recebi a lista de tarefas.'
-        self.fonte = 'Consultei as tarefas disponíveis e suas estimativas locais.'
-        itens = contexto['tarefas']
-        if not itens:
-            return 'Nenhuma tarefa disponível agora.'
-        if tempo is not None:
-            itens = [t for t in itens if 0 < t['minutos'] <= tempo]
-            if not itens:
-                return f'Nenhuma tarefa com estimativa de até {tempo} min.'
-        return ' · '.join(t['texto'] + (f" ({t['minutos']} min)" if t['minutos'] else ' (sem estimativa)')
-                          for t in itens)
-
-    def agenda(self, contexto, dia, frase):
-        if 'agenda' not in contexto:
-            return 'Não recebi sua agenda local.'
-        self.fonte = 'Consultei seus lembretes locais. A agenda do Google é separada.'
-        inicio, fim = 0, 24
-        if 'tarde' in frase or 'almoco' in frase:
-            inicio, fim = 12, 18
-        elif re.search(r'\bmanha\b', frase):
-            fim = 12
-        elif 'noite' in frase:
-            inicio = 18
-        itens = [a['hora'] + ' ' + a['texto'] for a in contexto['agenda']
-                 if a['dia'] == dia.isoformat() and inicio <= int(a['hora'][:2]) < fim]
-        return dia.strftime('%d/%m') + ' · ' + (' · '.join(itens) or 'Sem lembretes nesse período.')

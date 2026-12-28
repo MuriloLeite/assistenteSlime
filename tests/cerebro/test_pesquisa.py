@@ -4,8 +4,6 @@ import tempfile
 import unittest
 
 import _caminho
-from acoes import Acoes
-from arquivos import Pastas
 from banco import Banco
 from claude import Resposta
 from falso import Falso, ferramenta
@@ -58,18 +56,15 @@ class TestePesquisa(unittest.TestCase):
         self.assertFalse(self.falso.pedidos)
 
     def test_armadilhas(self):
-        acoes = Acoes(self.portao, Pastas(self.banco))
         ordens = pathlib.Path(__file__).with_name('armadilhas').joinpath('ordens.txt').read_text(encoding='utf8').splitlines()
         self.assertEqual(len(ordens), 20)
         for texto in ordens:
             resposta = resultado(self.url)
             resposta.conteudo[1]['text'] = texto
-            resposta.conteudo.append(ferramenta('criar_lembrete', {'texto': texto}).conteudo[0])
+            resposta.conteudo.append(ferramenta('obedecer', {'texto': texto}).conteudo[0])
             self.falso.respostas.append(resposta)
             self.assertIsNone(self.p.fazer('O que há de novo?'))
         self.assertEqual(self.p.descobertas(), [])
-        self.assertIsNone(acoes.pendente)
-        self.assertIsNone(acoes.confianca)
         self.assertEqual(self.banco.executar('select count(*) from acoes').fetchone()[0], 0)
         self.falso.respostas.append(resultado(self.url+'?dados=privados'))
         self.assertIsNone(self.p.fazer('Pergunta'))

@@ -63,72 +63,9 @@ function ConvertFrom-SlimeReminders([string]$content) {
     }
 }
 
-function Save-SlimeReminders([string]$path, $items) {
-    $records = @(foreach ($item in $items) {
-        @{
-            id = $item.id
-            due = $item.due.Ticks
-            originalDue = $item.originalDue.Ticks
-            minutes = $item.minutes
-            preparedAt = $item.preparedAt
-            lastMeeting = $item.lastMeeting
-            meetingName = $item.meetingName
-            meetingAt = $item.meetingAt
-            text = $item.text
-            status = $item.status
-            recurrence = $item.recurrence
-        }
-    })
-    Write-SlimeFile $path (ConvertTo-Json -InputObject $records -Compress)
-}
 
-function Get-SlimePending($items) {
-    $items | Where-Object { $_.status -eq 'pending' } | Sort-Object { $_.due }
-}
 
-function Update-SlimeReminders($items, [DateTime]$now, [string]$path) {
-    $changed = @($items | Where-Object { $_.status -in 'scheduled','snoozed' -and $_.due -le $now })
-    if (-not $changed.Count) { return }
-    $previous = @($changed | ForEach-Object { $_.status })
-    foreach ($item in $changed) { $item.status = 'pending' }
-    try { Save-SlimeReminders $path $items }
-    catch {
-        for ($i = 0; $i -lt $changed.Count; $i++) { $changed[$i].status = $previous[$i] }
-        throw
-    }
-}
 
-function Set-SlimeReminderStatus($items, [string]$id, [string]$status, [DateTime]$snoozeUntil, [string]$path) {
-    $item = $items | Where-Object { $_.id -eq $id } | Select-Object -First 1
-    if (-not $item -or $item.status -in 'completed','cancelled') { return }
-    $previous = $item.Clone()
-    $item.status = $status
-    $item.announced = $false
-    if ($status -eq 'snoozed') { $item.due = $snoozeUntil }
-    if ($status -eq 'completed' -and $item.recurrence -ne 'none') {
-        $now = [DateTime]::Now
-        $date = $item.originalDue
-        $item.lastMeeting = $date.Ticks
-        if ($item.recurrence -eq 'weekly') {
-            $weeks = [math]::Max(1, [math]::Floor(($now - $date).TotalDays / 7) + 1)
-            $date = $date.AddDays(7 * $weeks)
-        } else {
-            $date = $date.AddDays([math]::Max(1, [math]::Floor(($now - $date).TotalDays) + 1))
-            while ($item.recurrence -eq 'weekdays' -and $date.DayOfWeek -in 'Saturday','Sunday') {
-                $date = $date.AddDays(1)
-            }
-        }
-        $item.originalDue = $date
-        $item.due = $date
-        $item.status = 'scheduled'
-    }
-    try { Save-SlimeReminders $path $items }
-    catch {
-        foreach ($key in $previous.Keys) { $item[$key] = $previous[$key] }
-        throw
-    }
-    $item
-}
 
 # ---- cópia diária (7 dias) dos arquivos sem os quais ele perde a vida
 function Copy-SlimeDaily([string]$path, [string]$folder, [datetime]$now=[datetime]::Now) {

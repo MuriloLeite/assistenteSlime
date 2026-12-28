@@ -160,7 +160,7 @@ function Start-TwinMove([string]$m) {
 
 function Get-TwinBed {
     if (-not $q.refuge -or $q.refuge.Current -lt 0 -or $q.fixed -or $q.reducedMotion -or
-        $q.quiet -or $q.pomo -eq 'work' -or $mind.Focus -or $mind.Concentrated -or
+        $q.quiet -or $mind.Focus -or $mind.Concentrated -or
         $q.toy -or $q.blenderOpen -or $perch.On) { return -1 }
     return $q.refuge.TwinBed
 }
@@ -262,7 +262,7 @@ function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
             if ($dist -gt $near*1.3) { $tw.vx = $toward*1.4; $tw.dir = $toward; $eye = 2 }
             else {
                 Set-TwinMode 'nap' 99999
-                if ($q.pomo -ne 'work' -and -not $mind.Focus -and -not $mind.Concentrated) { Twin-Say (Pick-TwinLine 'nap') 110 }
+                if (-not $mind.Focus -and -not $mind.Concentrated) { Twin-Say (Pick-TwinLine 'nap') 110 }
             }
         }
         if ($tw.mode -eq 'nap' -and $q.st -ne 'sleep') {
@@ -333,7 +333,7 @@ function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
                        elseif (-not $tw.hugged) { $tw.hugged = $true; $tw.vx = -$toward*4; $tw.vh = 5; $tw.syT = .6; Twin-Say (Pick-TwinLine 'bump') 70
                               $q.shake = 12; $q.wob = 1.0; Main-React 'giggle'; Ring (($q.x+$tw.x)/2) ($floorY - 14*$S) '#FFFFFF' 70 .5 } }
             'chat'   { $eye = 0; $mouth = 3; $tw.syT = 1.04
-                       if ($q.quiet -or $q.dormindo -or $mind.Focus -or $mind.Concentrated -or $q.pomo -eq 'work') {
+                       if ($q.quiet -or $q.dormindo -or $mind.Focus -or $mind.Concentrated) {
                            $tw.familyTalk=$null
                            if ($brain) { $brain.familyTalk=$null }
                            Set-TwinMode 'idle' 30
@@ -364,11 +364,10 @@ function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
                        if ($age -eq 120) { $eye = 3; Set-TwinMode 'toward' 90 } }
             'toyplay' { $eye = 1; $mouth = 3
                        if (-not $q.toy -or $age -gt 230) { Set-TwinMode 'idle' 40 }
-                       else {   # quica ao lado da cama elástica, no ritmo do Slime grande
+                       else {   # quica ao lado da prensa, no ritmo do Slime grande
                            $tx = $q.toy.x + $tw.raceDir*60*$ou; $td = $tx - $tw.x
                            if ([math]::Abs($td) -gt 8*$S) { if ($ground -and ($age % 20) -eq 2) { $tw.dir = [math]::Sign($td); $tw.vh = 6*[math]::Sqrt([math]::Max($ou,.4)); $tw.vx = $tw.dir*(3.5*$ou + 1.5); $tw.syT = 1.3 } }
                            elseif ($q.toy.kind -eq 'press') { if (($age % 70) -eq 6) { $tw.syT = .38; Twin-Say (Pick-TwinLine 'press') 70 } elseif (($age % 70) -eq 18) { $tw.syT = 1.0; $tw.vh = 6*[math]::Sqrt([math]::Max($ou,.4)) } }
-                           elseif ($q.toy.kind -eq 'pinball') { if ($ground -and ($age % 18) -eq 2) { $tw.vh = 7*[math]::Sqrt([math]::Max($ou,.4)); $tw.vx = $tw.raceDir*(3*$ou + 1.5); $tw.raceDir = -$tw.raceDir; $tw.syT = 1.3 } }
                            elseif ($ground -and ($age % 26) -eq 2) { $tw.vh = 9*[math]::Sqrt([math]::Max($ou,.4)); $tw.vx = 0.0; $tw.syT = 1.4; if (($age % 130) -lt 4) { Twin-Say (Pick-TwinLine 'cheer') 60 } } } }
             'tug'    { $eye = 8; $mouth = 11; $tw.dir = -$toward; $maxd = 120*$S
                        if (-not (Main-Calm) -or $q.drag) { if ($age -gt 3) { Set-TwinMode 'idle' 40 } }

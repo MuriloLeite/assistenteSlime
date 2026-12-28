@@ -36,6 +36,19 @@ class Delegar:
         if acao == 'cancelar':
             self.cancelar()
             return
+        if acao in ('permitir', 'pastas', 'revogar'):
+            try:
+                if acao == 'permitir':
+                    texto = 'Pasta autorizada para a delegação: ' + self.pastas.permitir(msg.get('pasta'))
+                elif acao == 'revogar':
+                    self.cancelar()
+                    self.pastas.revogar()
+                    texto = 'Autorizações de pastas removidas.'
+                else:
+                    texto = '\n'.join(self.pastas.lista()) or 'Nenhuma pasta autorizada.'
+            except (OSError, ValueError):
+                texto = 'Não consegui autorizar essa pasta. Use um caminho local completo.'
+            return self.enviar('acao', texto=texto)
         if not self.permitido():
             return self.enviar('acao', texto='A delegação exige internet, Claude e privacidade aberta.')
         if acao == 'propor':

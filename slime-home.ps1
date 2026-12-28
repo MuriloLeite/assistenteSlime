@@ -135,16 +135,8 @@ function Get-SlimeFood {
 }
 
 # Alimentar é abrir a geladeira dele: sem plantar, não há o que comer.
-function Give-SlimeFruit {
-    if ($q.fruit -or $q.st -eq 'eat') { return }
-    if (-not $q.workshop) { Spawn-Fruit; return }
-    $own = Get-SlimeFood
-    if ($own -ge 0 -and $q.workshop.Take($own)) { Spawn-Fruit $own } else { Say 'A geladeira está vazia. Falta plantar.' 200 1 }
-}
-
-# Silêncio pedido, reunião e foco param a casa. Esconder só o tira da tela.
 function Test-SlimeHomeWorking($state, [int]$hour) {
-    -not ($state.manualQuiet -or $state.contextQuiet -or $state.pomo -eq 'work' -or $state.dormindo -or $hour -ge 23 -or $hour -lt 7)
+    -not ($state.manualQuiet -or $state.contextQuiet -or $state.dormindo -or $hour -ge 23 -or $hour -lt 7)
 }
 
 # A tarefa da vez dispensa a ida dele: a chuva já rega, e com a despensa cheia não há onde guardar.
@@ -161,6 +153,7 @@ function Add-SlimeHomeEvent([string]$action) {
     elseif ($action -eq 'cozinha') { if ($work.LastCrop -ge 0) { $homeLog.dishes[$work.LastCrop]++ } else { $homeLog.ruined++ } }
     elseif ($action -eq 'horta' -and $work.LastCropStage -eq 4) {
         $homeLog.harvest[$work.LastCrop]++
+        if (Get-Command Add-Experience -ErrorAction SilentlyContinue) { Add-Experience 3 }
         if ($homeView) { $homeView.carry=$work.LastCrop }   # falta levar até a despensa
     }
 }

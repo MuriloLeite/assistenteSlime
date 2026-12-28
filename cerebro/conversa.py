@@ -3,7 +3,6 @@ import datetime
 import json
 import os
 import re
-import uuid
 from local import ConversaLocal
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identidade.md'), encoding='utf-8') as _f:
@@ -25,20 +24,14 @@ BASICAS = [
     _ferramenta('lembrar', 'Busca no que você sabe sobre a pessoa.', busca=('string', 'palavras a procurar')),
     _ferramenta('anotar_fato', 'Guarda um fato sobre a pessoa.', texto=('string', 'o fato, em uma frase'),
                 assunto=('string', 'uma palavra'), dito_pelo_usuario=('boolean', 'ela disse, não foi dedução sua')),
-    _ferramenta('criar_lembrete', 'Cria um lembrete quando ela pedir.', texto=('string', 'do que lembrar'),
-                quando=('string', 'hora local, AAAA-MM-DD HH:MM')),
 ]
-ABERTAS = [_ferramenta('ver_agenda', 'Lembretes pendentes.'), _ferramenta('ver_tarefas', 'Tarefas abertas.')]
 
 
 class Conversa:
     def __init__(self, claude, fatos, banco, portao, enviar, agora=None):
         self.claude, self.fatos, self.banco, self.portao, self.enviar = claude, fatos, banco, portao, enviar
         self.agora = agora or (lambda: datetime.datetime.now(datetime.timezone.utc))
-        portao.acao('criar_lembrete', 2)
-        self.agenda = {}
         self._ids = 0
-        self._pendentes = {}
         self.local = ConversaLocal(self)
         self.consulta = ConversaLocal(self)
         self._nova()
@@ -70,19 +63,6 @@ class Conversa:
     def _falar(self, texto, porque='você perguntou', quer='responder', **campos):
         self._ids += 1
         self.enviar('intencao', id=f'c{self._ids}', quer=quer, texto=texto, urgencia=1.0, validade=600, porque=porque, **campos)
-
-    def agenda_imediata(self, msg):
-        if (self.corrigindo or self.portao.chaves['dormindo'] or self.portao.chaves['escondido'] or
-                msg.get('modo') not in ('local','conversa',None) or not isinstance(msg.get('contexto'),dict)):
-            return False
-        resposta = self.consulta.agenda_imediata(str(msg.get('texto',''))[:4000], msg['contexto'])
-        if resposta is None:
-            return False
-        pedido = msg.get('id')
-        self.enviar('intencao', id='agenda-'+str(pedido), pedido=pedido, quer='responder', texto=resposta,
-                    urgencia=1.0, validade=600, porque=self.consulta.fonte or 'você consultou a agenda')
-        self.enviar('pensando', id=pedido, ligado=False)
-        return True
 
     def responder(self, id, texto, modo, contexto=None, valido=lambda: True):
         if self.corrigindo:
@@ -125,10 +105,7 @@ class Conversa:
                 blocos.append({'type': 'text', 'text': 'Memórias sobre a pessoa:\n' + '\n'.join(f'- {f.texto}' for f in novos)})
         blocos.append({'type': 'text', 'text': texto})
         self.mensagens.append({'role': 'user', 'content': blocos})
-        direto = re.match(r'^(?:me lembr[ae](?:r)?|crie? um lembrete|agend[ae] um lembrete)\b', texto.strip(), re.I)
-        pode_criar = direto and '?' not in texto and pedido is not None
-        ferramentas = [f for f in BASICAS if f['name'] != 'criar_lembrete' or pode_criar]
-        ferramentas += ABERTAS if self.privacidade == 'aberto' else []
+        ferramentas = BASICAS
         for _ in range(VOLTAS):
             r = self.claude.pedir(modo, IDENTIDADE, self.mensagens, ferramentas=ferramentas)
             if not valido():
@@ -141,63 +118,11 @@ class Conversa:
             if r.parou_por != 'tool_use':
                 self._guardar()
                 return r.texto or 'Sem resposta. Acontece.'
-            pedidos = [b for b in r.conteudo if b.get('name') == 'criar_lembrete']
-            if pedidos:
-                # Encerra a rodada antes que o modelo possa antecipar o resultado.
-                del self.mensagens[antes:]
-                if not pode_criar:
-                    return 'Você quer que eu crie um lembrete?'
-                if len(pedidos) != 1:
-                    return 'Qual lembrete devo criar primeiro?'
-                return self._propor_lembrete(pedido, texto, pedidos[0]['input'])
             self.mensagens.append({'role': 'user', 'content': [
                 {'type': 'tool_result', 'tool_use_id': b['id'], 'content': self._usar(b['name'], b['input'], so_dito)}
                 for b in r.conteudo if b['type'] == 'tool_use']})
         del self.mensagens[antes:]
         return 'Dei voltas demais e não cheguei a lugar nenhum.'
-
-    def _propor_lembrete(self, pedido, original, entrada):
-        pergunta = 'O que devo lembrar e em qual dia e horário?'
-        try:
-            texto = entrada['texto'].strip()
-            quando = entrada['quando']
-            data = datetime.datetime.strptime(quando, '%Y-%m-%d %H:%M')
-        except (KeyError, TypeError, AttributeError, ValueError):
-            return pergunta
-        horas = re.findall(r'\b(\d{1,2})(?:h(\d{2})?|:(\d{2}))\b', original, re.I)
-        if not texto or len(horas) != 1 or quando != data.strftime('%Y-%m-%d %H:%M'):
-            return pergunta
-        if re.search(r'\b(?:ou|talvez|se der)\b', original, re.I):
-            return pergunta
-        h, m, mm = horas[0]
-        if (int(h), int(m or mm or 0)) != (data.hour, data.minute):
-            return pergunta
-        hoje = self.agora().astimezone().date()
-        dias = re.findall(r'\b(hoje|amanh[ãa]|\d{4}-\d{2}-\d{2})\b', original.lower())
-        if len(dias) != 1:
-            return pergunta
-        dia = {'hoje': hoje.isoformat(), 'amanhã': (hoje + datetime.timedelta(days=1)).isoformat()}
-        if dia.get(dias[0].replace('amanha', 'amanhã'), dias[0]) != data.date().isoformat():
-            return pergunta
-        if self.portao.decidir('criar_lembrete', texto, 2, False) != 'avisar':
-            return 'Não posso criar um lembrete agora.'
-        proposta = uuid.uuid4().hex
-        self._pendentes[proposta] = (pedido, quando)
-        if len(self._pendentes) > 128:
-            del self._pendentes[next(iter(self._pendentes))]
-        self.enviar('intencao', id=proposta, pedido=pedido, quer='criar_lembrete', texto=texto,
-                    quando=quando, urgencia=1.0, validade=600, porque='você pediu')
-
-    def resultado_lembrete(self, msg):
-        proposta = msg.get('id')
-        if self._pendentes.get(proposta) != (msg.get('pedido'), msg.get('quando')):
-            return False
-        if msg.get('como') == 'salvo' and not msg.get('lembrete'):
-            return False
-        if msg.get('como') not in ('salvo', 'falhou'):
-            return False
-        del self._pendentes[proposta]
-        return True
 
     def _usar(self, nome, entrada, so_dito):
         try:
@@ -210,8 +135,6 @@ class Conversa:
                 self.fatos.anotar(entrada['texto'], entrada['assunto'],
                                   'disse' if entrada['dito_pelo_usuario'] else 'deduzi')
                 return 'guardado'
-            if nome in ('ver_agenda', 'ver_tarefas') and self.privacidade == 'aberto':
-                return '\n'.join(self.agenda.get('lembretes' if nome == 'ver_agenda' else 'tarefas', [])) or 'vazio'
             return 'ferramenta indisponível'
         except (KeyError, ValueError, TypeError):
             return 'entrada inválida'

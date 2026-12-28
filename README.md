@@ -1,6 +1,6 @@
 # Assistente Slime
 
-Um slime fofo que vive na sua tela do Windows: pula, se espatifa, escorre pelas paredes, vira mago, fada, dragão ou unicórnio — e ainda funciona como assistente do dia a dia.
+Um slime fofo que vive na sua tela do Windows: pula, se espatifa, escorre pelas paredes, vira mago, fada, dragão ou unicórnio — e vive por conta própria: planta, come, dorme, explora a tela e aprende.
 
 ## Como rodar
 
@@ -10,20 +10,16 @@ powershell -STA -NoProfile -ExecutionPolicy Bypass -File slime.ps1
 
 Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.cs` juntos na mesma pasta: o `slime.ps1` carrega os outros. Só uma cópia roda por vez; abrir de novo apenas ativa a que já está aberta.
 
-**Para sair:** menu da bandeja do Windows (ícone do Slime) → **Sair**. Pelo mesmo menu você abre Meu Slime, Agenda, Tarefas, Caderno, Refúgio, brinquedos, ativa o modo silencioso e oculta o Slime por 30 min.
+**Para sair:** menu da bandeja do Windows (ícone do Slime) → **Sair**. Pelo mesmo menu você abre Meu Slime, Refúgio, o liquidificador, a prensa de gelatina, os comandos, ativa o modo silencioso e oculta o Slime por 30 min.
 
 ## Arquivos
 
 | Arquivo | O que tem |
 |---|---|
 | `slime.ps1` | programa principal: estados, comandos e bandeja |
-| `slime-meetings.ps1` | horários em conflito, preparação e registro das decisões |
-| `slime-files.ps1` e `cerebro/arquivos.py` | leitura local, comparação com o índice Git e confirmação de anexos |
-| `slime-tasks.ps1` | lista de tarefas, histórico de estimativas e vínculo com o foco |
-| `cerebro/trabalho.py` | consulta opcional ao Claude para sugerir passos ou uma tarefa |
-| `slime-gel.ps1` | física gelatinosa, manchas, gotas e brinquedos (prensa, pinball, cama elástica) |
+| `slime-gel.ps1` | física gelatinosa, manchas, gotas e a prensa de gelatina |
 | `slime-twin.ps1` | segundo Slime (divisão em dois) e a interação entre eles |
-| `slime-when.ps1` | horários e durações em linguagem natural (lembretes, agenda, foco, água, postura) |
+| `cerebro/arquivos.py` | pastas autorizadas para a delegação |
 | `slime-audio.ps1` | reação ao volume e ao mudo do Windows (só lê o volume mestre; não ouve nem grava áudio) |
 | `slime-play.ps1` | pousos, brincadeiras, sons e liquidificador |
 | `slime-world.ps1` | Refúgio, guarda-roupa e preferências |
@@ -35,8 +31,6 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 | `slime-test.ps1` | comandos de depuração (só carrega em teste) |
 | `tests/Test-Slime.ps1` | testes automáticos (veja abaixo) |
 | `PLANO_*.md` | planos de melhorias e da física gelatinosa |
-
-`husky.ps1` e `mascote.ps1` são mascotes antigos, independentes do Slime.
 
 ## Forma de vida (7.0)
 
@@ -50,13 +44,13 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 ## O que ele faz
 
 - **Interação:** arraste, jogue contra as bordas (ele se espatifa, escorre e se solta), passe o mouse para carinho, clique para ele pular (cutucar demais o irrita). O tom das falas é seco e irônico, e ele comenta o que você faz (planilha, código, reunião, conversa, erros, madrugada). Os gêmeos também conversam entre si, se emburram e provocam um ao outro. Ao se espatifar, chapéus, asas e acessórios somem até o corpo se recompor.
-- **Tamanho:** liquidificador e brinquedos acompanham o tamanho do Slime (`tamanho pequeno`, `grande`, etc.).
-- **Gêmeos:** além de abraço, toca aqui, trombada, pulo e torre, eles jogam pega-pega, fazem cabo de guerra com um fio de gel que arrebenta, apostam corrida até a parede, conversam, ficam emburrados e o gêmeo come metade da fruta (às vezes rouba tudo). Assistem o Slime nos brinquedos e no liquidificador, e um fio de gel liga os dois ao dividir e ao juntar. Contornam o liquidificador e os brinquedos. Arremessar um contra o outro funde os dois.
+- **Tamanho:** o liquidificador e a prensa acompanham o tamanho do Slime (`tamanho pequeno`, `grande`, etc.).
+- **Gêmeos:** além de abraço, toca aqui, trombada, pulo e torre, eles jogam pega-pega, fazem cabo de guerra com um fio de gel que arrebenta, apostam corrida até a parede, conversam, ficam emburrados e o gêmeo come metade da fruta (às vezes rouba tudo). Assistem o Slime na prensa e no liquidificador, e um fio de gel liga os dois ao dividir e ao juntar. Contornam o liquidificador e a prensa. Arremessar um contra o outro funde os dois.
 - **Volume:** ele comenta quando você muda o som para mudo, volta o som ou deixa muito alto (respeita o modo silencioso).
-- **Dividir:** `dividir` (ou menu do botão direito) cria um segundo Slime de metade do tamanho. Arraste o pequeno para cima do outro, ou use `juntar`, para voltar a um só.
-- **Botão direito:** alimentar, trocar skin, liquidificador, surpresa mágica, refúgio, colher estrelas, prensa de gelatina, pinball, cama elástica e esconder.
-- **Esconder:** ele some da tela, mas segue ativo; lembretes chegam pela notificação do Windows. Volta com Ctrl+Alt+H, pela bandeja (duplo clique) ou abrindo o Slime de novo.
-- **Casa:** fora da tela ele vive dentro de casa, que você vê na aba Casa do Refúgio (comando `casa`), junto com a geladeira. Lá ele anda até os canteiros, semeia, rega e colhe nove culturas, cada uma com seu tempo (alface 20 min, morango 35, cenoura 45, tomate e frutas 60, milho 90, abóbora 120; crescem com o app aberto, mas plantar, regar e colher exigem ele em casa). Com sobra na geladeira ele experimenta misturar e descobre pratos (salada, sopa, torta, geleia), que tiram mais fome. Magia, divisão, liquidificador e brinquedos pedidos por você são sugestões: com sono ou fome ele pode recusar, e pedir de novo ajuda, come da própria despensa quando tem fome, tira sonecas e dorme lá das 23h às 7h. Ninguém precisa cuidar de nada. Para chamá-lo de volta: Ctrl+Alt+H ou o ícone da bandeja.
+- **Dividir:** é decisão dele. De bom humor, sem sono e sem fome, ele se divide em dois de metade do tamanho e depois volta a ser um. Arrastar o pequeno para cima do outro também junta.
+- **Botão direito:** trocar skin, liquidificador, refúgio, prensa de gelatina e esconder.
+- **Esconder:** ele some da tela, mas segue ativo. Volta com Ctrl+Alt+H, pela bandeja (duplo clique) ou abrindo o Slime de novo.
+- **Casa:** fora da tela ele vive dentro de casa, que você vê na aba Casa do Refúgio (comando `casa`), junto com a geladeira. Lá ele anda até os canteiros, semeia, rega e colhe nove culturas, cada uma com seu tempo (alface 20 min, morango 35, cenoura 45, tomate e frutas 60, milho 90, abóbora 120; crescem com o app aberto, mas plantar, regar e colher exigem ele em casa). Com sobra na geladeira ele experimenta misturar e descobre pratos (salada, sopa, torta, geleia), que tiram mais fome. O liquidificador e a prensa pedidos por você são sugestões: com sono ou fome ele pode recusar, e pedir de novo ajuda. Come da própria despensa quando tem fome, tira sonecas e dorme lá das 23h às 7h. Ninguém precisa cuidar de nada. Para chamá-lo de volta: Ctrl+Alt+H ou o ícone da bandeja.
 
 **A casa por dentro.** Nas horas livres ele escolhe entre cama, computador, mesa, horta e bancada, e aprende o que vale a pena. No computador pesquisa na Wikipédia (só o assunto sai; até 4 por dia; precisa de `internet on` e `privacidade aberto`; `computador off` desliga). Do que lê na tela guarda apenas um assunto de até cinco palavras, por 30 dias: `assuntos` lista, `assuntos apagar 2` ou `assuntos apagar tudo` removem, `assuntos off` para de guardar. Ele inventa movimentos sozinho. `obra` pede a ele um objeto novo para a casa (usa o Claude, com a sua chave e o limite diário); `obra aprovar`, `obra recusar`, `obra remover`.
 
@@ -69,8 +63,9 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 - **Duas telas:** arraste, jogue contra a borda ou espere ele pular até lá; `outra tela` leva direto.
 - **Iniciativa:** o modelo local (`qwen3.5:4b`, pelo Ollama) decide quando falar, o que dizer e que gesto fazer, a partir do estado dele. Sem o modelo, ele fica calado; só comandos e avisos têm texto pronto. Nada disso sai do computador.
 - **Fantasia:** formas de mago, fada, dragão e unicórnio, chapéus por estação, poção que muda a cor, portal e bola de chiclete.
-- **Assistente:** lembretes, agenda, tarefas, notas, pomodoro, avisos de água e postura, reação à janela ativa, bateria, downloads e ao copiar.
-- **Vínculo:** fome (arraste a frutinha até ele), níveis que liberam formas, estações do ano e datas especiais.
+- **Repara no computador:** reação à janela ativa, bateria, downloads e ao copiar.
+- **Evolução:** XP só vem do que ele faz sozinho (colher, comer, descobrir coisas no quarto). Os níveis liberam as formas (60, 200, 500, 1000, 1800 e 3000 XP); forma já conquistada não se perde. Estações do ano e datas especiais continuam.
+- **Aparência:** ele escolhe cor, chapéu e acessório a cada poucas horas. O que você escolher no guarda-roupa vale por um dia. São 10 cores.
 
 ## Caixinha de comandos
 
@@ -78,44 +73,24 @@ Botão do meio sobre o Slime, ou **Ctrl+Alt+L**:
 
 | Comando | Efeito |
 |---|---|
-| `15 reunião` / `1 h almoço` / `14:30 ligar` | lembrete em N minutos ou em um horário |
-| `reunião às 15h` / `reunião com a Ana às 15h30` | horário do dia; se já passou, vira amanhã (ou à tarde, para 1h a 7h) |
-| `daqui a 2 horas ligar` / `em 1h30 almoço` / `daqui a meia hora café` | tempo relativo, sem contar minutos |
-| `amanhã às 9h dentista` / `sexta 14h reunião` / `meio-dia almoço` | dia e horário (dia da semana, hoje, amanhã, depois de amanhã) |
-| `15h reunião` | de 7h a 23h é horário do dia; abaixo disso (`2h x`) continua sendo daqui a 2 horas |
-| `anota comprar pão` / `notas` | guarda e abre as notas |
-| `lembretes` / `tarefas` | abre a agenda ou as tarefas |
-| `rascunho Texto` | acrescenta um rascunho ao caderno |
-| `ordenar tarefas` | fixa a ordem atual por conclusão, adiamento e prioridade |
-| `desfaz` | reverte a última ação disponível. Lembretes, ordem das tarefas e rascunhos têm prazo de sete dias |
-| `abrir calculadora` / `abrir bloco de notas` / `abrir explorador` | pede confirmação para abrir o aplicativo do Windows |
-| `abrir programa C:\Pasta\App.exe` | pede confirmação para executar um arquivo em pasta já autorizada, sem argumentos |
-| `abrir página https://example.org/guia` | pede confirmação para abrir um endereço HTTPS sem parâmetros no navegador padrão |
-| `pomodoro` / `foco 30` / `foco 1h30` / `foco meia hora` / `pausar` / `retomar` / `parar` / `tempo` | ciclo de foco e pausa |
-| `pausa 10` / `ciclos 4` | duração da pausa e número de ciclos |
-| `agua 30` / `agua 1h` / `postura 60` | intervalo dos avisos (0 ou `off` desliga) |
-| `expediente 18` | hora do aviso de fim de expediente |
-| `comida` | dá uma fruta da geladeira dele (vazia, ele precisa plantar) |
 | `liquidificador on/off` | liga ou guarda o liquidificador |
-| `dividir` / `juntar` | o Slime se divide em dois, cada um com metade do tamanho, e eles interagem (abraço, toca aqui, trombada, cochilo juntos) |
 | `linhagem` | abre a árvore de gerações no Refúgio |
 | `alma exportar` / `alma importar` | cria ou restaura um arquivo cifrado com senha |
 | `voz teste` / `voz` / `voz off` | faz a prova local, dita um comando ou desliga a voz |
-| `prensa` / `pinball` / `cama elástica` / `guardar brinquedo` | brinquedos de gelatina |
+| `prensa` / `guardar brinquedo` | prensa de gelatina |
 | `intensidade suave/padrão/caótico` | força dos efeitos de impacto |
 | `tom suave/normal/ácido` | muda o tom das falas (um complemento ocasional); fica salvo |
-| `resumo` ou `resumo hoje` | tempo ligado, xp ganho, nível, tarefas, foco e humor do dia |
-| `casa` / `estrelas` | Refúgio e jogo das estrelas |
+| `casa` | abre o Refúgio |
 | `por que` / `mente` / `diario` | a última escolha, o estado da mente e o diário |
 | `aprendeu` / `esquecer` | o que ele aprendeu; apaga o aprendizado |
-| `cor verde/azul/roxo/rosa/amarelo` | cor do Slime |
+| `cor verde/azul/roxo/rosa/amarelo/laranja/turquesa/vermelho/grafite/neve` | cor do Slime |
 | `chapeu natal` / `acessorio coroa` | chapéu e acessório |
 | `nome Gelinho` / `personalidade carinhoso/curioso/sonolento` | personalização |
 | `tamanho pequeno/normal/grande/gigante` / `texto 12/16/20` / `contraste on` / `movimento reduzido` | acessibilidade |
 | `som 0-100` / `silencio on` / `balao 1-3` | som, modo silencioso e tempo do balão |
 | `fixar on/off` / `monitor 2` | posição e monitor |
 | `aniversario 15/03` | data do seu aniversário |
-| `esconder` / `aparecer` | some da tela e continua ativo; **Ctrl+Alt+H** alterna |
+| `esconder` / `aparecer` | vai para casa e volta; **Ctrl+Alt+H** alterna |
 | `clima off` | desliga neve, folhas e pétalas |
 | `nivel` / `memorias` / `memorias limpar` | progresso e memórias |
 | `privacidade janela\|digitacao\|copia\|downloads on/off` | liga ou desliga cada observação |
@@ -137,12 +112,10 @@ Um processo em Python (3.11 ou mais novo), separado do desenho, ligado por um ca
 
 Com `claude off`, escreva em português na caixa de comandos. O Slime usa o Qwen 3.5 4B instalado no Ollama para conversar, dar opiniões e ajudar em decisões. Use `local <texto>` para escolher a conversa local mesmo com Claude ligado. O serviço pode iniciar em segundo plano na interface local quando necessário. A primeira resposta pode levar alguns segundos. A conversa livre guarda até oito mensagens em memória e expira após 30 minutos de pausa.
 
-- `O que tenho hoje?` consulta os lembretes locais. Depois, experimente `E amanhã à tarde?`.
-- `Quais são minhas tarefas?` lista as disponíveis. Depois, use `E se eu tiver só meia hora?` para filtrar pelas estimativas.
 - `Lembre que meu cachorro se chama Bento` grava um fato. Pergunte `Qual o nome do meu cão?` e depois `Como você sabe?`. Use `isso está errado` para corrigir.
 - `não guarda isso` limpa o contexto local e impede novas anotações nessa conversa. `memorias limpar sim` apaga as memórias persistentes.
 
-O modelo local conversa em texto. Os comandos de ação continuam usando os controles do Slime. Em uma pausa, ele pode comentar um compromisso próximo ou sugerir uma tarefa curta de prioridade alta. O compromisso tem precedência. O modo foco, a digitação e o silêncio suspendem essas sugestões.
+O modelo local conversa em texto. Os comandos continuam usando os controles do Slime.
 
 ## Conversa com Claude (8.0, fase 2)
 
@@ -176,33 +149,9 @@ Com o Claude ligado, digite `me ajuda a decidir se publico hoje ou amanhã?`. Ca
 
 Com o gêmeo, os dois balões se alternam. Sem ele, a conclusão vem primeiro e `conta mais` continua o texto. Se uma consulta falhar, o Slime interrompe o conselho.
 
-### Pastas e arquivos (8.0, fase 3.4)
+### Pastas da delegação
 
-Com o cérebro local ativo, use `permitir pasta C:\Projetos\MeuProjeto` para autorizar uma pasta. `pastas` mostra a lista e `pastas limpar` revoga todas. `ler arquivo C:\Projetos\MeuProjeto\README.md` abre uma prévia local de até 12 mil caracteres. A leitura aceita texto UTF-8, até 200 KB por arquivo e 400 KB por pedido. Links, junções, atalhos, caminhos de rede e arquivos protegidos são recusados.
-
-`git C:\Projetos\MeuProjeto` compara arquivos rastreados com o índice em uma cópia isolada. Mostra modificações e exclusões locais, sem incluir arquivos novos ou mudanças já preparadas para commit. A comparação ignora diferenças entre CRLF e LF e sinaliza resultados parciais.
-
-Arraste um arquivo sobre o Slime para preparar uma cópia filtrada. O painel mostra o nome, o tamanho e o destino. Com `claude on` e `privacidade aberto`, **Sim, enviar ao Claude** permite analisar apenas essa cópia, mesmo fora das pastas autorizadas. A confirmação vale por dois minutos. **Descartar** ou fechar o painel cancela o envio. A análise pode gerar custo.
-
-### Reuniões (8.0, fase 3.3)
-
-Digite `amanhã às 9h reunião de produto` ou abra a **Agenda**. O Slime reconhece as palavras **reunião**, **call**, **daily** e **1:1**. A duração padrão é 30 minutos. Você pode alterá-la em **Editar**. A Agenda marca **Conflito** quando os horários se sobrepõem e **Colada** quando o intervalo é de zero a dez minutos. Adiar o aviso preserva o início da reunião. Para remarcar, edite o horário.
-
-Nos dez minutos antes do início, aparece um cartão com o assunto, as tarefas e os lembretes ainda abertos da última reunião de mesmo nome e uma pergunta para levar. O cartão aparece uma vez por ocorrência. Se o Slime abrir durante a reunião, o aviso de preparação já venceu. Os lembretes normais continuam valendo.
-
-Com a opção **Reagir à janela ativa** habilitada, o Slime usa o tempo em que a janela em primeiro plano ficou na categoria de reunião. Ao sair dela após pelo menos dez minutos, ele pergunta o que ficou decidido. Escolha a reunião se houver mais de uma, escreva uma linha e selecione **Tarefa** ou **Lembrete**. Para lembrete, indique também um horário futuro. Só **Confirmar criação** grava a decisão. Fechar ou dispensar descarta a resposta.
-
-Essas regras funcionam localmente, sem Claude, microfone ou gravação de tela. A categoria da janela é uma aproximação: trocar de aplicativo pode sinalizar o fim da reunião. O modo silencioso, o foco e o Slime escondido suspendem os cartões.
-
-### Tarefas e estimativas (8.0, fase 3.2)
-
-Abra **Tarefas** pela bandeja ou digite `tarefas`. Ao criar uma tarefa, informe uma previsão em minutos, como `45`, ou use uma duração como `1h30`. O campo é opcional. Para ajustar uma tarefa antiga, selecione a linha, altere a previsão e clique em **Salvar previsão**. Na primeira abertura, itens antigos sem data recebem a data local de migração.
-
-**Focar** inicia uma sessão com a duração padrão. Se já houver um pomodoro, **Vincular ao foco** usa a sessão em andamento a partir desse momento. Para mudar de tarefa, selecione a próxima e vincule de novo. Pausas e intervalos ficam fora do tempo medido. Concluir, adiar ou desvincular encerra a contagem da tarefa e mantém o cronômetro geral.
-
-**Adiar +1 dia** desloca a tarefa um dia a partir de hoje ou do adiamento anterior. A lista destaca tarefas abertas com pelo menos três adiamentos, 14 dias sem progresso ou previsão superior a 240 minutos. Após cinco conclusões com previsão e tempo de foco positivos, o Slime multiplica sua previsão pela mediana das razões entre gasto e previsto. Exemplo: com mediana 1,5, uma previsão de 40 minutos sugere reservar 60. A sugestão preserva o valor que você digitou.
-
-As funções acima rodam localmente. Os dois botões do Claude exigem `claude on` e `privacidade aberto` e podem gerar custo na sua conta. **Dividir em passos** envia os dados da tarefa selecionada. Revise a proposta e clique em **Sim, adicionar passos** para criar as subtarefas. **Uma para agora** envia as pendências disponíveis hoje (até 100) e destaca uma delas com o motivo. Cada consulta inclui a descrição, a prioridade e os minutos previstos e gastos.
+`permitir pasta C:\Projetos\MeuProjeto` autoriza uma pasta para o comando `delegar`. `pastas` mostra a lista e `pastas limpar` revoga todas.
 
 ### Opiniões e placar (8.0, fase 3.1)
 
@@ -210,13 +159,6 @@ Na caixa de comandos, digite `opinião vale reservar a sexta para testar a entre
 
 - **Útil** e **Irritante** avaliam se a sugestão ajudou. No prazo combinado, **Acertou** ou **Errou** registra o resultado. Depois de dez conferências no mesmo assunto, a certeza exibida passa a mostrar a taxa de acerto observada.
 - `placar` abre as dez opiniões mais recentes. Use `placar 2` para a página seguinte. Consultar e votar funciona localmente, mesmo com o Claude desligado.
-- As sugestões espontâneas começam desligadas. Com `claude on` e `privacidade aberto`, `opinioes on` permite enviar ao Claude a primeira tarefa pendente quando ela muda ou começa um novo dia. Vale só nesta sessão, com até três sugestões por dia. Use `opinioes off` para desligar. Pedidos explícitos ficam fora desse limite.
-
-### Revisão semanal (8.0, fase 3.6)
-
-Digite `revisão on` para ativar a revisão local. A preferência fica salva e começa desligada. Use `expediente 18` para escolher o horário de sexta-feira. Se o Slime estiver fechado, ele recupera a semana na segunda. Durante foco, reunião ou digitação, espera uma pausa. `revisão off` desativa a rotina.
-
-O cartão mostra as conclusões e o tempo dedicado às tarefas entre segunda e sexta, além das pendências adiadas três vezes ou paradas há 14 dias. A aposta prioriza uma tarefa aberta para a próxima sexta. A revisão entra uma única vez no `placar`, onde você pode votar e conferir o resultado no prazo. A rotina funciona com Claude desligado.
 
 ### Instinto local (8.0, tarefas 1.1 a 1.6)
 
@@ -261,28 +203,15 @@ O acompanhamento real de três semanas usa dias UTC e atualiza a seção do Inst
 ### Clima, pesquisas e vigias
 
 - `clima cidade São Paulo` seleciona a cidade. Com `internet on` e `clima on`, o Open-Meteo recebe o nome para localizar a cidade e as coordenadas correspondentes para consultar temperatura e chuva a cada 30 minutos. A chuva deixa gotas no corpo. O calor aumenta a deformação e o frio reduz. Após três horas sem resposta, os efeitos voltam à estação do ano. `clima cidade off` remove a cidade. `clima off` desliga os efeitos. A API gratuita do Open-Meteo é para uso não comercial. [Condições](https://open-meteo.com/en/pricing)
-- `manhã on` ativa o resumo local na primeira pausa antes do meio-dia. Mostra tarefas, lembretes e até uma novidade. `manhã off` desliga.
+- `manhã on` dá bom-dia na primeira pausa antes do meio-dia, com até uma novidade. `manhã off` desliga.
 - `pesquisa <pergunta>` exige `claude on` e `internet on` e pode gerar custo. A consulta leva a pergunta, tem até três buscas e mantém o resultado fora do histórico de conversa. `proibir pesquisa <termo>` bloqueia termos. `descobertas` mostra as fontes e o motivo. `pesquisas on` permite até duas pesquisas espontâneas por dia durante a sessão, com privacidade aberta, a partir de perguntas da consolidação e dos projetos. `pesquisas off` interrompe a rotina.
 - `me avisa quando https://exemplo.org/noticias` mostra o endereço. Digite `vigiar sim` ou `vigiar não`. Com internet ligada, o Slime compara o texto e avisa quando mudar. Até dez páginas, uma consulta por hora no total, limite de 1 MB e pausa após três falhas. Use `vigias` e `vigiar remover <endereço>`.
 
-### Google Agenda em modo somente leitura
+### Claude Code, projetos e experimentos
 
-O botão **Google Agenda** na Agenda do Slime e o comando `google agenda` consultam os próximos sete dias da agenda principal. A janela mostra no máximo 100 eventos. Compromissos privados aparecem como **Ocupado**. A consulta é manual. O Slime mantém os dados apenas em memória, separados dos lembretes, da conversa e dos projetos.
-
-1. No Google Cloud, ative a API Google Calendar e crie um cliente OAuth do tipo **Aplicativo para computador**. Configure o consentimento para `https://www.googleapis.com/auth/calendar.events.owned.readonly`. Baixe o JSON e guarde-o fora do repositório. [Configuração do Google](https://developers.google.com/workspace/calendar/api/quickstart/python)
-2. Com o Slime acordado e visível, use `internet on` e `google agenda conectar`. Selecione o JSON na janela e autorize a leitura no navegador. O Slime confere o escopo na autorização e nas renovações. Se houver permissão extra, rejeita o acesso.
-3. Use `google agenda atualizar` para consultar novamente. A credencial de renovação e os dados do cliente ficam no Cofre de Credenciais do Windows, em `Slime-8/GoogleAgenda`. O Slime não copia o JSON para o projeto.
-4. Use `google agenda desligar` para apagar a credencial local, limpar a janela e pedir a revogação ao Google. Se estiver offline ou a revogação remota falhar, remova também o acesso em [Conexões da Conta Google](https://myaccount.google.com/connections). `internet off` interrompe a consulta e limpa a janela, mantendo a autorização para uso futuro.
-
-### Ações, projetos e experimentos
-
-- `organize minha tarde` propõe lembretes para tarefas com estimativa entre 12h e 18h de hoje, respeitando a agenda local. A prévia indica o que ficou de fora. `plano rascunho Revisar os testes; lembrete amanhã às 14h ligar; ordenar tarefas` combina ações em uma única confirmação. Se o estado mudar, gere outra prévia. Se houver uma falha, a sequência para e `desfaz` reverte cada passo confirmado em ordem inversa.
-- O servidor MCP do Slime oferece `lembrar_me` e `sobre_projeto` ao Claude Code. Cada lembrete exige confirmação na tela. `mcp autorizar <assunto>` libera os fatos declarados para aquele assunto. `mcp revogar` retira as autorizações e cancela a delegação.
+- O servidor MCP do Slime oferece `sobre_projeto` ao Claude Code. `mcp autorizar <assunto>` libera os fatos declarados para aquele assunto. `mcp revogar` retira as autorizações e cancela a delegação.
 - `delegar C:\Projetos\MeuProjeto | explique a estrutura do projeto` pede confirmação antes de iniciar o Claude Code em uma pasta autorizada. Exige internet, Claude e privacidade aberta. As ferramentas disponíveis são Read, Grep e Glob. O orçamento estimado é de US$ 0,30 por pedido. Use `delegar cancelar` para interromper uma consulta de até 15 minutos.
 
-- `mover C:\Projetos\a.txt -> C:\Projetos\b.txt` exige pastas autorizadas e confirmação na janela. Confira os caminhos antes de clicar em **Fazer**. O pedido expira em dez minutos. `desfaz` reverte o último movimento se o arquivo estiver intacto e a origem livre.
-- Após dez movimentações confirmadas seguidas dentro da mesma pasta, o Slime propõe registrar confiança. Se você recusar, a próxima oferta exige mais 30 confirmações. Movimentações manuais e pedidos de origem externa sempre exigem confirmação. Erros e `desfaz` suspendem a confiança da pasta.
-- `confiança` lista as concessões. `confiança revogar <pasta>` revoga uma e `confiança revogar todas` revoga todas. A revogação cancela pedidos pendentes. `pastas limpar` também remove as autorizações de leitura e as concessões de movimentação.
 - `projetos on` permite que o Slime acompanhe até três perguntas da consolidação nesta sessão. Ele verifica uma pergunta por dia quando há energia disponível. Aos domingos, resume o estado dos projetos, incluindo os abandonados. `projetos` lista os projetos, `projetos vetar 1` cancela e `projetos responder 1 <texto>` encerra com uma resposta local.
 - `experimentos iniciar` compara a duração das falas espontâneas por até 14 dias. O teste ativo é retomado após reiniciar. Cada amostra aceita uma reação. `experimentos` mostra o resultado. `para` encerra o teste ativo. `capítulos` mostra os resumos mensais locais.
 
@@ -294,7 +223,7 @@ O botão **Google Agenda** na Agenda do Slime e o comando `google agenda` consul
 
 O rosto acompanha humor, excitação e confiança na fala. Ao hesitar, o Slime abre a boca e recua. O diário registra até três hesitações por dia. Com a observação de janelas ligada, ele olha e aponta para a janela que comenta. O gesto termina se ela mudar de posição ou fechar. Use `mente` para ver os traços e `capítulos` para ler os resumos mensais.
 
-Use `alma exportar` para incluir estado, lembretes, notas, diário, vida, banco, momentos e redes em um arquivo `.alma`. Guarde a senha para a restauração. O arquivo exclui credenciais, concessões e autorizações de pastas. `alma importar` verifica o arquivo e pede confirmação antes de substituir os dados e reiniciar. A cópia anterior fica na pasta local `.alma-<identificador>` em formato original, sem a proteção da senha do arquivo exportado.
+Use `alma exportar` para incluir estado, diário, vida, banco, momentos e redes em um arquivo `.alma`. Guarde a senha para a restauração. O arquivo exclui credenciais, concessões e autorizações de pastas. `alma importar` verifica o arquivo e pede confirmação antes de substituir os dados e reiniciar. A cópia anterior fica na pasta local `.alma-<identificador>` em formato original, sem a proteção da senha do arquivo exportado.
 
 Use `voz teste` e segure Espaço para cada uma das 20 frases. O Slime usa o reconhecedor de português do Windows ou o Vosk local em `cerebro/dados/vosk-model-small-pt-0.3`. O áudio fica em memória. A aprovação exige 90% de acerto por palavra e resposta em até três segundos por frase. A autorização vale até sair ou usar `voz off`. Com `voz`, revise a transcrição na caixa de comandos e pressione Enter para enviar.
 
@@ -334,7 +263,7 @@ Abra **casa → Abrigo → Rotina** ou digite `rotina do refúgio`. Você pode v
 
 Com energia, o Slime testa destinos e revisita cantos que ficaram para trás. Quando está cansado ou com fome, encurta o caminho ou adia a saída. Pergunte `por que explorou?` para consultar o resultado.
 
-Arraste a fruta até o Slime para alimentá-lo. A maçã costuma aliviar mais a fome e a uva ajuda mais com o cansaço. Depois de comparar duas refeições inteiras de cada fruta, o Slime usa o cansaço atual e os resultados recentes para escolher a próxima oferta. O comando `por que essa fruta?` explica a escolha e, depois da última mordida, mostra o efeito. A porção dividida com o gêmeo é menor e fica fora da comparação.
+A maçã costuma aliviar mais a fome e a uva ajuda mais com o cansaço. Depois de comparar duas refeições inteiras de cada fruta, o Slime usa o cansaço atual e os resultados recentes para escolher a próxima oferta. O comando `por que essa fruta?` explica a escolha e, depois da última mordida, mostra o efeito. A porção dividida com o gêmeo é menor e fica fora da comparação.
 
 O comando `esquecer sono sim` mantém as experiências de exploração e alimentação. A limpeza geral das memórias apaga também essas preferências.
 
@@ -356,13 +285,13 @@ De fábrica, nada sai do computador. `claude on` permite conversar com a Anthrop
 | --- | --- |
 | `privacidade fechado` (padrão) | o que você digitar para ele, a data e a hora, e fatos que você mesmo disse |
 | `privacidade resumo` | também fatos deduzidos e a contagem de conversas do dia |
-| `privacidade aberto` | também lembretes e tarefas, quando ele pedir para ver |
+| `privacidade aberto` | também permite pesquisas espontâneas e delegação |
 
 - `o que saiu` mostra o texto exato de cada envio. Senhas e chaves são barradas antes.
 - Sem captura de tela, câmera ou microfone. Título de janela nunca é gravado nem enviado.
 - Os dados enviados seguem a política de retenção da Anthropic.
 
-Os dados ficam em `estado.txt`, `notas.txt`, `lembretes.txt`, `vida.txt` e `diario.txt`, ao lado do script (já ignorados pelo git).
+Os dados ficam em `estado.txt`, `vida.txt` e `diario.txt`, ao lado do script (já ignorados pelo git). `notas.txt` e `lembretes.txt` de versões antigas ficam onde estão; o Slime não os usa mais.
 
 ## Testes
 

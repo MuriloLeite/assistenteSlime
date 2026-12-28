@@ -38,9 +38,7 @@ function Update-SlimeMorning([DateTime]$now) {
     $day = $now.ToString('yyyyMMdd')
     if (-not $q.world.morning -or $q.world.lastMorning -eq $day -or $now.Hour -ge 12) { return }
     if ($senses.IdleSeconds -ge 300 -or $senses.Typing -or $q.fr -le $q.sayUntil -or (Test-SlimeOpinionBusy)) { return }
-    $due = @($rem | Where-Object { $_.status -in 'pending','scheduled','snoozed' -and $_.due.Date -le $now.Date }).Count
-    $open = @($q.tasks | Where-Object { -not $_.completed -and $_.adiadaAte -le $day }).Count
-    $lines = @("Bom dia. $open tarefa(s) disponíveis.", "$due lembrete(s) até o fim do dia.")
+    $lines = @('Bom dia.')
     if ($brain.discovery) {
         $lines += $brain.discovery
         $brain.discovery = ''
@@ -53,18 +51,8 @@ function Update-SlimeMorning([DateTime]$now) {
     Save-State
 }
 
-function Add-WorldFocus([int]$minutes) {
-    $today = [DateTime]::Today.ToString('yyyyMMdd')
-    if ($q.world.focusDay -ne $today) {
-        $q.world.focusDay = $today
-        $q.world.focusMinutes = 0
-    }
-    $q.world.focusMinutes += $minutes
-    $q.world.totalFocusMinutes += $minutes
-}
-
 $slimeFormNames = @('Normal','Mago','Fada','Dragão','Unicórnio','Fantasma','Cogumelo')
-$slimeFormXP = @(0,20,60,130,250,400,600)
+$slimeFormXP = @(0,60,200,500,1000,1800,3000)
 $slimeFruitNames = @('Maçã','Laranja','Uva','Pera','Alface','Morango','Cenoura','Tomate','Abóbora','Milho','Salada','Sopa','Torta','Geleia')
 
 function Get-SlimeTraditions {
@@ -167,7 +155,7 @@ function New-SlimeWardrobe {
     $appearance.Margin=[Windows.Thickness]::new(0,12,0,6); [void]$root.Children.Add($appearance)
     $controls=@{}
     foreach ($entry in @(
-        @{label='Cor';key='baseHue';values=@('Verde','Azul','Roxo','Rosa','Amarelo');index=$q.baseHue},
+        @{label='Cor';key='baseHue';values=@('Verde','Azul','Roxo','Rosa','Amarelo','Laranja','Turquesa','Vermelho','Grafite','Neve');index=$q.baseHue},
         @{label='Chapéu';key='hatChoice';values=@('Automático','Sem chapéu','Touca de dormir','Natal','Abóbora','Festa','Palha','Inverno','Flores','Folha');index=$q.hatChoice+1},
         @{label='Acessório';key='accessory';values=@('Nenhum','Laço','Coroa');index=$q.accessory}
     )) {
@@ -211,6 +199,7 @@ function Save-SlimeWardrobe([switch]$wear) {
     $prior=@{baseHue=$q.baseHue; hue=$q.hue; hueUntil=$q.hueUntil; hatChoice=$q.hatChoice; accessory=$q.accessory}
     $q.baseHue=$ui.choices.baseHue.SelectedIndex; $q.hue=$q.baseHue; $q.hueUntil=0
     $q.hatChoice=$ui.choices.hatChoice.SelectedIndex-1; $q.accessory=$ui.choices.accessory.SelectedIndex
+    $q.outfitAt=[datetime]::Now.AddDays(1).Ticks   # a roupa que a pessoa escolheu dura um dia
     try { Save-State }
     catch {
         foreach ($key in $prior.Keys) { $q[$key]=$prior[$key] }
@@ -226,60 +215,6 @@ function Add-SceneTile($scene, [double]$x, [double]$y, [double]$w, [double]$h, [
     $tile.Width=$w; $tile.Height=$h; $tile.Fill=Brush $color; $tile.IsHitTestVisible=$false
     [Windows.Controls.Canvas]::SetLeft($tile,$x); [Windows.Controls.Canvas]::SetTop($tile,$y)
     [void]$scene.Children.Add($tile)
-}
-
-function New-WorldGardenArt {
-    $scene=[Windows.Controls.Canvas]::new()
-    $scene.Width=420; $scene.Height=142; $scene.Background=Brush '#DFD5F0'; $scene.ClipToBounds=$true
-    Add-SceneTile $scene 320 14 28 28 '#FFF4C7'
-    Add-SceneTile $scene 312 22 44 12 '#FFF4C7'
-    foreach ($cloud in @(@(28,31),@(127,22),@(361,53))) {
-        Add-SceneTile $scene $cloud[0] $cloud[1] 48 8 '#F6F0FB'
-        Add-SceneTile $scene ($cloud[0]+12) ($cloud[1]-6) 19 7 '#F6F0FB'
-    }
-    Add-SceneTile $scene 0 91 420 51 '#9AC6AD'
-    Add-SceneTile $scene 0 109 420 33 '#689F88'
-    Add-SceneTile $scene 0 130 420 12 '#528575'
-    foreach ($x in 18,59,94,130,271,311,352,394) {
-        Add-SceneTile $scene $x (111+$x%13) 4 4 '#CEE7B3'
-        Add-SceneTile $scene ($x+4) (115+$x%13) 5 3 '#3F766C'
-    }
-    Add-SceneTile $scene 164 116 92 15 '#4F7667'
-    Add-SceneTile $scene 175 100 70 24 '#834D6B'
-    Add-SceneTile $scene 169 95 82 9 '#BC7482'
-    Add-SceneTile $scene 177 96 66 3 '#734756'
-    $stages=@(for ($stage=0; $stage -lt 4; $stage++) {
-        $plant=[Windows.Controls.Canvas]::new()
-        $plant.IsHitTestVisible=$false; $plant.Visibility='Collapsed'
-        [void]$scene.Children.Add($plant)
-        if ($stage -eq 0) {
-            Add-SceneTile $plant 206 91 9 5 '#FFDA81'
-            Add-SceneTile $plant 210 88 4 4 '#FFF4BC'
-        } else {
-            $top=@(96,74,49,33)[$stage]
-            Add-SceneTile $plant 207 $top 6 (97-$top) '#388372'
-            Add-SceneTile $plant 191 ($top+13) 18 7 '#549D78'
-            Add-SceneTile $plant 187 ($top+9) 14 6 '#78B88B'
-            Add-SceneTile $plant 213 ($top+20) 15 6 '#549D78'
-            Add-SceneTile $plant 223 ($top+15) 12 7 '#78B88B'
-            if ($stage -ge 2) {
-                $petals=if ($stage -eq 2) {'#F5A3B8'} else {'#FFD477'}
-                Add-SceneTile $plant 201 ($top-12) 19 27 $petals
-                Add-SceneTile $plant 197 ($top-7) 27 17 $petals
-                Add-SceneTile $plant 206 ($top-4) 10 10 '#FFF3B8'
-            }
-            if ($stage -eq 3) {
-                Add-SceneTile $plant 185 65 13 11 '#F8A4BB'
-                Add-SceneTile $plant 223 53 13 11 '#F8A4BB'
-                Add-SceneTile $plant 189 68 5 5 '#FFF3B8'
-                Add-SceneTile $plant 227 56 5 5 '#FFF3B8'
-            }
-        }
-        $plant
-    })
-    $view=[Windows.Controls.Viewbox]::new(); $view.Child=$scene
-    $view.MaxHeight=170; $view.HorizontalAlignment='Stretch'
-    @{view=$view; stages=$stages}
 }
 
 function New-WorldFruitArt([int]$index, [int]$bite = 0) {
@@ -490,31 +425,8 @@ function Refresh-World {
     if (-not $q.worldWindow) { return }
     $ui=$q.worldUI
     if ($ui.sites) { Update-SlimeRefugePanel $ui }
-    if ($ui.crops) { Update-SlimeWorkshopPanel $ui }
     Sync-SlimeHomePanel
     Update-SlimeLineageTree $ui
-    $today=[DateTime]::Today.ToString('yyyyMMdd')
-    $focus=if ($q.world.focusDay -eq $today) { $q.world.focusMinutes } else {0}
-    $total=[int]$q.world.totalFocusMinutes
-    $stage=if ($total -ge 120) {3} elseif ($total -ge 60) {2} elseif ($total -ge 25) {1} else {0}
-    for ($i=0; $i -lt $ui.garden.stages.Count; $i++) { [FX]::Vis($ui.garden.stages[$i], $i -eq $stage) }
-    $ui.gardenTitle.Text=@('Semente','Brotando','Em flor','Jardim em plena floração')[$stage]
-    $next=@(25,60,120,120)[$stage]
-    $ui.gardenText.Text="$focus min de foco hoje · $total min no total"
-    $ui.gardenGoal.Text=if ($stage -eq 3) {'O jardim chegou ao último estágio.'} else {"Faltam $($next-$total) min de foco para o próximo estágio."}
-    $ui.gardenProgress.Maximum=$next; $ui.gardenProgress.Value=[math]::Min($total,$next)
-    $ui.albumTitle.Text="Nível $($q.lvl) · $([int]$q.xp) XP · $($q.world.starsCollected) estrelas"
-    $ui.albumRecords.Text="Recordes — Clássico $($q.world.bestStarScore) · Alvos grandes $($q.world.bestLargeStarScore)"
-    for ($i=0; $i -lt $slimeFormNames.Count; $i++) {
-        $seen=($q.world.formsSeen -band (1 -shl $i)) -ne 0
-        $ui.album[$i].image.Opacity=if ($seen) {1} else {.30}
-        $ui.album[$i].status.Text=if ($seen) {'Vista'} elseif ($i -lt $q.lvl) {'Disponível'} else {"$($slimeFormXP[$i]) XP"}
-    }
-    for ($i=0; $i -lt $slimeFruitNames.Count; $i++) {
-        $count=$q.fruitMemory[$i]
-        $ui.fruits[$i].art.Opacity=if ($count -gt 0) {1} else {.48}
-        $ui.fruits[$i].status.Text=if ($count -gt 0) {"Provada × $count"} else {'A provar'}
-    }
 }
 
 function Open-World {
@@ -526,61 +438,18 @@ function Open-World {
     $heading=New-SlimeLabel 'Refúgio' 24 '#312044' $true
     $heading.Margin=[Windows.Thickness]::new(0,0,0,12)
     [Windows.Controls.DockPanel]::SetDock($heading,'Top'); [void]$panel.Children.Add($heading)
-    $game=New-SlimeButton 'Colher estrelas'
-    $game.HorizontalAlignment='Right'; $game.Margin=[Windows.Thickness]::new(0,10,0,0)
-    $game.Add_Click({Open-StarGame})
-    [Windows.Controls.DockPanel]::SetDock($game,'Bottom'); [void]$panel.Children.Add($game)
     $tabs=[Windows.Controls.TabControl]::new()
     $ui=@{tabs=$tabs}
     $shelter=New-SlimeRefugePanel $ui
-    $garden=[Windows.Controls.StackPanel]::new()
-    $ui.garden=New-WorldGardenArt
-    $ui.gardenTitle=New-SlimeLabel '' 18 '#533B6F' $true
-    $ui.gardenTitle.Margin=[Windows.Thickness]::new(0,9,0,4)
-    $ui.gardenText=New-SlimeLabel ''
-    $ui.gardenGoal=New-SlimeLabel '' 12 '#60516F'
-    $ui.gardenProgress=[Windows.Controls.ProgressBar]::new()
-    $ui.gardenProgress.Height=8; $ui.gardenProgress.Margin=[Windows.Thickness]::new(0,9,0,4)
-    $ui.gardenProgress.Foreground=Brush '#4E9270'
-    foreach ($control in $ui.garden.view,$ui.gardenTitle,$ui.gardenText,$ui.gardenProgress,$ui.gardenGoal) { [void]$garden.Children.Add($control) }
-    $album=[Windows.Controls.StackPanel]::new()
-    $ui.albumTitle=New-SlimeLabel '' 16 '#533B6F' $true
-    $ui.albumRecords=New-SlimeLabel '' 13 '#60516F'
-    $ui.albumRecords.Margin=[Windows.Thickness]::new(0,4,0,9)
-    [void]$album.Children.Add($ui.albumTitle); [void]$album.Children.Add($ui.albumRecords)
-    $forms=[Windows.Controls.WrapPanel]::new()
-    $ui.album=@(for ($i=0; $i -lt $slimeFormNames.Count; $i++) {
-        $stack=[Windows.Controls.StackPanel]::new()
-        $image=New-SlimeSpriteImage $i .84
-        $status=New-SlimeLabel '' 12 '#60516F'
-        foreach ($control in $image,(New-SlimeLabel $slimeFormNames[$i] 13 '#392856' $true),$status) { [void]$stack.Children.Add($control) }
-        $card=New-SlimeCard $stack '#F5ECFA'; $card.Width=101; $card.Padding=[Windows.Thickness]::new(8)
-        $card.Margin=[Windows.Thickness]::new(0,0,8,8); [void]$forms.Children.Add($card)
-        @{image=$image; status=$status}
-    })
-    [void]$album.Children.Add($forms)
-    $bag=[Windows.Controls.WrapPanel]::new()
-    $ui.fruits=@(for ($i=0; $i -lt $slimeFruitNames.Count; $i++) {
-        $stack=[Windows.Controls.StackPanel]::new(); $art=New-WorldFruitArt $i
-        $status=New-SlimeLabel '' 12 '#60516F'
-        foreach ($control in $art,(New-SlimeLabel $slimeFruitNames[$i] 14 '#392856' $true),$status) { [void]$stack.Children.Add($control) }
-        $card=New-SlimeCard $stack '#FBF2E7'; $card.Width=104; $card.Padding=[Windows.Thickness]::new(10)
-        $card.Margin=[Windows.Thickness]::new(0,0,8,8); [void]$bag.Children.Add($card)
-        @{art=$art; status=$status}
-    })
     $ui.lineage=[Windows.Controls.StackPanel]::new()
-    $sections=@(@('Abrigo',$shelter),@('Jardim',$garden),@('Álbum',$album),@('Mochila',$bag),@('Linhagem',$ui.lineage))
+    $sections=@(@('Abrigo',$shelter),@('Linhagem',$ui.lineage))
     if ($q.workshop) {
         $q.worldUI=$ui   # a aba já nasce com a cena de agora
         $sections+=,@('Casa',(New-SlimeHomePanel $ui))
-        $sections+=,@('Horta',(New-SlimeWorkshopPanel $ui $false))
-        $sections+=,@('Laboratório',(New-SlimeWorkshopPanel $ui $true))
     }
     foreach ($section in $sections) {
         $tab=[Windows.Controls.TabItem]::new(); $tab.Header=$section[0]
         if ($section[1] -eq $ui.lineage) { $ui.lineageTab=$tab }
-        if ($section[0] -eq 'Horta') { $ui.cropTab=$tab }
-        if ($section[0] -eq 'Laboratório') { $ui.labTab=$tab }
         if ($section[0] -eq 'Casa') { $ui.homeTab=$tab }
         $scroll=[Windows.Controls.ScrollViewer]::new(); $scroll.VerticalScrollBarVisibility='Auto'
         $scroll.Padding=[Windows.Thickness]::new(12); $scroll.Content=$section[1]
@@ -593,181 +462,3 @@ function Open-World {
     $window.Show()
 }
 
-function Move-StarTarget {
-    $ui=$q.starUI
-    $width=[math]::Max(1,$ui.field.ActualWidth-$ui.target.Width-24)
-    $height=[math]::Max(1,$ui.field.ActualHeight-$ui.target.Height-24)
-    $oldX=[Windows.Controls.Canvas]::GetLeft($ui.target); $oldY=[Windows.Controls.Canvas]::GetTop($ui.target)
-    $x=12+$rnd.NextDouble()*$width; $y=12+$rnd.NextDouble()*$height
-    if ([math]::Abs($x-$oldX) -lt 58 -and [math]::Abs($y-$oldY) -lt 46) {
-        $x=12+$width*(1-($oldX-12)/$width); $y=12+$height*(1-($oldY-12)/$height)
-        if ([math]::Abs($x-$oldX) -lt 58) { $x=if ($oldX -gt 12+$width/2) {12} else {12+$width} }
-    }
-    [Windows.Controls.Canvas]::SetLeft($ui.target,([FX]::Clamp($x, 12, 12+$width)))
-    [Windows.Controls.Canvas]::SetTop($ui.target,([FX]::Clamp($y, 12, 12+$height)))
-}
-
-function Update-StarHUD {
-    $ui=$q.starUI
-    $record=if ($ui.mode.SelectedIndex -eq 1) {$q.world.bestLargeStarScore} else {$q.world.bestStarScore}
-    $ui.score.Text="Estrelas $($ui.points)"
-    $ui.record.Text=if ($ui.mode.SelectedIndex -eq 2) {'Sem recorde'} else {"Recorde $record"}
-    $ui.clock.Text=if ($ui.mode.SelectedIndex -eq 2) {'Sem tempo'} elseif ($ui.running) {
-        "$([math]::Max(0.0,[math]::Ceiling(15-$ui.elapsed.Elapsed.TotalSeconds))) s"
-    } else {'15 s'}
-}
-
-function Start-StarGame {
-    $ui=$q.starUI
-    $ui.points=0; $ui.running=$true; $ui.mode.IsEnabled=$false
-    $size=if ($ui.mode.SelectedIndex -eq 1) {64} else {42}
-    $ui.target.Width=$size; $ui.target.Height=$size; $ui.target.FontSize=$size*.66
-    $ui.target.Visibility='Visible'
-    $ui.banner.Visibility='Collapsed'; $ui.spark.Visibility='Collapsed'
-    $ui.start.Content=if ($ui.mode.SelectedIndex -eq 2) {'Encerrar treino'} else {'Cancelar rodada'}
-    $ui.elapsed=[Diagnostics.Stopwatch]::StartNew()
-    $ui.caughtAt=-2
-    Move-StarTarget; Update-StarHUD
-    [void]$ui.target.Focus()
-    $ui.timer.Start()
-}
-
-function Finish-StarGame([switch]$cancelled) {
-    $ui=$q.starUI
-    if (-not $ui.running) { return }
-    $ui.running=$false
-    $ui.timer.Stop(); $ui.elapsed.Stop(); $ui.mode.IsEnabled=$true
-    $ui.target.Visibility='Collapsed'; $ui.spark.Visibility='Collapsed'
-    $ui.start.Content='Jogar de novo'
-    $ui.banner.Visibility='Visible'
-    $ui.banner.Text=if ($ui.points -eq 1) {'Você coletou 1 estrela.'} else {"Você coletou $($ui.points) estrelas."}
-    if ($cancelled) { $ui.banner.Text='Rodada cancelada.' }
-    elseif ($ui.mode.SelectedIndex -ne 2) {
-        $key=if ($ui.mode.SelectedIndex -eq 1) {'bestLargeStarScore'} else {'bestStarScore'}
-        $before=@{record=$q.world[$key]; total=$q.world.starsCollected; xp=$q.xp; level=$q.lvl}
-        $q.world[$key]=[math]::Max($before.record,$ui.points)
-        $q.world.starsCollected+=$ui.points
-        $q.xp+=$ui.points; $q.lvl=Get-Lvl
-        try {
-            Save-State
-            if ($ui.points -gt $before.record) { $ui.banner.Text+=" Novo recorde!" }
-        } catch {
-            $q.world[$key]=$before.record; $q.world.starsCollected=$before.total; $q.xp=$before.xp; $q.lvl=$before.level
-            $ui.banner.Text+=' A pontuação não pôde ser salva.'
-        }
-    }
-    Update-StarHUD; Refresh-World
-    [void]$ui.start.Focus()
-}
-
-function Catch-Star {
-    $ui=$q.starUI
-    if (-not $ui.running) { return }
-    if ($ui.mode.SelectedIndex -ne 2 -and $ui.elapsed.Elapsed.TotalSeconds -ge 15) { Finish-StarGame; return }
-    $ui.points++
-    $ui.caughtAt=$ui.elapsed.Elapsed.TotalSeconds
-    $ui.sparkX=[Windows.Controls.Canvas]::GetLeft($ui.target)+$ui.target.Width/2
-    $ui.sparkY=[Windows.Controls.Canvas]::GetTop($ui.target)+$ui.target.Height/2
-    [Windows.Controls.Canvas]::SetLeft($ui.spark,$ui.sparkX-8)
-    [Windows.Controls.Canvas]::SetTop($ui.spark,$ui.sparkY-12)
-    $ui.spark.Opacity=1; $ui.spark.Visibility='Visible'
-    Move-StarTarget; Update-StarHUD
-}
-
-function Tick-StarGame {
-    $ui=$q.starUI
-    if (-not $ui.running) { return }
-    $elapsed=$ui.elapsed.Elapsed.TotalSeconds
-    if ($ui.mode.SelectedIndex -ne 2 -and $elapsed -ge 15) { Finish-StarGame; return }
-    Update-StarHUD
-    if ($ui.spark.Visibility -eq 'Visible') {
-        $age=$elapsed-$ui.caughtAt
-        if ($age -ge .42) { $ui.spark.Visibility='Collapsed' }
-        elseif (-not $q.reducedMotion) {
-            $ui.spark.Opacity=1-$age/.42
-            [Windows.Controls.Canvas]::SetTop($ui.spark,$ui.sparkY-12-37*$age)
-        }
-    }
-}
-
-function Open-StarGame {
-    if ($q.starWindow) { [void]$q.starWindow.Activate(); return }
-    $window=[Windows.Window]::new()
-    $window.Title='Colher estrelas'; $window.Width=536; $window.Height=440
-    $window.MinWidth=392; $window.MinHeight=360; $window.WindowStartupLocation='CenterScreen'
-    $window.Background=Brush '#F1ECFA'
-    $panel=[Windows.Controls.DockPanel]::new(); $panel.Margin=[Windows.Thickness]::new(16)
-    $ui=@{running=$false; points=0}
-    $header=[Windows.Controls.StackPanel]::new()
-    $heading=New-SlimeLabel 'Colher estrelas' 23 '#312044' $true
-    [void]$header.Children.Add($heading)
-    $hud=[Windows.Controls.Primitives.UniformGrid]::new(); $hud.Columns=3
-    $hud.Margin=[Windows.Thickness]::new(0,8,0,8)
-    foreach ($key in 'score','clock','record') {
-        $ui[$key]=New-SlimeLabel '' 14 '#392856' $true
-        $ui[$key].HorizontalAlignment='Center'
-        $chip=New-SlimeCard $ui[$key] '#FFFFFF'; $chip.Padding=[Windows.Thickness]::new(6)
-        $chip.Margin=[Windows.Thickness]::new(2,0,2,0); [void]$hud.Children.Add($chip)
-    }
-    [void]$header.Children.Add($hud)
-    [Windows.Controls.DockPanel]::SetDock($header,'Top'); [void]$panel.Children.Add($header)
-    $controls=[Windows.Controls.DockPanel]::new(); $controls.Margin=[Windows.Thickness]::new(0,10,0,0)
-    $ui.start=New-SlimeButton 'Começar'
-    $ui.start.Margin=[Windows.Thickness]::new(8,0,0,0)
-    $ui.start.Add_Click({
-        if ($q.starUI.running) {
-            if ($q.starUI.mode.SelectedIndex -eq 2) { Finish-StarGame }
-            else { Finish-StarGame -cancelled }
-        } else { Start-StarGame }
-    })
-    [Windows.Controls.DockPanel]::SetDock($ui.start,'Right'); [void]$controls.Children.Add($ui.start)
-    $ui.mode=[Windows.Controls.ComboBox]::new(); $ui.mode.FontSize=14
-    [Windows.Automation.AutomationProperties]::SetName($ui.mode,'Modo de jogo')
-    foreach ($name in 'Clássico · 15 segundos','Alvos grandes · 15 segundos','Treino sem cronômetro') { [void]$ui.mode.Items.Add($name) }
-    $ui.mode.SelectedIndex=0
-    $ui.mode.Add_SelectionChanged({ $q.starUI.points=0; Update-StarHUD })
-    [void]$controls.Children.Add($ui.mode)
-    [Windows.Controls.DockPanel]::SetDock($controls,'Bottom'); [void]$panel.Children.Add($controls)
-    $sky=[Windows.Controls.Grid]::new(); $sky.ClipToBounds=$true
-    $sky.Background=Brush '#201A39'
-    $ui.field=[Windows.Controls.Canvas]::new()
-    foreach ($point in @(@(3,26),@(82,140),@(133,31),@(211,70),@(262,161),@(330,44),@(366,134),@(415,91),@(466,33),@(496,165))) {
-        Add-SceneTile $ui.field $point[0] $point[1] 3 3 '#78639F'
-        Add-SceneTile $ui.field ($point[0]+5) ($point[1]+8) 2 2 '#A18AC2'
-    }
-    $ui.target=[Windows.Controls.Button]::new(); $ui.target.Content='★'
-    $ui.target.FontFamily=[Windows.Media.FontFamily]::new('Segoe UI Symbol')
-    $ui.target.Background=Brush '#FFDF85'; $ui.target.Foreground=Brush '#3B2441'
-    $ui.target.BorderBrush=Brush '#FFF0BB'; $ui.target.BorderThickness=[Windows.Thickness]::new(2)
-    $ui.target.HorizontalContentAlignment='Center'; $ui.target.VerticalContentAlignment='Center'
-    $ui.target.Template=[Windows.Markup.XamlReader]::Parse(@"
-<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
- <Border x:Name="Frame" CornerRadius="12" Background="{TemplateBinding Background}"
-         BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
- </Border>
- <ControlTemplate.Triggers>
-  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#FFF1B6"/></Trigger>
-  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#C95273"/></Trigger>
-  <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="#F4AC73"/></Trigger>
- </ControlTemplate.Triggers>
-</ControlTemplate>
-"@)
-    [Windows.Automation.AutomationProperties]::SetName($ui.target,'Colher estrela')
-    $ui.target.Visibility='Collapsed'; $ui.target.Add_Click({Catch-Star})
-    [void]$ui.field.Children.Add($ui.target)
-    $ui.spark=New-SlimeLabel '+1' 17 '#FFE894' $true
-    $ui.spark.IsHitTestVisible=$false; $ui.spark.Visibility='Collapsed'; [void]$ui.field.Children.Add($ui.spark)
-    $ui.field.Add_SizeChanged({ if ($q.starUI -and $q.starUI.running) { Move-StarTarget } })
-    [void]$sky.Children.Add($ui.field)
-    $ui.banner=New-SlimeLabel 'Clique nas estrelas ou use a tecla Espaço.' 17 '#F5ECFF' $true
-    $ui.banner.TextAlignment='Center'; $ui.banner.VerticalAlignment='Center'; $ui.banner.Margin=[Windows.Thickness]::new(22)
-    $ui.banner.IsHitTestVisible=$false; [void]$sky.Children.Add($ui.banner)
-    [void]$panel.Children.Add($sky)
-    $ui.timer=[Windows.Threading.DispatcherTimer]::new()
-    $ui.timer.Interval=[TimeSpan]::FromMilliseconds(75); $ui.timer.Add_Tick({ Tick-StarGame })
-    $window.Add_Closed({ $q.starUI.timer.Stop(); $q.starWindow=$null; $q.starUI=$null })
-    $window.Content=$panel; $q.starWindow=$window; $q.starUI=$ui
-    Update-StarHUD; $window.Show()
-}

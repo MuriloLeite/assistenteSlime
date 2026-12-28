@@ -29,6 +29,18 @@ class TesteDelegar(unittest.TestCase):
         self.d = Delegar(self.p, self.pastas, lambda tipo, **msg: self.saida.append((tipo, msg)),
                          Energia(self.banco, 5.0))
 
+    def test_pastas_pelo_comando(self):
+        outra = self.pasta / 'outra'
+        outra.mkdir()
+        self.p.chaves.update(claude=False)
+        self.d.receber(dict(acao='revogar'))
+        self.d.receber(dict(acao='permitir', pasta=str(outra)))
+        self.d.receber(dict(acao='pastas'))
+        self.assertIn('outra', self.saida[-1][1]['texto'])
+        self.assertTrue(self.pastas._autorizado(outra.resolve()))
+        self.d.receber(dict(acao='revogar'))
+        self.assertFalse(self.pastas._autorizado(outra.resolve()))
+
     def test_fatos_e_caixa(self):
         fatos = Fatos(self.banco)
         fatos.anotar('Projeto local', 'Aurora', 'disse')
@@ -40,9 +52,6 @@ class TesteDelegar(unittest.TestCase):
             self.assertNotIn('Outro projeto', servidor_mcp.sobre_projeto('Outro'))
             self.banco.executar("delete from estado where chave='mcp:Aurora'")
             self.assertNotIn('Projeto local', servidor_mcp.sobre_projeto('Aurora'))
-            data = (datetime.datetime.now()+datetime.timedelta(days=1)).strftime('%Y-%m-%d %H:%M')
-            self.assertIn('confirmação', servidor_mcp.lembrar_me('Revisar', data))
-            self.assertEqual(len(list((self.pasta/'caixa').glob('mcp-*.json'))), 1)
 
     @patch('delegar.threading.Thread')
     @patch('delegar.subprocess.Popen')

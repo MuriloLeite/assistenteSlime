@@ -6,7 +6,7 @@ $point = [Terrain+Point]::new()
 $impactForecast = [Terrain+Flight]::new()
 function Start-SlimePoint([IntPtr]$window) {
     if (-not $habitatOn -or -not $q.observeWindow -or $q.quiet -or $q.reducedMotion -or $q.dormindo -or
-        $q.st -notin 'idle','look' -or $q.drag -or $q.asking -or $senses.Typing -or $q.pomo -eq 'work') { return }
+        $q.st -notin 'idle','look' -or $q.drag -or $q.asking -or $senses.Typing) { return }
     if (-not $ledgeSpec) {
         $q.dipOrigin = $win.PointFromScreen([Windows.Point]::new(0,0))
         $q.dipScale = ($win.PointFromScreen([Windows.Point]::new(1000,0)).X-$q.dipOrigin.X)/1000
@@ -67,7 +67,7 @@ function Exit-SlimePerch {
 }
 
 # Nunca em foco, silêncio ou modo fixo; com gêmeo, liquidificador ou brinquedo, fica no chão.
-function Test-PerchBlocked { [bool]($q.quiet -or $q.fixed -or $q.pomo -eq 'work' -or $twin -or $q.blenderOpen -or $q.toy) }
+function Test-PerchBlocked { [bool]($q.quiet -or $q.fixed -or $twin -or $q.blenderOpen -or $q.toy) }
 
 function Start-SlimeClimb {
     if ((Test-PerchBlocked) -or $q.reducedMotion -or $q.drag -or $perch.On -or $q.h -ge 1) { return }

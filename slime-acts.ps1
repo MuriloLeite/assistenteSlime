@@ -145,7 +145,7 @@ function Install-SlimeMovement($steps) {
 
 function Start-SlimeMovement([int]$slot) {
     if (-not $movementSteps.ContainsKey($slot) -or -not $mind.Choices[$slot] -or $q.reducedMotion -or $q.quiet -or $q.dormindo -or
-        $q.drag -or $q.h -gt 1 -or $q.ctx -in 'meet','video' -or $q.pomo -eq 'work' -or
+        $q.drag -or $q.h -gt 1 -or $q.ctx -in 'meet','video' -or
         $q.st -notin 'idle','look','wave','stretch','dance','kiss','excited','boing','hop','movement') { return $false }
     Set-State 'movement'
     $q.movement = @{ steps=$movementSteps[$slot]; clock=[Diagnostics.Stopwatch]::StartNew(); index=-1; spoke=$false }
@@ -322,7 +322,7 @@ function Invoke-SlimeMovementCommand([string]$text) {
     } else {
         $slot=[int]$choice
         if (-not $movementSteps.ContainsKey($slot)) { Say 'Esse movimento ainda não foi aprovado.' 200 1 }
-        elseif ($q.quiet -or $q.reducedMotion -or $q.dormindo -or $q.drag -or $q.pomo -eq 'work' -or $q.h -gt 1 -or
+        elseif ($q.quiet -or $q.reducedMotion -or $q.dormindo -or $q.drag -or $q.h -gt 1 -or
                 $q.st -ne 'idle' -or $q.ctx -in 'meet','video' -or -not $mind.PlayMovement($slot) -or -not (Start-SlimeMovement $slot)) {
             Say 'Vou esperar uma pausa para me mexer.' 200 1
         }

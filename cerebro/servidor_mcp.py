@@ -1,34 +1,11 @@
-"""Ferramentas locais para Claude Code. A caixa entrega propostas ao corpo."""
-import datetime as dt
+"""Ferramentas locais para Claude Code."""
 import json
-import os
 from pathlib import Path
 import sqlite3
-import uuid
 
 from filtro import limpar
 
 DADOS = Path(__file__).resolve().parent / 'dados'
-
-
-def lembrar_me(texto: str, quando: str) -> str:
-    """Propõe um lembrete local. Use horário local AAAA-MM-DD HH:MM. O usuário confirma no Slime."""
-    if not isinstance(texto, str) or not 1 <= len(texto.strip()) <= 200 or not texto.isprintable() or limpar(texto)[1]:
-        return 'Texto inválido ou protegido.'
-    try:
-        data = dt.datetime.strptime(quando, '%Y-%m-%d %H:%M')
-    except (TypeError, ValueError):
-        return 'Use AAAA-MM-DD HH:MM.'
-    if data <= dt.datetime.now() or data.strftime('%Y-%m-%d %H:%M') != quando:
-        return 'Escolha um horário futuro.'
-    caixa = DADOS / 'caixa'
-    caixa.mkdir(exist_ok=True)
-    nome = caixa / ('mcp-' + uuid.uuid4().hex)
-    temp = nome.with_suffix('.tmp')
-    with temp.open('x', encoding='utf-8') as arquivo:
-        json.dump({'texto': texto.strip(), 'quando': quando}, arquivo, ensure_ascii=False)
-    os.replace(temp, nome.with_suffix('.json'))
-    return 'Proposta enviada. Aguarda confirmação no Slime.'
 
 
 def sobre_projeto(nome: str) -> str:
@@ -56,6 +33,5 @@ def sobre_projeto(nome: str) -> str:
 if __name__ == '__main__':
     from mcp.server import MCPServer
     servidor = MCPServer('Slime')
-    servidor.tool()(lembrar_me)
     servidor.tool()(sobre_projeto)
     servidor.run(transport='stdio')

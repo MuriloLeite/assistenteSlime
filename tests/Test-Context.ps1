@@ -43,7 +43,7 @@ Check 'em casa: tira soneca e descansa' ((Get-Plan -minute 27).what -eq 'dormir'
 $hidden=@{ quiet=$true; manualQuiet=$false; contextQuiet=$false; pomo=''; dormindo=$false }
 Check 'escondido, a horta continua' (Test-SlimeHomeWorking $hidden 15)
 Check 'silêncio, foco e madrugada param a casa' (-not (Test-SlimeHomeWorking @{manualQuiet=$true} 15) -and
-    -not (Test-SlimeHomeWorking @{pomo='work'} 15) -and -not (Test-SlimeHomeWorking $hidden 2))
+    -not (Test-SlimeHomeWorking $hidden 2))
 
 # ---- sequência composta pelo modelo, passo a passo
 Check 'sabe em que parte da tela está' ((Get-SlimePlace 100 40 1500) -eq 'esquerda' -and (Get-SlimePlace 760 40 1500) -eq 'centro' -and (Get-SlimePlace 1400 40 1500) -eq 'direita')
@@ -54,6 +54,7 @@ $script:states=[Collections.ArrayList]::new(); $script:sent=$null; $script:spoke
 function Set-State($s) { $q.st=$s; $q.hops=2; $q.hopV=9; $q.hopVx=2; [void]$states.Add($s) }
 function Say($text,$frames,$priority,[switch]$generated) { $script:spoken=$text; $q.speechDelivery=[string][guid]::NewGuid() }
 function Send-Brain($m) { $script:sent=$m }
+function Save-State {}
 function Log-Err($where,$e) { throw "$where $e" }
 function Try-SlimeCross([int]$side) { $script:crossed=$side; $q.st='hop'; $true }
 function Get-SlimeSides { -1 }
@@ -104,7 +105,7 @@ Reset-Body; $spoken=$null; Send-Impulse @() 'Ateitei a fruta comeida.'
 Check 'palavra inventada vira silêncio' (-not $spoken -and -not $context.memory.Count -and (Test-SlimeSpelling 'O Slime está com fome.'))
 Reset-Body; $q.x=110; Send-Impulse @('ir_outra_tela'); Step-Now
 Check 'atravessa pela borda vizinha' ($crossed -eq -1)
-Reset-Body; $q.toy=@{x=640.0;kind='trampoline';active=$false}; Send-Impulse @('usar_brinquedo'); Step-Now
+Reset-Body; $q.toy=@{x=640.0;kind='press';active=$false}; Send-Impulse @('usar_brinquedo'); Step-Now
 Check 'primeiro chega perto do brinquedo' ($q.st -eq 'hop' -and $context.plan.Count -eq 1)
 $q.x=760; $q.st='idle'; Step-Now
 Check 'depois pula alto o bastante para entrar nele' ($q.hops -eq 1 -and $q.hopV*$q.hopV/1.2 -gt 57 -and -not $context.plan.Count)
@@ -233,3 +234,16 @@ $context.next=[datetime]::Now.AddMinutes(-1); $sent=$null; Update-SlimeContext
 Check 'enquanto a leitura não chega, espera' ($reads -eq 1 -and -not $sent)
 $script:text='relatório'; $script:emo=''; Update-SlimeContext
 Check 'quando chega, pensa sobre ela e mostra que leu' ($sent.estado.na_tela -eq 'relatório' -and $emo)
+
+# ---- dividir-se é vontade dele
+$script:split=0; $script:joined=0; function Split-Slime { $script:split++ }; function Join-Slime { $script:joined++ }; function Test-SlimeBusy { $false }
+$twin=$null; $q.quiet=$false; $q.dormindo=$false; $q.st='idle'; $q.mood=80; $q.sleepy=0; $q.hunger=0; $context.nextSplit=$null
+Request-SlimeSplit $now; Request-SlimeSplit $now.AddHours(1)
+Check 'não se divide logo de cara' ($split -eq 0)
+$q.mood=30; Request-SlimeSplit $now.AddHours(3)
+Check 'de mau humor, fica inteiro' ($split -eq 0)
+$q.mood=80; Request-SlimeSplit $now.AddHours(3)
+Check 'de bom humor, divide-se sozinho' ($split -eq 1)
+$twin=@{}; Request-SlimeSplit $now.AddHours(3).AddMinutes(16)
+Check 'e depois volta a ser um' ($joined -eq 1)
+$twin=$null

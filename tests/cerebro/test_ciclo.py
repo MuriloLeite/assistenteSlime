@@ -28,40 +28,6 @@ class TesteCiclo(unittest.TestCase):
     def monologo(self):
         return self.banco.executar('select vi,quis,fiz,porque from monologo').fetchall()
 
-    def test_agenda_durante_inferencia_e_cancelamento(self):
-        entrou, liberar, pronta = threading.Event(), threading.Event(), threading.Event()
-        respostas = []
-        def lenta(*args):
-            entrou.set()
-            liberar.wait(5)
-            return 'Resposta antiga'
-        class CanalTeste:
-            def enviar(self, tipo, **msg):
-                if tipo == 'intencao':
-                    respostas.append(msg)
-                    pronta.set()
-            def ler(self):
-                yield dict(tipo='fala', id='f1', modo='local', texto='Conte uma história', contexto={})
-                assert entrou.wait(2)
-                yield dict(tipo='fala', id='f2', modo='local', texto='O que tenho hoje?', contexto={'agenda': []})
-                assert pronta.wait(1)
-                yield dict(tipo='ajuste', chave='dormindo', valor=True)
-                yield dict(tipo='ajuste', chave='dormindo', valor=False)
-                liberar.set()
-        canal = CanalTeste()
-        portao = Portao(self.banco)
-        nucleo = Nucleo(canal, self.banco, portao)
-        nucleo.ao_ajustar(portao.ajustar)
-        razao = runpy.run_path(str(Path(local.__file__).with_name('__main__.py')))['_razao']
-        razao(nucleo, canal, self.banco, portao, self.tmp.name)
-        with patch.object(local.ConversaLocal, 'dialogar', lenta):
-            try:
-                nucleo.rodar()
-            finally:
-                liberar.set()
-        self.assertEqual([r['pedido'] for r in respostas], ['f2'])
-        self.assertIn('Sem lembretes', respostas[0]['texto'])
-
     def test_dois_candidatos_viram_um_o_de_maior_prioridade(self):
         self.n.candidato(lambda s: {'prioridade': 'impulso', 'quer': 'comentar', 'texto': 'tédio', 'porque': 'tédio'})
         self.n.candidato(lambda s: {'prioridade': 'prazo', 'quer': 'avisar', 'texto': 'prazo', 'porque': 'vence hoje'})

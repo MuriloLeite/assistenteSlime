@@ -75,7 +75,7 @@ function Test-SlimeSpeech([string]$text, [int]$priority, [ref]$mode) {
         if ($mode) { $mode.Value='touch' }
         return $true
     }
-    if ($q.pomo -eq 'work' -or $q.st -in 'type','focus' -or $q.fr - $q.lastKey -lt 300) { return $false }
+    if ($q.st -in 'type','focus' -or $q.fr - $q.lastKey -lt 300) { return $false }
     if ($null -ne $q.fuel -and $q.fuel -lt 0.25 -and $rnd.Next(3)) { return $false }   # pouca energia: fala menos
     if (-not $mind) { return $true }
     $before = $mind.Hesitations
@@ -188,7 +188,7 @@ function Invoke-SlimeWill {
     if ($mind.Sleeping) { $script:mindAct = 'sleep'; Set-State 'yawn'; return $true }
     $mind.Personality = $q.personality
     $mind.PhysicalHops=[bool]$q.routine
-    if ($q.keySeen -or $mind.Typing -or $q.ctx -in 'meet','video' -or $q.pomo -eq 'work') {
+    if ($q.keySeen -or $mind.Typing -or $q.ctx -in 'meet','video') {
         $mind.ClearSequence()
         Set-State 'idle'; $q.left=360
         return $true
@@ -236,7 +236,7 @@ function Update-SlimeMind {
     if ($night -and -not $away -and $today.Hour -ge 5 -and $today.Hour -lt 12 -and $night.TakeUneasy()) { $mind.UneasyMorning() }
     if (-not $gap) {
         $mind.Sense($dt, $today.TimeOfDay.TotalHours, ($today.DayOfWeek -in 'Saturday','Sunday'),
-            ($q.observeTyping -and $senses.Typing), ($senses.IdleSeconds -gt 60), $away, $q.ctx, $q.quiet, ($q.pomo -eq 'work'))
+            ($q.observeTyping -and $senses.Typing), ($senses.IdleSeconds -gt 60), $away, $q.ctx, $q.quiet, $false)
     }
     $rate=1.0
     if ($q.refuge -and $q.st -eq 'sleep') {
@@ -265,7 +265,7 @@ function Update-SlimeMind {
     $mind.ClearSequence()
     if ($night.World -and -not $night.Running -and $q.st -eq 'idle' -and $q.left-$q.t -le 120 -and
         -not ($gap -or $away -or $q.quiet -or $q.fixed -or $q.dormindo -or $q.drag -or $q.actionWindow -or
-            $q.pomo -eq 'work' -or $q.ctx -in 'meet','video' -or $cv.Visibility -eq 'Collapsed') -and
+            $q.ctx -in 'meet','video' -or $cv.Visibility -eq 'Collapsed') -and
         $instinct.Ready -and $instinct.Gate.Rules(0)) {
         $night.World.PrepareSequence($mind,$senses.State($mind,(Get-SlimeContext)))
     }
@@ -279,15 +279,10 @@ function Update-SlimeMind {
 function Get-SlimeContext {
     $c = [SlimeContext]::new(); $today = [DateTime]::Now
     $c.Ctx = [string]$q.ctx; $c.SeeWindow = $q.observeWindow; $c.SeeTyping = $q.observeTyping
-    $c.Quiet = $q.quiet; $c.Focus = ($q.pomo -eq 'work'); $c.Hidden = ($cv.Visibility -eq 'Collapsed'); $c.Twin = [bool]$twin
+    $c.Quiet = $q.quiet; $c.Hidden = ($cv.Visibility -eq 'Collapsed'); $c.Twin = [bool]$twin
     $power = [Windows.Forms.SystemInformation]::PowerStatus
     $c.Battery = [math]::Min(1.0, [double]$power.BatteryLifePercent); $c.OnPower = ($power.PowerLineStatus -eq 'Online')
     $c.Hour = $today.TimeOfDay.TotalHours; $c.Day = [int]$today.DayOfWeek
-    $pending = @(Get-SlimePending $rem)
-    $c.Overdue = @($pending | Where-Object { $_.due -le $today }).Count
-    $next = $pending | Where-Object { $_.due -gt $today } | Select-Object -First 1
-    if ($next) { $c.NextMinutes = ($next.due - $today).TotalMinutes }
-    $c.OpenTasks = @($q.tasks | Where-Object { -not $_.completed }).Count
     $c
 }
 # A experiência que o instinto vai treinar: um a cada 10 s e um por evento. $momentT é o relógio da mente no anterior.
@@ -417,13 +412,13 @@ function Invoke-SlimeMindCommand([string]$text) {
         } else { Say 'Confira a situação desse teste em objetivos.' 240 1 }
         return $true
     }
-    if ($q.workshop -and $t -match '^(casa|horta|laborat[oó]rio|oficina (on|off))$') {
+    if ($q.workshop -and $t -match '^(casa|oficina (on|off))$') {
         if ($Matches[2]) {
             Set-SlimeWorkshop ($Matches[2] -eq 'on')
             Say $(if ($q.workshop.Enabled) { 'Voltei à horta e ao laboratório.' } else { 'Parei as atividades da oficina.' }) 240 1
         } else {
             Open-World
-            $q.worldUI.tabs.SelectedItem=if ($t -eq 'casa') { $q.worldUI.homeTab } elseif ($t -eq 'horta') { $q.worldUI.cropTab } else { $q.worldUI.labTab }
+            $q.worldUI.tabs.SelectedItem=$q.worldUI.homeTab
         }
         return $true
     }

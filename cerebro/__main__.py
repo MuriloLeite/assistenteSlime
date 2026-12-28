@@ -11,7 +11,6 @@ def _razao(nucleo, canal, banco, portao, pasta):
     """Liga conversa, memória e noite. Só há custo quando `claude` está ligado."""
     import acesso
     from arquivos import Pastas
-    from acoes import Acoes
     from claude import Claude
     from conselho import decidir
     from conversa import Conversa
@@ -19,7 +18,6 @@ def _razao(nucleo, canal, banco, portao, pasta):
     from fatos import Fatos
     from noite import Noite
     from clima import Clima
-    from google_agenda import GoogleAgenda
     from capitulos import Capitulos
     from pesquisa import Pesquisa
     from vigias import Vigias
@@ -28,7 +26,6 @@ def _razao(nucleo, canal, banco, portao, pasta):
     from movimentos import Movimentos
     from linhagem import Linhagem
     from opiniao import Opiniao
-    from trabalho import Trabalho
     from delegar import Delegar
     from assuntos import Assuntos
     import local
@@ -43,7 +40,6 @@ def _razao(nucleo, canal, banco, portao, pasta):
     claude = Claude(banco, energia, portao, acesso.criar_cliente)
     fatos = Fatos(banco)
     clima = Clima(banco, portao)
-    google = GoogleAgenda(portao, canal.enviar)
     capitulos = Capitulos(banco)
     pesquisa = Pesquisa(banco, portao, claude)
     vigias = Vigias(banco, portao)
@@ -53,14 +49,10 @@ def _razao(nucleo, canal, banco, portao, pasta):
     experimentos = Experimentos(banco)
     conversa = Conversa(claude, fatos, banco, portao, canal.enviar)
     opiniao = Opiniao(claude, banco, portao)
-    trabalho = Trabalho(claude, portao)
-    pastas = Pastas(banco, claude, portao)
-    acoes = Acoes(portao, pastas)
+    pastas = Pastas(banco)
     delegar = Delegar(portao, pastas, canal.enviar, energia)
     assuntos = Assuntos(banco, portao)
     obras = Obras(claude)
-    if acoes.conflito:
-        canal.enviar('acao', texto='Uma movimentação foi interrompida. Confira os arquivos e reinicie o Slime.')
     noite = Noite(claude, fatos, banco, canal.enviar, lambda: portao.chaves['privacidade'])
     noite.projetos = projetos
 
@@ -146,30 +138,11 @@ def _razao(nucleo, canal, banco, portao, pasta):
     def ajustar(chave, valor):
         if chave in ('claude', 'internet', 'privacidade', 'dormindo', 'escondido') and not delegar.permitido():
             delegar.cancelar()
-        if (chave == 'internet' and valor is not True) or (chave in ('dormindo', 'escondido') and valor is not False):
-            google.cancelar()
-        if chave in ('dormindo', 'escondido') and valor is not False:
-            acoes.cancelar_pedidos()
         if chave == 'projetos' and valor is True:
             nucleo.trabalhar(lambda: projetos.avancar(0, canal.enviar))
         if chave == 'claude' and valor is True and (frase := acesso.falta()):
             canal.enviar('intencao', id='a1', quer='responder', texto=frase, urgencia=1.0, validade=600,
                          porque='você ligou o Claude')
-
-    def agenda(msg):
-        conversa.agenda = msg
-
-    def tarefas(msg):
-        trabalho.receber(msg, canal.enviar)
-        nivel()
-
-    def arquivos(msg):
-        if msg.get('acao') == 'revogar':
-            delegar.cancelar()
-            acoes.revogar()
-        pastas.receber(msg, canal.enviar)
-        if msg.get('acao') == 'enviar':
-            nivel()
 
     def placar(msg):
         opiniao.receber(msg, canal.enviar)
@@ -184,29 +157,10 @@ def _razao(nucleo, canal, banco, portao, pasta):
     def memoria(msg):
         if msg.get('que') == 'limpar':
             delegar.cancelar()
-            google.cancelar()
-            acoes.cancelar_pedidos()
-            pastas.anexo = None
         conversa.memoria(msg.get('que'))
         if msg.get('que') == 'esquece':
             linhagem.atualizar(canal.enviar)
 
-    def prazo(msg):
-        if msg.get('que') == 'pausa' and msg.get('proximo'):
-            return dict(prioridade='prazo', quer='comentar', texto='Você tem um compromisso às ' + msg['proximo'] + '.',
-                        porque='há um compromisso próximo', validade=120, origem='prazo',
-                        referencia=msg.get('aviso_id'), vencimento=msg.get('aviso_ate'),
-                        pausa=msg.get('pausa_id'), gerada=msg.get('gerada'))
-
-    def impulso(msg):
-        if msg.get('que') == 'pausa' and msg.get('tarefa'):
-            return dict(prioridade='impulso', quer='comentar', texto='Que tal retomar ' + msg['tarefa'] + '?',
-                        porque='há uma tarefa prioritária curta e você fez uma pausa', validade=1800,
-                        origem='tarefa', referencia=msg.get('tarefa_id'), pausa=msg.get('pausa_id'),
-                        gerada=msg.get('gerada'))
-
-    nucleo.candidato(prazo)
-    nucleo.candidato(impulso)
     def acesso_mcp(msg):
         nome = msg.get('assunto', '').strip()
         if msg.get('acao') == 'revogar':
@@ -221,19 +175,14 @@ def _razao(nucleo, canal, banco, portao, pasta):
     def reacao(msg):
         if msg.get('origem') == 'vigia':
             vigias.reagir(msg)
-        if 'pedido' not in msg:
-            return nucleo.reacao(msg)
-        if conversa.resultado_lembrete(msg):
-            nucleo.reacao(dict(msg, motivo=f"Pedido {msg['pedido']} · lembrete {msg.get('lembrete') or '—'} · {msg['motivo']}"))
+        nucleo.reacao(msg)
 
     nucleo.registrar('reacao', reacao)
     nucleo.registrar('delegar', delegar.receber)
     nucleo.registrar('espontaneo', espontaneo_)
     nucleo.registrar('mcp', acesso_mcp)
-    nucleo.registrar('fala', fala, conversa.agenda_imediata)
+    nucleo.registrar('fala', fala)
     nucleo.registrar('sentido', sentido)
-    nucleo.registrar('agenda', agenda)
-    nucleo.registrar('google_agenda', google.receber)
     nucleo.registrar('clima', lambda msg: clima.receber(msg, canal.enviar))
     nucleo.registrar('capitulos', lambda msg: canal.enviar('capitulos', texto=capitulos.ler()))
     nucleo.registrar('vigias', lambda msg: vigias.receber(msg, canal.enviar))
@@ -253,9 +202,6 @@ def _razao(nucleo, canal, banco, portao, pasta):
     nucleo.registrar('saber', lambda msg: nucleo.trabalhar(lambda: assuntos.receber(msg, canal.enviar))
                      if msg.get('acao') == 'pesquisar' else assuntos.receber(msg, canal.enviar))
     nucleo.registrar('obra', lambda msg: nucleo.trabalhar(lambda: (obras.receber(msg, canal.enviar), nivel())))
-    nucleo.registrar('trabalho', tarefas)
-    nucleo.registrar('arquivo', arquivos)
-    nucleo.registrar('acao', lambda msg: acoes.receber(msg, canal.enviar))
     nucleo.registrar('opiniao', placar)
     nucleo.registrar('memoria', memoria)
     return energia.nivel()

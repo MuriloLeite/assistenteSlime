@@ -59,6 +59,7 @@ function Step-SlimeQuarto($view) {
     if ($view.play -eq 31) {
         $view.outcome = $room.Do($view.toy, $view.verb)
         if (-not $room.LastHit) { $view.surprised = $true }
+        if ($room.LastDiscovery -and (Get-Command Add-Experience -ErrorAction SilentlyContinue)) { Add-Experience 4 }
         if ($room.LastDiscovery -and $homeLog) {
             $does = 'não dá em nada','é gostoso','é ruim','queima','gela','molha','gruda','brilha'
             $homeLog.discovery = "$(Get-SlimeQuartoWhat $room.Name($view.toy) $view.verb) $($does[$view.outcome])"

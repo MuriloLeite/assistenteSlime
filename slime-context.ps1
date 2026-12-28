@@ -123,7 +123,7 @@ function Invoke-SlimeStep([string]$step, [datetime]$now) {
         $distance = $toy.x - $q.x; $side = [math]::Sign($distance)
         if ([math]::Abs($distance) -gt 150*$ou -and (Start-SlimeWalk ($toy.x - $side*120*$ou))) { return $false }
         # sobe acima da borda e desce dentro dele; a borda é a de Test-SlimeToyLanding
-        $rim = @{ press=148; pinball=173; trampoline=57 }[$toy.kind]*$ou
+        $rim = 148*$ou
         Set-State 'hop'
         $q.hops = 1; $q.hopV = [math]::Sqrt(1.2*($rim + 24*$ou)); $q.dir = $(if ($side) { $side } else { 1 })
         $q.hopVx = [math]::Abs($distance)/($q.hopV/.6 + [math]::Sqrt(48*$ou/.6))
@@ -164,7 +164,7 @@ function Get-SlimeWill($facts) {
 
 function Start-SlimeWill([datetime]$now) {
     if ($mind) { return }   # com mente, ir ou não é escolha dela (Decide)
-    if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.pomo -or $q.st -ne 'idle' -or $context.plan.Count) { return }
+    if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.st -ne 'idle' -or $context.plan.Count) { return }
     $stock = 0; if ($q.workshop) { foreach ($i in 0..13) { $stock += $q.workshop.Stock($i) } }
     $will = Get-SlimeWill @{ hour=$now.Hour; sleepy=$q.sleepy; hunger=$q.hunger; stock=$stock; sees=(Test-SlimeSees); sides=@(Get-SlimeSides).Count
         sinceHome=($now - $context.lastHome).TotalMinutes; sinceExplore=($now - $context.lastExplore).TotalMinutes }
@@ -174,7 +174,7 @@ function Start-SlimeWill([datetime]$now) {
 # A escolha vira passos do corpo; a regra acima só vale sem mente.
 function Set-SlimeWillPlan([string]$will, [datetime]$now) {
     # ensaio, brinquedo, foco ou silêncio: a vontade fica para depois
-    if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.toy -or $q.fixed -or $perch.On -or $q.pomo) { return }
+    if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.toy -or $q.fixed -or $perch.On) { return }
     if ($will -eq 'casa') { $context.plan = @('ir_para_casa') }
     else {
         $context.lastExplore = $now
@@ -346,6 +346,8 @@ function Update-SlimeContext {
     if ($context.home -and ($now - $context.home.at).TotalMinutes -gt 5) { $context.home = $null }
     Start-SlimeWill $now
     if (Get-Command Request-SlimeInvention -ErrorAction SilentlyContinue) { Request-SlimeInvention $now }
+    Request-SlimeSplit $now
+    Request-SlimeOutfit $now
     if ($context.input -ne $q.lastInput) {
         if ($context.lastActive) {
             $gap = ($now - $context.lastActive).TotalMinutes
@@ -384,6 +386,24 @@ function Update-SlimeContext {
     }
     $context.next = $now.AddMinutes($rnd.Next(5, 12)); $context.asked = $now
     Send-Brain @{ tipo='espontaneo'; estado=$state; falas=@($context.memory | Where-Object { $_.line } | ForEach-Object { $_.line }) }
+}
+
+# A roupa é escolha dele; a que a pessoa puser no guarda-roupa vale por um dia.
+function Request-SlimeOutfit([datetime]$now) {
+    if ($now.Ticks -lt $q.outfitAt -or $q.quiet -or $q.dormindo -or $q.preferences) { return }
+    $q.baseHue = Get-Random -Maximum 10; $q.hue = $q.baseHue
+    $q.hatChoice = (Get-Random -Maximum 10) - 1
+    $q.accessory = Get-Random -Maximum 3
+    $q.outfitAt = $now.AddHours(3).Ticks
+    Save-State
+}
+
+# Dividir-se é vontade dele: de bom humor e descansado, de tempos em tempos; depois de uns minutos, volta a ser um.
+function Request-SlimeSplit([datetime]$now) {
+    if (-not $context.nextSplit) { $context.nextSplit = $now.AddHours(2); return }
+    if ($now -lt $context.nextSplit -or $q.quiet -or $q.dormindo -or $q.st -ne 'idle' -or (Test-SlimeBusy)) { return }
+    if ($twin) { Join-Slime; $context.nextSplit = $now.AddHours(3); return }
+    if ($q.mood -ge 60 -and $q.sleepy -lt 40 -and $q.hunger -lt 50) { Split-Slime; $context.nextSplit = $now.AddMinutes(15) }
 }
 
 # O modelo sugere; o que ele aprendeu a evitar, não faz.

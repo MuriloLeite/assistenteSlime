@@ -63,11 +63,11 @@ function Invoke-ForcedStep {
                 $q.contextQuiet = $false
                 $q.ctx = ''
                 Update-Silence
-                Run-Cmd 'esconder'; Add-Rem ([DateTime]::Now.AddMinutes(-1)) 'teste'; Tick-Assistant; Tick-Assistant
-                $hidden = $cv.Visibility -eq 'Collapsed'; $told = @(Get-SlimePending $rem | Where-Object { -not $_.announced }).Count -eq 0 -and @(Get-SlimePending $rem).Count -eq 1
+                Run-Cmd 'esconder'; Tick-Assistant
+                $hidden = $cv.Visibility -eq 'Collapsed'
                 Run-Cmd 'aparecer'
                 $q.observeWindow = $observing
-                Add-Content "$env:TEMP\slime-force.log" "$fr hide:escondeu=$hidden,avisou=$told,voltou=$($cv.Visibility -eq 'Visible'),falando=$(-not $q.quiet)"; break
+                Add-Content "$env:TEMP\slime-force.log" "$fr hide:escondeu=$hidden,voltou=$($cv.Visibility -eq 'Visible'),falando=$(-not $q.quiet)"; break
             }
             'hidetyping' {   # escondido os quadros param: "digitando" tem de vencer pelo relógio
                 $q.lastKey = $q.fr; Run-Cmd 'esconder'

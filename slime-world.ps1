@@ -22,6 +22,7 @@
         workshop = ''
         homeTaste = ''
         builds = ''
+        quarto = ''
         investigate = $true
     }
     if ($json) {

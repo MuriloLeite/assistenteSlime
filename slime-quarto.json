@@ -1,0 +1,12 @@
+[
+ {"nome":"brasa","artigo":"a","aparencia":["vermelho","brilha","áspero"],"efeitos":["nada","queimou","queimou","queimou"]},
+ {"nome":"pimenta","artigo":"a","aparencia":["vermelho","brilha","liso"],"efeitos":["ruim","queimou","nada","ruim"]},
+ {"nome":"cereja","artigo":"a","aparencia":["vermelho","liso","doce"],"efeitos":["gostoso","gostoso","nada","molhou"]},
+ {"nome":"pedra de gelo","artigo":"a","aparencia":["azul","brilha","liso"],"efeitos":["nada","gelou","gelou","gelou"]},
+ {"nome":"poça","artigo":"a","aparencia":["azul","liso","mole"],"efeitos":["nada","molhou","molhou","molhou"]},
+ {"nome":"mel","artigo":"o","aparencia":["amarelo","mole","doce"],"efeitos":["gostoso","gostoso","grudou","grudou"]},
+ {"nome":"cola","artigo":"a","aparencia":["branco","mole","azedo"],"efeitos":["ruim","ruim","grudou","grudou"]},
+ {"nome":"vaga-lume","artigo":"o","aparencia":["amarelo","brilha","mole"],"efeitos":["nada","ruim","brilhou","brilhou"]},
+ {"nome":"meia velha","artigo":"a","aparencia":["cinza","áspero","azedo"],"efeitos":["ruim","ruim","nada","nada"]},
+ {"nome":"caixa surpresa","artigo":"a","aparencia":["cinza","áspero","liso"],"efeitos":["?","?","?","?"]}
+]

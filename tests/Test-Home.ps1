@@ -4,9 +4,10 @@ $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path "$root/slime-workshop.cs")) { $root=$PSScriptRoot }
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Xaml
-Add-Type -Path "$root/slime-core.cs","$root/slime-workshop.cs" -ReferencedAssemblies PresentationFramework,PresentationCore,WindowsBase,System.Xaml
+Add-Type -Path "$root/slime-core.cs","$root/slime-workshop.cs","$root/slime-quarto.cs" -ReferencedAssemblies PresentationFramework,PresentationCore,WindowsBase,System.Xaml
 . "$root/slime-world.ps1"
 . "$root/slime-workshop.ps1"
+. "$root/slime-quarto.ps1"
 . "$root/slime-home.ps1"
 function Check($name,$ok) { if (-not $ok) { throw $name }; "  ok   $name" }
 function Brush($hex) { [Windows.Media.BrushConverter]::new().ConvertFromString($hex) }
@@ -156,6 +157,24 @@ Check 'sem ninguém olhando ele continua andando lá dentro' ($homeView.x -ne $x
 Close-SlimeHome
 Check 'fora de casa a aba diz que ele saiu, e a geladeira continua' ($q.worldUI.homeHost.Child.Text -match 'passeando' -and $q.worldUI.fridge.Text -match 'vazia')
 $q.worldUI=$null
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
+
+$q.world=@{ homeTaste=''; builds=''; quarto='' }; $q.sleepy=0
+Check 'fome e sono vencem a brincadeira' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=90; stock=2; due=$false; sleepy=0; free='brincar' }).what -eq 'comer' -and (Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=80; free='brincar' }).what -eq 'dormir')
+Check 'com chuva ele ainda brinca' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=0; rain=$true; free='brincar' }).what -eq 'brincar')
+foreach ($still in $false,$true) {
+    $q.reducedMotion=$still; $q.quarto=$null; $q.world.quarto=''; New-Work '0,0,0'; $q.workshop.Enabled=$false; $q.hunger=0
+    Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='brincar'; $homeView.freeUntil=[datetime]::MaxValue
+    Step $noon 200
+    Check "brinca à mesa e aprende (movimento reduzido: $still)" ($homeView.spot -eq 'mesa' -and (Get-SlimeQuarto).Tries -ge 2 -and $q.world.quarto)
+}
+$q.reducedMotion=$false
+$view=@{ play=0 }; foreach ($i in 1..8000) { Step-SlimeQuarto $view }
+Check 'o relato tem a descoberta' ((Get-SlimeHomeReport) -match 'descobri: ')
+$q.worldUI=@{}; $null=New-SlimeHomePanel $q.worldUI
+Check 'a aba mostra o último experimento' ($q.worldUI.fridge.Text -match 'Achei que ')
+$q.worldUI=$null
+Close-SlimeHome
 Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
 
 if ($Folha) {

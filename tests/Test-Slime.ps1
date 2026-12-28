@@ -10,7 +10,7 @@ function Check($name, $ok, $detail = '') { if ($ok) { "  ok   $name" } else { " 
 
 function New-SlimeCopy([string]$name) {
     $dir = Join-Path $work $name; New-Item -ItemType Directory $dir | Out-Null
-    Copy-Item (Join-Path $root 'slime*.ps1'), (Join-Path $root 'slime*.cs') $dir
+    Copy-Item (Join-Path $root 'slime*.ps1'), (Join-Path $root 'slime*.cs'), (Join-Path $root 'slime*.json') $dir
     if ($name -eq 'Test-Train') { Copy-Item (Join-Path $PSScriptRoot 'SlimeTrainChecks.cs') $dir }
     if ($name -eq 'Test-Lives') { Copy-Item (Join-Path $PSScriptRoot 'SlimeLives.cs') $dir }
     if ($name -eq 'Test-Effects') { Copy-Item (Join-Path $PSScriptRoot 'SlimeEffects.cs') $dir }

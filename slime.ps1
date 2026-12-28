@@ -136,6 +136,7 @@ Enable-SlimeFileDrop
 . (Join-Path $PSScriptRoot 'slime-brain.ps1')
 . (Join-Path $PSScriptRoot 'slime-caixa.ps1')
 . (Join-Path $PSScriptRoot 'slime-context.ps1')
+. (Join-Path $PSScriptRoot 'slime-quarto.ps1')
 . (Join-Path $PSScriptRoot 'slime-home.ps1')
 $gel=New-GelEffects
 $focusBadge=New-SlimeFocusBadge

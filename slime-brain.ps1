@@ -681,6 +681,11 @@ function Invoke-SlimeGoogleAgenda([string]$action) {
 
 function Invoke-SlimeBrainCommand([string]$text) {
     $t = $text.Trim()
+    if ($t -match '^caderno(\s+limpar)?$') {
+        if ($Matches[1]) { Clear-SlimeNotebook; Say 'Esqueci o que aprendi no quarto.' 220 1 }
+        else { Open-SlimeText 'Caderno · o que achei e o que aconteceu' (Format-SlimeNotebook) }
+        return $true
+    }
     if ($t -match '^lembran[cç]as (da fam[ií]lia|do filho)$|^(compartilhar|revogar) lembran[cç]a ([1-9]\d{0,8})(?:\s+(\S+))?$') {
         $command=$Matches[2]; $number=$Matches[3]; $topic=$Matches[4]
         if (-not $brain.channel) { Say 'Preciso do cérebro local para isso.' 200 1 }

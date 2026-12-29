@@ -341,39 +341,18 @@ function New-SlimeRefugePanel($ui) {
         $label=New-SlimeLabel ($q.refuge.Name($i)) 15 '#392856' $true
         $info=New-SlimeLabel '' 12 '#534263'
         $info.Margin=[Windows.Thickness]::new(0,7,0,8)
-        $lamp=New-SlimeButton 'Luz'
-        $lamp.Tag=$i
-        $lamp.Add_Click({
-            param($sender,$event)
-            $q.refuge.ToggleLight([int]$sender.Tag)
-            Save-State
-            Refresh-World
-        })
-        $pillow=New-SlimeButton 'Almofada'
-        $pillow.Margin=[Windows.Thickness]::new(0,6,0,0)
-        $pillow.Tag=$i
-        $pillow.Add_Click({
-            param($sender,$event)
-            $q.refuge.MovePillow([int]$sender.Tag)
-            Save-State
-            Refresh-World
-        })
-        foreach ($control in $label,$info,$lamp,$pillow) { [void]$stack.Children.Add($control) }
+        foreach ($control in $label,$info) { [void]$stack.Children.Add($control) }
         $card=New-SlimeCard $stack '#F4EEFD'
         $card.Margin=[Windows.Thickness]::new(3)
         $card.Padding=[Windows.Thickness]::new(9)
         [void]$row.Children.Add($card)
-        @{info=$info;card=$card;lamp=$lamp;pillow=$pillow}
+        @{info=$info;card=$card}
     })
     [void]$panel.Children.Add($row)
     $ui.refugeReason=New-SlimeLabel '' 14 '#413253'
     $ui.refugeReason.Margin=[Windows.Thickness]::new(0,10,0,8)
     [void]$panel.Children.Add($ui.refugeReason)
-    $water=New-SlimeButton 'Regar'
-    $water.HorizontalAlignment='Left'
-    $water.Add_Click({ $q.refuge.Refill(); Save-State; Refresh-World })
     $tools=[Windows.Controls.WrapPanel]::new()
-    [void]$tools.Children.Add($water)
     $ui.memories=New-SlimeButton 'Minhas lembranças'
     $ui.memories.Margin=[Windows.Thickness]::new(8,0,0,0)
     $ui.memories.Add_Click({ Show-SlimeRefugeMemories })
@@ -413,9 +392,6 @@ function Update-SlimeRefugePanel($ui) {
         $info=@("Luz $light% · $temperature °C","Exposição $exposure%","Descansos $visits",$score)
         if ($q.routine) { $info+="Explorações $($q.routine.Visits($i))" }
         $site.info.Text=$info -join [Environment]::NewLine
-        $site.lamp.Content=if ($habitat.Lamp -eq $i) { 'Apagar luz' } else { 'Acender luz' }
-        $site.pillow.Content=if ($habitat.Pillow -eq $i) { 'Almofada aqui' } else { 'Mover almofada' }
-        $site.pillow.IsEnabled=$habitat.Pillow -ne $i
         $site.card.Background=Brush $(if ($habitat.Current -eq $i) { '#D6E9DF' } elseif ($habitat.Lamp -eq $i) { '#FFF0C7' } else { '#F4EEFD' })
     }
 }

@@ -38,7 +38,7 @@ function Get-Plan($hour=15,$minute=0,$hunger=0,$stock=0,$due=$false,$next=0) {
     Get-SlimeHomePlan @{ hour=$hour; minute=$minute; hunger=$hunger; stock=$stock; due=$due; next=$next }
 }
 Check 'em casa: sem escolha ele só descansa, a qualquer hora' ((Get-Plan -hour 2 -hunger 90 -stock 3).what -eq 'descansar')
-Check 'em casa: com fome, comida pesa; sem comida, não existe' ((Get-SlimeHomeWeights @{} @{ hunger=60; stock=1 }).comer -gt 1 -and (Get-SlimeHomeWeights @{} @{ hunger=60 }).comer -eq 0)
+Check 'em casa: fome não escolhe por ele; sem comida, comer não existe' ((Get-SlimeHomeWeights @{} @{ hunger=90; stock=1 }).comer -eq 1 -and (Get-SlimeHomeWeights @{} @{ hunger=90 }).comer -eq 0)
 Check 'em casa: vai ao canteiro da vez' ((Get-SlimeHomePlan @{ due=$true; next=2; free='horta' }).spot -eq 'canteiro2' -and (Get-SlimeHomePlan @{ due=$true; next=3; free='bancada' }).what -eq 'trabalhar')
 $hidden=@{ quiet=$true; manualQuiet=$false; contextQuiet=$false; pomo=''; dormindo=$false }
 Check 'escondido, a horta continua' (Test-SlimeHomeWorking $hidden 15)
@@ -199,8 +199,7 @@ Check 'comando explícito tem precedência' ($done -eq 1)
 $q.quarto=$null
 $q.sleepy=10; $q.hunger=10
 Check 'com fome vai plantar mesmo sem comida' ((Get-Will -hunger 60 -home_ 6) -eq 'casa')
-Check 'com sono vai para a cama' ((Get-SlimeWill @{ hour=15; sleepy=70; hunger=0; stock=0; sinceHome=0; sinceExplore=0; sees=$true; sides=1 }) -eq 'casa' -and
-    (Get-SlimeHomeWeights @{} @{ hour=15; sleepy=70 }).cama -gt 1)
+Check 'com sono vai para casa' ((Get-SlimeWill @{ hour=15; sleepy=70; hunger=0; stock=0; sinceHome=0; sinceExplore=0; sees=$true; sides=1 }) -eq 'casa')
 Check 'o sono sobe acordado e desce dormindo' ((Step-SlimeSleepy 10 $false 360) -eq 11 -and (Step-SlimeSleepy 10 $true 60) -eq 8)
 Check 'o que lê é cortado e sem dados sensíveis' ((Limit-SlimeScreenText "ola   mundo`r`n fulano@exemplo.com 123456789 sk9aaaaaaaaaaaaaaaaaaaaaaaa") -eq 'ola mundo [email] [número] [código]' -and
     (Limit-SlimeScreenText ('a ' * 900)).Length -le 600)

@@ -94,7 +94,7 @@ foreach ($seed in 1..100) {
 "escolhas em 100 sementes: $hits"
 Check 'evidência pertinente aumenta o retorno' ($hits[0] -gt $hits[1] -and $hits[0] -gt $hits[2])
 $facts=@{hour=12;minute=10;hunger=70;stock=1;sleepy=0;free='brincar';study=$true}
-Check 'fome pesa no comer' ((Get-SlimeHomeWeights @{} $facts).comer -gt 1)
+Check 'fome não pesa: comer depende do gosto' ((Get-SlimeHomeWeights @{comer=1.0} $facts).comer -gt 5 -and (Get-SlimeHomeWeights @{} $facts).comer -eq 1)
 $facts.hunger=0
 Check 'lazer aceita o estudo' ((Get-SlimeHomePlan $facts).study)
 Check 'repouso continua possível' ((Select-SlimeHomeActivity @{} '' 0 .8) -eq 'descansar')

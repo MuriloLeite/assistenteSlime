@@ -90,11 +90,12 @@ Check 'o gosto vai e volta como texto' ((Read-SlimeHomeTaste (Format-SlimeHomeTa
 $plan=Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=0; rain=$false; free='computador' }
 Check 'escolhendo o computador, vai até ele' ($plan.spot -eq 'computador' -and $plan.what -eq 'computador')
 $w=Get-SlimeHomeWeights @{} @{ hour=15; hunger=90; stock=2 }
-Check 'com fome e comida, comer é o mais provável' (-not ($w.Keys | Where-Object { $_ -ne 'comer' -and $w[$_] -ge $w.comer }))
+Check 'com fome, sem ter aprendido, comer é só mais uma opção' ($w.comer -eq $w.computador)
 Check 'mas outra coisa ainda pode sair' ($w.computador -gt 0 -and (Get-SlimeHomePlan @{ hour=15; minute=2; hunger=90; stock=2; free='computador' }).what -eq 'computador')
 Check 'sem comida, comer não existe' ((Get-SlimeHomeWeights @{} @{ hour=15; hunger=90; stock=0 }).comer -eq 0)
 $w=Get-SlimeHomeWeights @{} @{ hour=23; sleepy=0 }
-Check 'às 23h dormir pesa mais, sem obrigar' ($w.cama -gt $w.computador -and (Get-SlimeHomePlan @{ hour=23; minute=0; free='computador' }).what -eq 'computador')
+Check 'a hora não escolhe por ele' ($w.cama -eq $w.computador)
+Check 'exausto, o corpo apaga' ((Select-SlimeHomeActivity @{} '' .99 0 @{ sleepy=100 }) -eq 'cama')
 $script:sent=@(); function Send-Brain($m) { $script:sent+=,$m }; $brain=@{ channel=$true }
 $view=@{ what='computador'; worked=40; asked=$false }
 Ask-SlimeHomeComputer $view; Ask-SlimeHomeComputer $view
@@ -147,7 +148,9 @@ foreach ($act in 'janela','tapete','planta') {
 }
 $q.world=@{ homeTaste=''; builds=''; quarto='' }; $v=@{spot='planta';asked=$false}
 Start-SlimeHomeLeisure $v 'planta'; $v.visit.ticks=40; Complete-SlimeHomeLeisure $v
-Check 'cuidar da planta rende' ((Read-SlimeHomeTaste $q.world.homeTaste).planta -gt 0)
+Check 'o que não muda nada no corpo não ensina nada' ((Read-SlimeHomeTaste $q.world.homeTaste).planta -eq 0)
+$v=@{spot='planta';asked=$false}; $q.mood=50; Start-SlimeHomeLeisure $v 'planta'; $v.visit.ticks=40; $q.mood=80; Complete-SlimeHomeLeisure $v
+Check 'o que faz bem vira gosto' ((Read-SlimeHomeTaste $q.world.homeTaste).planta -gt 0)
 $q.world=$null
 Check 'cozinha no fogão' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$true; next=4; sleepy=0; free='cozinhar' }).spot -eq 'fogao')
 function Test-Open([string]$what,[string]$spot,[bool]$walking) { Test-SlimeFridgeOpen @{ what=$what; spot=$spot; walking=$walking } }
@@ -212,7 +215,7 @@ $q.worldUI=$null
 Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='horta'; $homeView.freeUntil=[datetime]::MaxValue
 
 $q.world=@{ homeTaste=''; builds=''; quarto='' }; $q.sleepy=0
-Check 'fome e sono pesam contra a brincadeira' ((Get-SlimeHomeWeights @{} @{ hour=15; hunger=90; stock=2 }).comer -gt 1 -and (Get-SlimeHomeWeights @{} @{ hour=15; sleepy=80 }).cama -gt 1)
+Check 'o que aprendeu pesa' ((Get-SlimeHomeWeights @{comer=1.0} @{ stock=2 }).comer -gt 5)
 Check 'com chuva ele ainda brinca' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=0; rain=$true; free='brincar' }).what -eq 'brincar')
 if ($Phase0) {
     New-Work

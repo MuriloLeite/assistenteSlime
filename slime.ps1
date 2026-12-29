@@ -1040,8 +1040,6 @@ function Tick-Assistant {
   if ($sp -and -not $done.ContainsKey($sp + $now.Year)) { $done[$sp + $now.Year] = 1; }
   $q.hunger = $q.routine.Hunger(($now - $q.fedAt).TotalMinutes)
   $canAskForFood = -not $q.refuge.Goals.Paused -and $q.st -notin 'eat','nest','sleep','wake','focus'
-  if ($q.hunger -ge 60 -and $canAskForFood -and -not $q.fruit -and -not $q.fdrag -and $cv.Visibility -ne 'Collapsed') {
-      $own = Get-SlimeFood; if ($own -ge 0 -and $q.workshop.Take($own)) { Spawn-Fruit $own } }
   if ($q.hunger -ge 60 -and $canAskForFood -and ($q.fr - $q.growlAt) -gt 18000) { $q.growlAt = $q.fr; $q.shake = 10 }   # o corpo reclama; a fala é do modelo
   # o desconto vai também para a mente: ela regrava o humor a cada segundo
   if ($q.hunger -ge 60) { $d = if ($q.hunger -ge 80) { -0.1 } else { -0.05 }; Send-SlimeMood $d; $q.mood = [FX]::Clamp($q.mood + $d, 0, 100) }

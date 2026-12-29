@@ -63,7 +63,7 @@ Check 'movimento reduzido preservado' ((Get-SlimeSleepSpot) -eq 550 -and $q.nest
 $ui=@{}
 $panel=New-SlimeRefugePanel $ui
 Update-SlimeRefugePanel $ui
-Check 'painel mostra os três cantos e experiência' ($ui.sites.Count -eq 3 -and $ui.sites[1].info.Text -match 'Descansos' -and $ui.sites[0].lamp.Content -eq 'Apagar luz')
+Check 'painel mostra os três cantos e experiência' ($ui.sites.Count -eq 3 -and $ui.sites[1].info.Text -match 'Descansos' -and -not $ui.sites[0].lamp -and -not $ui.sites[0].pillow)
 Check 'painel mostra contagem de lembranças' ($ui.memories.Content -match '24$')
 $change=$copy.LastChange()
 Check 'mudança baseada nos episódios 13 e 14' ($change -match '#14' -and $change -match '#13' -and $change -match 'Alcova' -and $change -match 'luz acesa' -and $change -match 'Jardim')

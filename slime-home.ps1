@@ -9,25 +9,19 @@ $slimeCropValue = @{ 4=.35; 5=.45; 6=.55; 7=.5; 8=1.0; 9=.5; 10=1.0; 11=1.0; 12=
 
 # Nas horas livres ninguém manda: cada objeto oferece algo, ele escolhe, vê no que deu e aprende. Repetir cansa.
 # brincar fica por último: o bônus de estudo cai na última da lista
-$slimeHomeActs = 'descansar','computador','bancada','horta','cama','janela','tapete','planta','brincar'
-# peso de cada capacidade: fome, sono, noite e chuva empurram, mas nada obriga
+$slimeHomeActs = 'descansar','computador','bancada','horta','cama','janela','tapete','planta','comer','cozinhar','brincar'
+# peso de cada capacidade: só o que ele aprendeu gostar; o resto diz apenas o que existe para fazer
 function Get-SlimeHomeWeights($taste,$facts=@{}) {
     $w=@{}
     foreach ($a in $slimeHomeActs) { $w[$a]=[math]::Exp(2.5*[double]$taste[$a]) }
-    $h=[double]$facts.hunger/100; $s=[double]$facts.sleepy/100
-    $w.cama*=1+6*$s*$s
-    if ($null -ne $facts.hour -and ($facts.hour -ge 23 -or $facts.hour -lt 7)) { $w.cama*=3 }
-    if ($facts.rain) { $w.janela*=1.5; $w.horta*=.5 }
-    if ($facts.stock -le 0) { $w.horta*=1+3*$h }
-    $w.comer=if ($facts.stock -gt 0) { 10*$h*$h } else { 0 }
-    $w.cozinhar=0
-    if ($facts.due) { if ($facts.next -eq 4) { $w.cozinhar=3 } elseif ($facts.next -eq 3) { $w.bancada*=3 } else { $w.horta*=3 } }
+    if ($facts.stock -le 0) { $w.comer=0 }
+    if (-not ($facts.due -and $facts.next -eq 4)) { $w.cozinhar=0 }
     $w
 }
 function Select-SlimeHomeActivity($taste, [string]$last, [double]$roll, [double]$study=0, $facts=@{}) {
+    if ($facts.sleepy -ge 100) { return 'cama' }   # reflexo, como piscar
     $weights=Get-SlimeHomeWeights $taste $facts
-    # brincar por último: o bônus de estudo cai nele
-    $names=@($slimeHomeActs | Where-Object { $_ -ne 'brincar' }) + 'comer','cozinhar','brincar'
+    $names=$slimeHomeActs   # brincar é o último: o bônus de estudo cai nele
     $w = @(foreach ($a in $names) { $weights[$a] * $(if ($a -eq $last) { .2 } else { 1 }) })
     if ($study -gt 0) { $w[-1]+=(($w | Measure-Object -Sum).Sum * [math]::Min(.8,$study)) }
     $at = $roll * ($w | Measure-Object -Sum).Sum
@@ -57,8 +51,12 @@ function Complete-SlimeHomeLeisure($view) {
         'cama' { [math]::Min(1.0,[math]::Max(0.0,($visit.sleepy-$q.sleepy)/60.0)) }
         'horta' { if ($q.workshop.Plot($visit.plot) -gt $visit.stage) { .6 } else { .1 } }
         'bancada' { if ($q.workshop.LabStage -ne $visit.stage) { .5 } else { .1 } }
-        'planta' { .5 }
-        default { .3 }
+        default {
+            # só o que sentiu mudar no corpo
+            $felt=($q.mood-$visit.mood)/20.0 + ($visit.hunger-$q.hunger + $visit.sleepy-$q.sleepy)/60.0
+            if ($mind -and $visit.x) { foreach ($k in 1,3,4) { $felt+=$visit.x[$k]-$mind.X[$k] } }
+            [math]::Max(-1.0,[math]::Min(1.0,$felt))
+        }
     }
     if ($null -eq $gain) { return }
     $taste=Read-SlimeHomeTaste ([string]$q.world.homeTaste)
@@ -70,7 +68,11 @@ function Start-SlimeHomeLeisure($view,[string]$name) {
     $view.found=$false
     $view.asked=$false
     $view.surprised=$false
-    $visit=@{name=$name; ticks=0; sleepy=$q.sleepy; tried=$false; discovered=$false}
+    $visit=@{name=$name; ticks=0; sleepy=$q.sleepy; hunger=$q.hunger; mood=$q.mood; tried=$false; discovered=$false; x=$(if ($mind) { $mind.X.Clone() })}
+    # o que cada objeto faz com o corpo ele não sabe; descobre pelo que sente depois
+    $body=@{ janela='ver'; tapete='cochilar'; planta='respirar'; descansar='cochilar' }[$name]
+    if ($mind -and $body) { $mind.Practice($body) }
+    if ($name -eq 'planta' -and $q.refuge) { $q.refuge.Refill() }
     if ($name -eq 'horta') {
         $visit.plot=[int]$view.spot.Substring(8)
         $visit.stage=$q.workshop.Plot($visit.plot)

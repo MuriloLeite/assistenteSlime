@@ -567,6 +567,8 @@ public sealed partial class SlimeMind {
     else if (kind == "split") Split();
     else if (kind == "join") Join();
   }
+  // O segundo Slime parte de outros traços: a mesma origem, seis mutações adiante.
+  public void Diverge() { for (int i=0;i<6;i++) Genome = Genome.Mutate(rg); }
   public void Split() {
     if (Child != null) return;
     Child = new SlimeChild { G=Genome.Mutate(rg), L=(double[])L.Clone(), Q=(double[])Q.Clone(),

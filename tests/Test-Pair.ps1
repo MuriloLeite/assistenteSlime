@@ -46,6 +46,9 @@ try {
     $slimeBodiesName="SlimeTeste$PID"; $slimeBodies=$null
     Write-SlimeBody 2 @(1, 10.0, 20.0, 3.0, 4.0, 22.0, 0)
     $seen=Read-SlimeBody 2
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
+    $found=$true; try { [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($slimeBodiesName).Dispose() } catch { $found=$false }
+    Check 'o outro ainda acha o espaço depois da limpeza de memória' $found
     Check 'um vê o corpo do outro' ($seen.x -eq 10 -and $seen.h -eq 20 -and $seen.vx -eq 3 -and $seen.monitor -eq 1)
     Start-Sleep -Milliseconds 400
     Check 'corpo parado há tempo não conta' ($null -eq (Read-SlimeBody 2))

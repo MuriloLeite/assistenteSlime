@@ -49,7 +49,9 @@ function Update-SlimeInvite {
 $slimeBodiesName='SlimeCorpos'; $slimeBodies=$null
 function Get-SlimeBodies {
     if (-not $script:slimeBodies) {
-        $script:slimeBodies=[IO.MemoryMappedFiles.MemoryMappedFile]::CreateOrOpen($slimeBodiesName,512).CreateViewAccessor()
+        # o arquivo fica guardado: sem ele o coletor de lixo apaga o nome e o outro cria uma memória só dele
+        $script:slimeBodiesFile=[IO.MemoryMappedFiles.MemoryMappedFile]::CreateOrOpen($slimeBodiesName,512)
+        $script:slimeBodies=$slimeBodiesFile.CreateViewAccessor()
     }
     $script:slimeBodies
 }

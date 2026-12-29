@@ -44,6 +44,90 @@ function Update-SlimeInvite {
     Add-SlimeMemory 'o outro me chamou para ir junto'
 }
 
+# ---- um corpo esbarra no outro
+# Cada um publica onde está em memória compartilhada; o primeiro calcula a batida e avisa o segundo.
+$slimeBodiesName='SlimeCorpos'; $slimeBodies=$null
+function Get-SlimeBodies {
+    if (-not $script:slimeBodies) {
+        $script:slimeBodies=[IO.MemoryMappedFiles.MemoryMappedFile]::CreateOrOpen($slimeBodiesName,512).CreateViewAccessor()
+    }
+    $script:slimeBodies
+}
+# slot 1 e 2: corpos. slot 3: empurrão para o segundo.
+function Write-SlimeSlot([int]$slot, [double[]]$values) {
+    $view=Get-SlimeBodies; $at=128*($slot-1)
+    for ($i=0; $i -lt $values.Count; $i++) { $view.Write([long]($at+8+8*$i), $values[$i]) }
+    $view.Write([long]$at, [double][datetime]::Now.Ticks)   # o carimbo por último
+}
+function Write-SlimeBody([int]$slot, $values) { Write-SlimeSlot $slot $values }
+function Read-SlimeSlot([int]$slot, [int]$count) {
+    $view=Get-SlimeBodies; $at=128*($slot-1)
+    $stamp=$view.ReadDouble([long]$at)
+    if ([datetime]::Now.Ticks - $stamp -gt 3000000) { return }
+    $stamp
+    for ($i=0; $i -lt $count; $i++) { $view.ReadDouble([long]($at+8+8*$i)) }
+}
+function Read-SlimeBody([int]$slot) {
+    $v=@(Read-SlimeSlot $slot 7)
+    if ($v.Count) { @{ monitor=$v[1]; x=$v[2]; h=$v[3]; vx=$v[4]; vh=$v[5]; r=$v[6]; held=$v[7] } }
+}
+
+# Choque de dois corpos redondos de mesmo peso; quem está na mão pesa como parede. $null: não encostam.
+function Get-SlimeBump($a, $b) {
+    $dx=$a.x-$b.x; $dh=$a.h-$b.h; $d=[math]::Sqrt($dx*$dx+$dh*$dh); $reach=$a.r+$b.r
+    if ($d -ge $reach) { return }
+    if ($d -lt 1) { $nx=1.0; $nh=0.0 } else { $nx=$dx/$d; $nh=$dh/$d }
+    $closing=-(($a.vx-$b.vx)*$nx + ($a.vh-$b.vh)*$nh)
+    $force=[math]::Max(0.0, $closing)
+    $free=[int](-not $a.held) + [int](-not $b.held)
+    $j=if ($free) { 1.75*$force/$free } else { 0 }
+    $push=($reach-$d)/[math]::Max(1,$free)
+    $out=@{ force=$force; x=($a.x+$b.x)/2; h=($a.h+$b.h)/2 }
+    foreach ($side in @(@('a',$a,1),@('b',$b,-1))) {
+        $body=$side[1]; $k=$side[2]*$(if ($body.held) { 0 } else { 1 })
+        $out[$side[0]]=@{ vx=$body.vx+$k*$j*$nx; vh=$body.vh+$k*$j*$nh; dx=$k*$push*$nx }
+    }
+    $out
+}
+
+# O efeito no meu corpo: batida forte me joga; encostão só me afasta.
+function Step-SlimeHit($mine, [double]$force) {
+    if ($q.drag -or $q.st -in 'blend','toy','wall','peel','ceil','portal','passar','entrar','morph') { return }
+    if ($force -lt 3) { $q.x=[FX]::Clamp($q.x+$mine.dx*.3, $minX, $maxX); if ($force -gt .5) { $q.wob=.5 }; return }
+    $q.vx=[FX]::Clamp($mine.vx, -18, 18); $q.vh=[FX]::Clamp($mine.vh, -14, 14)
+    if ($q.h -lt 2) { $q.vh=[math]::Max($q.vh, 2 + $force*.3) }   # no chão, sai do chão
+    $q.x=[FX]::Clamp($q.x+$mine.dx, $minX, $maxX)
+    Set-State 'fall'
+    $q.wob=[math]::Min(1.25, .5+$force/16); if ($force -ge 8) { $q.shake=8 }
+}
+
+$slimeBumpState=@{ x=0.0; h=0.0; frame=0; push=0.0 }
+# Chamada a cada quadro.
+function Update-SlimeBump {
+    $me=1+[int][bool]$env:MASCOTE_PERFIL; $last=$slimeBumpState
+    $vx=$q.x-$last.x; $vh=$q.h-$last.h; $last.x=$q.x; $last.h=$q.h
+    if ([math]::Abs($vx) -gt 60 -or [math]::Abs($vh) -gt 60) { $vx=0; $vh=0 }   # pulou de tela, não voou
+    $monitor=[double]("$($q.monitorName)" -replace '\D','' -replace '^$','0')
+    Write-SlimeBody $me @($monitor, $q.x, $q.h, $vx, $vh, (12*$S), [int][bool]$q.drag)
+    if ($me -eq 2) {
+        $p=@(Read-SlimeSlot 3 4)
+        if ($p.Count -and $p[0] -ne $last.push) { $last.push=$p[0]; Step-SlimeHit @{ vx=$p[1]; vh=$p[2]; dx=$p[3] } $p[4] }
+        return
+    }
+    if ($last.frame -gt 0) { $last.frame-- }
+    $other=Read-SlimeBody 2
+    if (-not $other -or $other.monitor -ne $monitor) { return }
+    $hit=Get-SlimeBump @{ x=$q.x; h=$q.h; vx=$vx; vh=$vh; r=12*$S; held=[int][bool]$q.drag } $other
+    if (-not $hit -or $last.frame) { return }
+    $last.frame=$(if ($hit.force -ge 3) { 18 } else { 3 })
+    Write-SlimeSlot 3 @($hit.b.vx, $hit.b.vh, $hit.b.dx, $hit.force)
+    Step-SlimeHit $hit.a $hit.force
+    if ($hit.force -ge 3) {
+        Ring $hit.x ($gy0-$hit.h-10*$S) '#FFFFFF' 80 .5
+        if (Get-Command Add-SlimeMemory -ErrorAction SilentlyContinue) { Add-SlimeMemory 'bati no outro' }
+    }
+}
+
 function Test-SlimeParentAlive([int]$id) {
     try { -not [Diagnostics.Process]::GetProcessById($id).HasExited } catch { $false }
 }

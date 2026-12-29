@@ -32,6 +32,33 @@ try {
     Check 'e pode recusar' (-not (Receive-SlimeInvite 0.0))
     $env:MASCOTE_PERFIL=$null
 
+    $b={ param($x,$h,$vx,$vh,$held=0) @{ x=$x; h=$h; vx=$vx; vh=$vh; r=20.0; held=$held } }
+    Check 'longe não batem' ($null -eq (Get-SlimeBump (& $b 0 0 5 0) (& $b 100 0 -5 0)))
+    $hit=Get-SlimeBump (& $b 0 0 8 0) (& $b 30 0 -8 0)
+    Check 'de frente, cada um volta' ($hit.a.vx -lt 0 -and $hit.b.vx -gt 0 -and $hit.force -ge 10)
+    $hit=Get-SlimeBump (& $b 0 0 10 0 1) (& $b 30 0 0 0)
+    Check 'o que está na mão empurra e não é empurrado' ($hit.a.vx -eq 10 -and $hit.b.vx -gt 10)
+    $hit=Get-SlimeBump (& $b 0 30 0 -9) (& $b 0 0 0 0)
+    Check 'cair em cima quica para o alto' ($hit.a.vh -gt 0 -and $hit.b.vh -lt 0)
+    $hit=Get-SlimeBump (& $b 0 0 0 0) (& $b 30 0 0 0)
+    Check 'encostados parados só se afastam' ($hit.force -eq 0 -and $hit.a.dx -lt 0 -and $hit.b.dx -gt 0)
+
+    $slimeBodiesName="SlimeTeste$PID"; $slimeBodies=$null
+    Write-SlimeBody 2 @(1, 10.0, 20.0, 3.0, 4.0, 22.0, 0)
+    $seen=Read-SlimeBody 2
+    Check 'um vê o corpo do outro' ($seen.x -eq 10 -and $seen.h -eq 20 -and $seen.vx -eq 3 -and $seen.monitor -eq 1)
+    Start-Sleep -Milliseconds 400
+    Check 'corpo parado há tempo não conta' ($null -eq (Read-SlimeBody 2))
+
+    Add-Type 'public static class FX { public static double Clamp(double v,double a,double b){ return v<a?a:v>b?b:v; } }'
+    function Set-State($new) { $q.st=$new }
+    function Ring {}
+    $S=2.0; $gy0=900.0; $minX=40.0; $maxX=1500.0; $q=@{ st='hop'; x=500.0; h=0.0; drag=$false; monitorName='\\.\DISPLAY1'; wob=0.0; shake=0; vx=0.0; vh=0.0 }
+    $slimeBumpState.x=488.0; $slimeBumpState.h=0.0
+    Write-SlimeBody 2 @(1, 530.0, 0.0, -10.0, 0.0, 24.0, 0)
+    Update-SlimeBump
+    Check 'na batida ele sai voando para trás e avisa o outro' ($q.st -eq 'fall' -and $q.vx -lt 0 -and $q.vh -gt 0 -and @(Read-SlimeSlot 3 4)[1] -gt 0)
+
     Check 'sabe se o primeiro está aberto' (Test-SlimeParentAlive $PID)
     $done=Start-Process cmd.exe '/c exit' -WindowStyle Hidden -PassThru; $done.WaitForExit()
     Check 'e quando já fechou' (-not (Test-SlimeParentAlive $done.Id))

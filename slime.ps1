@@ -1098,6 +1098,7 @@ $timer.Add_Tick({ try {
       return
   }
   $q.fr++; $q.t++; $fr = $q.fr
+  if (-not $simMode -and -not $forceMode) { try { Update-SlimeBump } catch { Log-Err 'Update-SlimeBump' $_ } }
   # --- entradas
   $pt=[W+PT]::new(); [void][W]::GetCursorPos([ref]$pt)
   $m = $win.PointFromScreen([Windows.Point]::new($pt.X,$pt.Y)); $mx = $m.X; $my = $m.Y

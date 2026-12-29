@@ -178,6 +178,7 @@ function Get-SlimeSharedSettings([string]$file) {
     $sv=@{}
     try { $sv=ConvertFrom-SlimeState ([IO.File]::ReadAllText($file)) } catch {}
     $s=@{ manualQuiet=($sv.manualQuiet -ne '0'); privacidade=$(if ($sv.privacidade) { [string]$sv.privacidade } else { 'fechado' }) }
+    if ($sv.ContainsKey('dormindo')) { $s.dormindo=$sv.dormindo -eq '1' }
     foreach ($k in 'internet','claude','weather','lerTela','observeWindow','observeTyping','observeCopy','observeDownloads') { $s[$k]=$sv[$k] -eq '1' }
     $s
 }
@@ -198,8 +199,12 @@ function Sync-SlimeCompanion {
     foreach ($k in @($s.Keys)) {
         if ($q[$k] -eq $s[$k]) { continue }
         $q[$k]=$s[$k]
+        if ($k -eq 'dormindo') { Set-SlimeBrainSleep $s[$k] }
         if ($k -in 'privacidade','internet','claude' -and $brain -and $brain.channel) { Send-Brain @{ tipo='ajuste'; chave=$k; valor=$s[$k] } }
     }
-    foreach ($line in @(Get-SlimeChatNew $chatSeen)) { $script:chatSeen=$line.ticks; Send-SlimeTalk $line.text 'local' }
+    foreach ($line in @(Get-SlimeChatNew $chatSeen)) {
+        $script:chatSeen=$line.ticks
+        if ($line.who -eq 'Comando') { Invoke-SlimeCommand $line.text } else { Send-SlimeTalk $line.text 'local' }
+    }
     Update-Silence
 }

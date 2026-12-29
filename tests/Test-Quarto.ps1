@@ -158,6 +158,8 @@ $q=@{ world=@{ quarto='' }; reducedMotion=$false }
 Check 'json ruim não derruba a casa' ($null -eq (New-SlimeQuarto '{'))
 $two=New-SlimeQuarto '[{"nome":"brasa","artigo":"a","aparencia":["vermelho"],"efeitos":["nada","queimou","queimou","queimou"]},{"nome":"x","artigo":"o","aparencia":["azul"],"efeitos":["voou","nada","nada","nada"]}]'
 Check 'objeto com efeito desconhecido é ignorado, os outros entram' ($two.Count -eq 1)
+$main=Get-Content "$root/slime.ps1" -Raw
+Check 'o quarto nasce depois da mente' ($main.IndexOf('$null=Get-SlimeQuarto') -gt $main.IndexOf("`nInitialize-SlimeMind"))
 $real=Get-SlimeQuarto
 Check 'o arquivo tem os dez e os quatro sem nome conhecido' ($real.Count -eq 14)
 $q.quarto=$two

@@ -758,11 +758,10 @@ function Invoke-SlimeBrainCommand([string]$text) {
         '^o que voc[eê] sabe de mim\??$' { 'listar' } '^isso est[aá] errado$' { 'errado' } '^esquece isso$' { 'esquece' }
         '^n[aã]o guarda isso$' { 'nao_guarda' } '^o que saiu\??$' { 'saiu' } '^quanto gastei\??$' { 'gasto' }
     }
-    # sem banco do cérebro, `memorias limpar` é só o comando antigo
-    if ($t -match '^mem[oó]rias\s+limpar(\s+sim)?$' -and $brain.channel) {
+    if ($t -match '^mem[oó]rias\s+limpar(\s+sim)?$') {
         if (-not $Matches[1]) { Say 'Apaga o que aprendi sobre você, inclusive cópias. Confirme com: memorias limpar sim' 400 1; return $true }
         if ($brain.score) { $brain.score.Close() }
-        Send-Brain @{ tipo='memoria'; que='limpar' }
+        if ($brain.channel) { Send-Brain @{ tipo='memoria'; que='limpar' } }
         Run-Cmd 'memorias limpar agora'
         Clear-SlimeChat
         if ($slimeLogFile) { try { [IO.File]::Delete($slimeLogFile) } catch {} }
@@ -776,7 +775,7 @@ function Invoke-SlimeBrainCommand([string]$text) {
     if ($t -match '^\?\s*(.+)$') { Send-SlimeTalk $Matches[1]; return $true }
     if ($t -match '^local\s+(.+)$') { Send-SlimeTalk $Matches[1] 'local'; return $true }
     if ($t.Contains('?') -or $t -match '^(?:lembre que|lembra que|guarde que|memorize que)\s+') { Send-SlimeTalk $t; return $true }
-    if ($t -match '^dorme$') { Set-SlimeBrainSleep $true; Say 'Cérebro dormindo. O corpo continua.' 240; return $true }
-    if ($t -match '^acorda$') { Set-SlimeBrainSleep $false; Say 'Acordado.' 240; return $true }
+    if ($t -match '^dorme$') { Set-SlimeBrainSleep $true; Save-State; Say 'Cérebro dormindo. O corpo continua.' 240; return $true }
+    if ($t -match '^acorda$') { Set-SlimeBrainSleep $false; Save-State; Say 'Acordado.' 240; return $true }
     $false
 }

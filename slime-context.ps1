@@ -205,12 +205,22 @@ function Step-SlimePlan([datetime]$now) {
     if ($now -lt $context.wait -or $q.st -ne 'idle' -or $q.h -ge 2) { return }
     $step = $context.plan[0]
     Complete-SlimeDoing $now   # o corpo está parado: o que fazia acabou
-    $before=@{ act=$step; at=$now; hunger=$q.hunger; sleepy=$q.sleepy; mood=$q.mood }
+    $before=@{ act=$step; at=$now; hunger=$q.hunger; sleepy=$q.sleepy; mood=$q.mood; x=$(if ($mind) { $mind.X.Clone() }) }
     if (Invoke-SlimeStep $step $now) {
         $context.doing=$before
         $context.plan = @($context.plan | Select-Object -Skip 1)
         Add-SlimeMemory $slimeDid[$step]
     }
+}
+
+# o que a mente faz sozinha entra na mesma conta, com o mesmo nome de passo
+function Start-SlimeMindAct([string]$state, [datetime]$now) {
+    $name=@($slimeSteps.Keys | Where-Object { $slimeSteps[$_] -eq $state })[0]
+    if ($name) { Start-SlimeDoing $name $now }
+}
+# ato curto: oito segundos depois, parado, já dá para medir
+function Finish-SlimeDoingIfOver([datetime]$now) {
+    if ($context.doing -and -not $context.plan.Count -and $q.st -eq 'idle' -and ($now - $context.doing.at).TotalSeconds -ge 8) { Complete-SlimeDoing $now }
 }
 
 # ---- vontade própria, movida por necessidade: limitado ao corpo, ele precisa ir até as coisas
@@ -473,6 +483,7 @@ function Update-SlimeContext {
     }
     Watch-SlimeOther $now
     Update-SlimeGround $now
+    Finish-SlimeDoingIfOver $now
     if ($context.hiddenAt) {
         $minutes = ($now - $context.hiddenAt).TotalMinutes; $context.hiddenAt = $null
         # escondido, ele não via a pessoa: esse tempo não é ausência dela
@@ -587,7 +598,7 @@ function Update-SlimeGround([datetime]$now) {
     $context.groundAt=$now.AddMinutes(1)
     $g=Get-SlimeGround (Get-SlimePlace $q.x $minX $maxX); if (-not $g) { return }
     $e=$slimeGrounds[$g]
-    if ($e.sleepy) { $q.sleepy=[math]::Max(0,[math]::Min(100,$q.sleepy+$e.sleepy)) }
+    if ($e.sleepy) { Add-SlimeSleepy $e.sleepy }
     if ($e.mood) { Mood $e.mood }
     if ($e.bored) { $mind.X[3]=[math]::Max(0,[math]::Min(1,$mind.X[3]+$e.bored)) }
 }

@@ -125,8 +125,10 @@ public sealed class SlimeWorkshop {
         return "laboratorio";
     }
 
-    public void Put(int index) {
-        if (index>=0 && index<Foods && stock[index]<Capacity) stock[index]++;
+    public bool Put(int index) {
+        if (index<0 || index>=Foods || stock[index]>=Capacity) return false;
+        stock[index]++;
+        return true;
     }
 
     public bool Take(int index) {

@@ -15,7 +15,10 @@ try {
     Check 'guarda quem disse e o que, em uma linha' ($lines.Count -eq 3 -and $lines[0].who -eq 'Você' -and $lines[0].text -eq 'oi os dois agora')
     $new=@(Get-SlimeChatNew $since)
     Check 'o segundo só responde o que você falou' ($new.Count -eq 1 -and $new[0].text -eq 'oi os dois agora')
-    Check 'e uma vez só' (@(Get-SlimeChatNew $new[0].ticks).Count -eq 0)
+    Add-SlimeChatLine 'Comando' 'computador off'
+    Check 'e repete os ajustes, não o resto' ((@(Get-SlimeChatNew $since | ForEach-Object { $_.text }) -join '|') -eq 'oi os dois agora|computador off')
+    $new=@(Get-SlimeChatNew $since)
+    Check 'e uma vez só' (@(Get-SlimeChatNew $new[-1].ticks).Count -eq 0)
     foreach ($n in 1..230) { Add-SlimeChatLine 'Você' "linha $n" }
     Check 'a conversa não cresce sem fim' (@(Read-SlimeChat).Count -le 200)
     Clear-SlimeChat

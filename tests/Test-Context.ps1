@@ -225,6 +225,15 @@ Check 'sabe o nome do que está usando' ((Get-SlimeWorn) -join ' ' -eq 'chapeu_a
 [void](Invoke-SlimeStep 'chapeu_palha' ([datetime]::Now)); [void](Invoke-SlimeStep 'cor_verde' ([datetime]::Now))
 Check 'troca por vontade própria' ($q.hatChoice -eq 5 -and $q.hue -eq 0 -and $q.baseHue -eq 0 -and $slimeDid.ContainsKey('chapeu_palha'))
 
+# ---- o que faz na tela vira aprendizado, venha de onde vier
+$mind=[pscustomobject]@{ Seed=7; X=[double[]](0,0,0,.6,.5,.2,.1); S=.2 }; $mind | Add-Member -MemberType ScriptMethod -Name Practice -Value {}; Reset-Body; $context.doing=$null; $sent=$null
+$context.plan=@('olhar'); $context.planUntil=[datetime]::Now.AddMinutes(5); $context.wait=[datetime]::MinValue; $context.origin='will'; $q.fixed=$false; $q.h=0
+Step-SlimePlan ([datetime]::Now); $mind.X[3]=.1; $mind.X[4]=.9; $q.st='idle'; Complete-SlimeDoing ([datetime]::Now)
+Check 'um passo do modelo leva tédio e curiosidade' ($sent.acao -eq 'olhar' -and $sent.tedio -eq -50 -and $sent.curiosidade -eq 40)
+$sent=$null; Start-SlimeMindAct 'wave' ([datetime]::Now.AddSeconds(-20)); $q.st='idle'; Finish-SlimeDoingIfOver ([datetime]::Now)
+Check 'um ato da mente também' ($sent.acao -eq 'acenar')
+$mind=$null
+
 # ---- cada vida reage do seu jeito à comida e ao chão
 $mind=[pscustomobject]@{ Seed=7; X=[double[]]::new(7) }
 $a=Get-SlimeFoodSecret 4; Check 'a mesma comida faz sempre o mesmo nele' ("$(Get-SlimeFoodSecret 4 | Out-String)" -eq "$($a | Out-String)")
@@ -248,7 +257,7 @@ Check 'leva a diferença que ele sentiu' ($sent.fome -eq -10 -and $sent.sono -eq
 $sent=$null; Complete-SlimeDoing ([datetime]::Now)
 Check 'cada ação conta uma vez' (-not $sent)
 # dentro de casa o modelo também escolhe
-$script:homeView=@{ free='descansar'; freeUntil=[datetime]::MinValue }; $q.workshop=$null; $sent=$null; $context.homeThink=[datetime]::MinValue
+$script:homeView=@{ free='descansar'; freeUntil=[datetime]::MinValue }; $q.workshop=$null; $sent=$null; $context.homeThink=[datetime]::MinValue; $context.asked=$null
 $cv.Visibility='Collapsed'; Update-SlimeHomeThought ([datetime]::Now)
 Check 'em casa, pergunta ao modelo com o que há lá' ($sent.tipo -eq 'espontaneo' -and 'janela' -in $sent.estado.atividades -and 'comer' -notin $sent.estado.atividades)
 Receive-SlimeImpulse ([pscustomobject]@{ passos=@('casa:janela'); vontade='olhar'; fala='' })

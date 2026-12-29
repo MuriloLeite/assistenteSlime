@@ -288,21 +288,29 @@ function Get-SlimeHomeX([string]$spot) {
 
 function Step-SlimeMealHunger([int]$fruit,[bool]$shared) {
     if ($slimeCropValue.ContainsKey($fruit)) { $q.hunger=$q.hunger*(1 - $slimeCropValue[$fruit]*$(if ($shared) { .5 } else { 1 })) }
-    elseif ($mind -and $q.routine) { $q.hunger=$q.routine.Eat($mind,$fruit,$q.hunger,$shared) }
+    elseif ($mind -and $q.routine) {
+        $f=if ($null -ne $mind.Seed) { Get-SlimeFoodSecret $fruit } else { @{ sleepy=0; bored=0 } }
+        $q.hunger=$q.routine.Eat($mind,$fruit,$q.hunger,$shared,$f.sleepy/100.0,$f.bored); $q.sleepy=100.0*$mind.S
+        Complete-SlimeFoodSecret $fruit $true; return
+    }
     else { $q.hunger=0 }
     Complete-SlimeFoodSecret $fruit
+}
+# o sono vem da mente: somar só em $q.sleepy se perde no segundo seguinte
+function Add-SlimeSleepy([double]$delta) {
+    if ($mind -and $null -ne $mind.S) { $mind.S=[math]::Max(0,[math]::Min(1,$mind.S+$delta/100)); $q.sleepy=100.0*$mind.S }
+    else { $q.sleepy=[math]::Max(0,[math]::Min(100,$q.sleepy+$delta)) }
 }
 # O que cada comida faz além de matar a fome é sorteado por vida: nem ele nem nós sabemos antes.
 function Get-SlimeFoodSecret([int]$fruit) {
     $r=[Random]::new([int](([long]$mind.Seed*31 + $fruit) % 1000003)); [void]$r.Next()
     @{ sleepy=(-15,0,15)[$r.Next(3)]; mood=(-8,0,8)[$r.Next(3)]; bored=(-.15,0,.15)[$r.Next(3)] }
 }
-function Complete-SlimeFoodSecret([int]$fruit) {
+function Complete-SlimeFoodSecret([int]$fruit,[bool]$applied=$false) {
     if (-not $mind -or $null -eq $mind.Seed) { return }
     $f=Get-SlimeFoodSecret $fruit
-    $q.sleepy=[math]::Max(0,[math]::Min(100,$q.sleepy+$f.sleepy))
+    if (-not $applied) { Add-SlimeSleepy $f.sleepy; $mind.X[3]=[math]::Max(0,[math]::Min(1,$mind.X[3]+$f.bored)) }
     if ($f.mood) { Mood $f.mood }
-    $mind.X[3]=[math]::Max(0,[math]::Min(1,$mind.X[3]+$f.bored))
     $felt=@($(if ($f.sleepy -gt 0) { 'fiquei com sono' } elseif ($f.sleepy) { 'o sono passou' })
             $(if ($f.mood -gt 0) { 'me senti bem' } elseif ($f.mood) { 'me senti mal' })
             $(if ($f.bored -gt 0) { 'fiquei mole de tédio' } elseif ($f.bored) { 'fiquei animado' })) | Where-Object { $_ }
@@ -312,9 +320,10 @@ function Complete-SlimeFoodSecret([int]$fruit) {
 # Comeu uma fruta da despensa.
 function Complete-SlimeHomeMeal([int]$fruit) {
     if (-not $q.workshop.Take($fruit)) { return }
-    $hungry=$q.hunger
+    $hungry=$q.hunger; $slept=$q.sleepy; $moodWas=$q.mood; $bored=$(if ($mind -and $mind.X) { $mind.X[3] })
     Step-SlimeMealHunger $fruit $false
-    if ($brain.channel) { Send-Brain @{ tipo='efeito'; acao='casa:comer'; fome=[int]($q.hunger-$hungry) } }
+    if ($brain.channel) { Send-Brain @{ tipo='efeito'; acao='casa:comer'; fome=[int]($q.hunger-$hungry); sono=[int]($q.sleepy-$slept); humor=[int]($q.mood-$moodWas)
+                                         tedio=[int]$(if ($null -ne $bored) { 100*($mind.X[3]-$bored) }) } }
     $q.fedAt=[DateTime]::Now.AddMinutes(-3*$q.hunger)
     $q.fruitMemory[$fruit]++
     if ($homeLog) { $homeLog.meals[$fruit]++ }
@@ -335,7 +344,8 @@ function Receive-SlimeGift {
     try { $lines=[IO.File]::ReadAllLines($slimeGiftIn); [IO.File]::Delete($slimeGiftIn) } catch { return }
     foreach ($line in $lines) {
         if ($line -notmatch '^\d{1,2}$' -or [int]$line -ge $slimeFruitNames.Count) { continue }
-        $q.workshop.Put([int]$line)
+        # geladeira cheia: o presente espera na porta
+        if (-not $q.workshop.Put([int]$line)) { try { [IO.File]::AppendAllText($slimeGiftIn,"$line`r`n") } catch {}; continue }
         if (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue) { Add-SlimeEpisode "apareceu $($slimeFruitNames[[int]$line]) na minha despensa, veio do outro" }
     }
 }
@@ -696,6 +706,7 @@ function Update-SlimeHomeThought([datetime]$now) {
     $state=@{ fato='atravessei a porta e estou do outro lado'; corpo=(Get-SlimeSelf); humor_de_0_a_100=[int]$q.mood; fome_de_0_a_100=[int]$q.hunger
               personalidade=@(if ($mind) { $mind.Traits() }); memoria=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) $now)
               atividades=@($slimeHomeActs | Where-Object { $weights[$_] -gt 0 }) }
+    $context.asked=$now   # sem isto a resposta é descartada como pedido antigo
     Send-Brain @{ tipo='espontaneo'; estado=$state; falas=@() }
 }
 function Receive-SlimeHomeChoice([string]$step, [string]$why) {

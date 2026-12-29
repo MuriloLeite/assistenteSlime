@@ -286,6 +286,8 @@ Check 'volta a examinar cantos antigos' ($day.Visits(2) -gt $visitsBefore)
 $snapshot=$day.Save()
 $day=[SlimeRoutine]::Load($shelter,$snapshot)
 Check 'custo e curiosidade sobrevivem à recarga' ($snapshot -ceq $day.Save() -and $day.Exertion -gt 0 -and $day.Discovery(1) -gt 0)
+$body.S=.5; [void]$day.Eat($body,0,80,$true,.15,0)
+Check 'o que a comida faz no sono entra na refeição que ele mede' ([math]::Abs($body.S-.65) -lt .001 -and [math]::Abs($body.X[2]-.65) -lt .001)
 $body.X[1]=.60
 $half=$day.Eat($body,0,80,$true)
 Check 'fruta dividida não vira observação de porção inteira' ($half -gt 40 -and $day.Meals -eq 0 -and $day.Exertion -eq 0)

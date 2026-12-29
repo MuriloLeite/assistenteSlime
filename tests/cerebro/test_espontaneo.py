@@ -20,6 +20,13 @@ def respostas(*textos):
 
 
 class Espontaneo(unittest.TestCase):
+    def test_dormindo_nao_pensa_e_em_casa_so_com_o_que_ha_la(self):
+        pode = espontaneo.pode
+        self.assertTrue(pode({'dormindo': False, 'escondido': False}, {}))
+        self.assertTrue(pode({'dormindo': False, 'escondido': True}, {'atividades': ['janela']}))
+        self.assertFalse(pode({'dormindo': False, 'escondido': True}, {}))
+        self.assertFalse(pode({'dormindo': True, 'escondido': False}, {}))
+
     def test_sem_assunto_nao_chama_modelo(self):
         for estado in ({}, {'fato': 'nada de novo; momento livre', 'memoria': ['já contei']}):
             self.assertEqual(espontaneo.pensar(estado, [], respostas()), ('', []))

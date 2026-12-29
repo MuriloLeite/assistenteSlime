@@ -111,6 +111,11 @@ def escrever(estado, anteriores, modelo=modelo):
     return fala
 
 
+def pode(chaves, estado):
+    """Escondido é como ele fica em casa: lá só pensa se veio o que há para fazer."""
+    return not chaves['dormindo'] and (not chaves['escondido'] or bool(estado.get('atividades')))
+
+
 def pensar(estado, anteriores, modelo=modelo, sorte=random.random, efeitos=None, motivo=None):
     """Devolve (fala, passos). Primeiro ele decide; só quando quer falar é que escreve a frase."""
     fato = str(estado.get('fato') or '').strip().casefold()

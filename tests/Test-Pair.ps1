@@ -75,6 +75,8 @@ try {
 
     Set-Content "$from\estado.txt" "version=1`r`nmanualQuiet=1`r`ninternet=1`r`nclaude=0`r`nprivacidade=aberto`r`nlerTela=1`r`nobserveCopy=1"
     $s=Get-SlimeSharedSettings "$from\estado.txt"
+    Add-Content "$from\estado.txt" "dormindo=1"; Check 'inclusive dormir' ((Get-SlimeSharedSettings "$from\estado.txt").dormindo)
+    $s=Get-SlimeSharedSettings "$from\estado.txt"
     Check 'obedece aos ajustes do primeiro' ($s.manualQuiet -and $s.internet -and -not $s.claude -and $s.privacidade -eq 'aberto' -and $s.lerTela -and $s.observeCopy -and -not $s.observeTyping)
     $s=Get-SlimeSharedSettings "$work\nada.txt"
     Check 'sem conseguir ler, tudo fechado' ($s.manualQuiet -and -not $s.internet -and -not $s.claude -and $s.privacidade -eq 'fechado' -and -not $s.lerTela)

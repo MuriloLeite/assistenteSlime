@@ -266,6 +266,7 @@ function Invoke-SlimeWill {
     $script:mindAct = $q.st
     $script:mindDecision=$dispatchId
     $started=$q.st -eq $act
+    if ($started -and (Get-Command Start-SlimeMindAct -ErrorAction SilentlyContinue)) { Start-SlimeMindAct $act ([datetime]::Now) }
     if ($act -eq 'hop') {
         $q.dir = if ((($mind.Target + 0.5)*$sw/16.0) -ge $q.x) { 1 } else { -1 }
         if ($mind.PhysicalHops -and -not (Start-SlimeTrip)) { $started=$false; $mind.CancelEffect(); Set-State 'idle' }
@@ -547,16 +548,23 @@ function Invoke-SlimeMindCommand([string]$text) {
     if ($t -match '^c[eé]rebro$') { Open-SlimeBrainWindow; return $true }
     if ($t -match '^(placar\s+instinto|instinto)$') { Open-SlimeText 'Placar do instinto' (Get-SlimeInstinctText); return $true }
     if ($t -match '^(o\s+que\s+(voc[eê]\s+)?)?aprendeu\s*\??$') { Open-SlimeText 'O que aprendi' (Get-SlimeLearnedText); return $true }
-    if ($t -match '^esquecer$') { Reset-SlimeRoutine; Reset-SlimeSleepMemory; $mind.Unlearn(); Reset-SlimeInstinct; Save-SlimeMind; Say 'Esqueci o que tinha aprendido.' 240; return $true }
+    if ($t -match '^esquecer( sim)?$') {
+        if ($Matches[1]) { Reset-SlimeRoutine; Reset-SlimeSleepMemory; $mind.Unlearn(); Reset-SlimeInstinct; Save-SlimeMind; Say 'Esqueci o que tinha aprendido.' 240 }
+        else { Say 'Apaga tudo o que aprendi a fazer. Confirme com: esquecer sim' 400 1 }
+        return $true
+    }
     if ($t -match '^por\s*qu[eê]\s*\??$') { Say (Get-SlimeWhy) 360; return $true }
     if ($t -match '^di[aá]rio$') { Open-SlimeText 'Diário do Slime' (Get-SlimeDiaryText); return $true }
     if ($t -match '^mente$') { Open-SlimeText 'Mente do Slime' (Get-SlimeMindText); return $true }
-    if ($t -match '^memorias\s+limpar(?:\s+agora)?$') {
+    if ($t -match '^mem[oó]rias\s+limpar\s+agora$') {
         [IO.File]::Delete($mindFile); [IO.File]::Delete($diaryFile)
         if ([IO.Directory]::Exists($copyFolder)) { [IO.Directory]::GetFiles($copyFolder,'*.txt') | ForEach-Object { [IO.File]::Delete($_) } }
         if ([IO.Directory]::Exists($momentFolder)) { [IO.Directory]::Delete($momentFolder, $true) }
         Reset-SlimeRoutine
         Reset-SlimeSleepMemory
+        if (Get-Command Clear-SlimeNotebook -ErrorAction SilentlyContinue) { Clear-SlimeNotebook }
+        if ($q.world) { $q.world.quarto=''; $q.world.homeTaste='' }
+        $q.quarto=$null
         $script:mind = New-SlimeMind; $mindSkins.Clear(); $script:mindAct = ''
         if ($q.workshop) { $q.workshop=[SlimeWorkshop]::new($mind.Seed) }
         if ($q.worldWindow) { Refresh-World }

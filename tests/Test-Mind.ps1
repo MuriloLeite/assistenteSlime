@@ -362,7 +362,7 @@ try {
     $text = Get-SlimeLearnedText
     Check 'o que aprendeu descreve em português' ($text -match 'dançar: costuma agradar' -and $text -match 'dá errado durante reunião' -and $text -match 'Dias úteis, você costuma estar aqui: 09:00-12:00') "`n$text"
     Check 'mente e o que aprendeu juntos' ((Get-SlimeMindText) -match 'fase: (jovem|adulto|veterano)')
-    Check 'esquecer apaga o aprendido' ((Invoke-SlimeMindCommand 'esquecer') -and (Get-SlimeLearnedText) -match 'nada firme')
+    Check 'esquecer apaga o aprendido' ((Invoke-SlimeMindCommand 'esquecer sim') -and (Get-SlimeLearnedText) -match 'nada firme')
     Check 'esquecer zera rede e placar' (-not $instinct.HasModel -and -not (Test-Path $gateFile) -and -not (Test-Path $instinctFile))
     $momentFolder=Join-Path $work 'momentos-teste'
     function Get-SlimeContext { [SlimeContext]::new() }
@@ -421,7 +421,11 @@ try {
     $cv.Visibility='Visible'
     $brain=$null
     Send-SlimeState 'idle' 'startle'; Send-SlimeState 'idle' 'eat'
-    Check 'memorias limpar segue para o comando original' (-not (Invoke-SlimeMindCommand 'memorias limpar') -and -not (Test-Path "$work\vida.txt") -and -not (Test-Path "$work\diario.txt"))
+    [void](Invoke-SlimeMindCommand 'memorias limpar'); [void](Invoke-SlimeMindCommand 'memorias limpar sim')
+    Check 'sem a confirmação, a vida fica' ((Test-Path "$work\vida.txt") -or (Test-Path "$work\diario.txt"))
+    $q.world=@{ quarto='x'; homeTaste='janela=3' }
+    Check 'memorias limpar agora apaga a vida' (-not (Invoke-SlimeMindCommand 'memorias limpar agora') -and -not (Test-Path "$work\vida.txt") -and -not (Test-Path "$work\diario.txt"))
+    Check 'e a vida nova não herda caderno nem gosto' (-not $q.world.quarto -and -not $q.world.homeTaste)
     [IO.File]::WriteAllText("$work\vida.txt", 'quebrado')
     Initialize-SlimeMind
     Check 'corrompido é renomeado e recriado' (@(Get-ChildItem $work -Filter 'vida.corrompida-*').Count -eq 1 -and [SlimeMind]::Parse([IO.File]::ReadAllText("$work\vida.txt")))

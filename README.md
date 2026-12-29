@@ -18,7 +18,7 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 |---|---|
 | `slime.ps1` | programa principal: estados, comandos e bandeja |
 | `slime-gel.ps1` | física gelatinosa, manchas, gotas e a prensa de gelatina |
-| `slime-twin.ps1` | segundo Slime (divisão em dois) e a interação entre eles |
+| `slime-pair.ps1` | o segundo Slime e a relação entre os dois |
 | `cerebro/arquivos.py` | pastas autorizadas para a delegação |
 | `slime-audio.ps1` | reação ao volume e ao mudo do Windows (só lê o volume mestre; não ouve nem grava áudio) |
 | `slime-play.ps1` | pousos, brincadeiras, sons e liquidificador |
@@ -56,7 +56,7 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 **Quarto que surpreende.** Sentado à mesa, ele pega um objeto, diz o que acha que vai acontecer, experimenta e aprende; os objetos ficam em `slime-quarto.json`. `caderno` mostra os acertos e erros; `caderno limpar` faz ele esquecer o que aprendeu ali. Nada disso sai da máquina nem usa modelo de linguagem.
 - **Vontade própria:** ele só percebe o que está na tela dele. Por isso explora a outra tela, e decide sozinho quando ir para casa (fome e sono pesam na escolha), e volta depois de 12 a 20 minutos (ou às 7h). A horta só anda quando ele está lá. Se você mandar esconder, ele fica escondido até ser chamado.
 - **Leitura da tela:** ele lê a janela da frente quando vai pensar e mostra `◉`; o texto fica na memória e neste computador. Nunca lê banco, gerenciador de senhas, janela InPrivate/privativa, WhatsApp, Telegram, Signal, Discord, Outlook ou Gmail; acrescente os seus em `nunca-ler.txt`, um por linha. A janela anônima do Chrome não dá para reconhecer. `não ler tela` desliga tudo.
-- **Fome e sono:** pesam no humor e deixam os pulos fracos. A comida vem só da horta, então ele precisa plantar. Com sono, vai dormir em casa.
+- **Fome e sono:** pesam no humor e deixam os pulos fracos. Fora o que você oferece com `comida`, ela vem da horta, então ele precisa plantar. Com sono, vai dormir em casa.
 - **Esconder:** ele vai andando para casa e fica lá até ser chamado. Pedir de novo faz sumir na hora.
 - **Ler a tela:** ele lê o texto visível da janela em uso, na tela onde está, para opinar. Vai só para o modelo local e não é gravado; campos de senha são ignorados. Comandos: `não ler tela` e `ler tela`.
 - **Duas telas:** arraste, jogue contra a borda ou espere ele pular até lá; `outra tela` leva direto.
@@ -84,7 +84,8 @@ Botão do meio sobre o Slime, ou **Ctrl+Alt+L**:
 | `aprendeu` / `esquecer` | o que ele aprendeu; apaga o aprendizado |
 | `cor verde/azul/roxo/rosa/amarelo/laranja/turquesa/vermelho/grafite/neve` | cor do Slime |
 | `chapeu natal` / `acessorio coroa` | chapéu e acessório |
-| `nome Gelinho` / `personalidade carinhoso/curioso/sonolento` | personalização |
+| `comida` | põe uma fruta na tela para arrastar até ele |
+| `nome Gelinho` | personalização |
 | `tamanho pequeno/normal/grande/gigante` / `texto 12/16/20` / `contraste on` / `movimento reduzido` | acessibilidade |
 | `som 0-100` / `silencio on` / `balao 1-3` | som, modo silencioso e tempo do balão |
 | `fixar on/off` / `monitor 2` | posição e monitor |

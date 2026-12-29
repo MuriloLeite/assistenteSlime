@@ -20,7 +20,9 @@ function Read-SlimeChat {
         if ($p.Count -eq 3) { @{ ticks=[long]$p[0]; who=$p[1]; text=$p[2] } }
     }
 }
-function Get-SlimeChatNew([long]$since) { Read-SlimeChat | Where-Object { $_.ticks -gt $since -and $_.who -eq 'Você' } }
+# o que o segundo repete de um comando seu: só ajustes e apagamentos já confirmados
+$slimeSharedCommands='^(assuntos|computador)(\s+(on|off))?$|^assuntos\s+apagar\s+(\d+|tudo)$|^proibir pesquisa\s+.+$|^mem[oó]rias\s+limpar\s+sim$|^caderno\s+limpar$|^esquecer\s+sim$'
+function Get-SlimeChatNew([long]$since) { Read-SlimeChat | Where-Object { $_.ticks -gt $since -and ($_.who -eq 'Você' -or ($_.who -eq 'Comando' -and $_.text.Trim() -match $slimeSharedCommands)) } }
 function Clear-SlimeChat { try { [IO.File]::Delete($chatFile) } catch {} }
 
 function Update-SlimeChatView {

@@ -404,7 +404,7 @@ public sealed class SlimeRoutine {
         mealChange=home.Goals.Stories.Change(SlimeStories.Kind.Meal,best,FoodReason);
         return best;
     }
-    public double Eat(SlimeMind mind, int fruit, double hunger, bool shared) {
+    public double Eat(SlimeMind mind, int fruit, double hunger, bool shared, double sleepy=0, double bored=0) {
         if (fruit<0 || fruit>=4 || !(hunger>=0 && hunger<=100)) throw new ArgumentOutOfRangeException();
         double portion=shared ? .5 : 1;
         mind.BeginMeal(hunger/100);
@@ -413,6 +413,10 @@ public sealed class SlimeRoutine {
         mind.X[0]=remaining/100;
         mind.X[1]=tired*(1-Relief[fruit]*portion*(.5+.5*hunger/100));
         Exertion=0;
+        // o efeito secreto entra antes de fechar a medida, senão ele nunca aprende o que a fruta faz
+        mind.S=Math.Max(0,Math.Min(1,mind.S+sleepy));
+        mind.X[2]=mind.S;
+        mind.X[3]=Math.Max(0,Math.Min(1,mind.X[3]+bored));
         mind.EndMeal();
         bool validOffer=familyOffer && offered==fruit && hunger>=10 && home.Goals.Enabled &&
             !home.Goals.Paused && foodRevision==home.Goals.Revision;

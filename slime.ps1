@@ -215,7 +215,6 @@ $q.refuge.Goals.Stories.Load($q.world.stories,$q.refuge.Goals.Now)
 $q.routine = [SlimeRoutine]::Load($q.refuge,$q.world.routine)
 $q.refuge.Goals.Load($q.world.goals)
 $q.refuge.Goals.Enabled=$q.world.investigate -eq $true
-if ($q.world.quarto) { $null=Get-SlimeQuarto }
 $q.hunger = $q.routine.Hunger(([datetime]::Now-$q.fedAt).TotalMinutes)
 $q.nestSite = -1
 $q.gelIntensity=if ($sv.gelIntensity -in '0','1','2') { [int]$sv.gelIntensity } else {1}
@@ -860,6 +859,7 @@ function Run-Cmd($t) {
   if (Invoke-SlimeBrainCommand $t) { return }
 
   $t = $t.Trim(); if (-not $t) { return }
+  elseif ($t -match '^comida$') { Spawn-Fruit }
   if ($t -match '^(?:que horas|qual (?:é o )?horário|quando|a que horas|será que|como|posso|pode)\b') { Send-SlimeTalk $t; return }
   if ($t -match '^(casa|refugio|cantinho|mochila|jardim|album)$') { Open-World }
   elseif ($t -match '^(esconder|ocultar|some)$') { Request-SlimeHide }
@@ -903,7 +903,7 @@ function Run-Cmd($t) {
   elseif ($t -match '^balao\s+(1|2|3)$') { $q.speechDuration=[double]$Matches[1]; Save-State; Say 'Duração atualizada.' 180 }
   elseif ($t -match '^som\s+(\d{1,3})$') { if ([int]$Matches[1] -gt 100) { Say 'Escolha de 0 a 100.' 160; return }; $q.soundVolume=[int]$Matches[1]; Save-State; Play-SlimeSound 660; Say 'Volume atualizado.' 180 }
   elseif ($t -match '^fixar\s+(on|off)$') { $q.fixed=$Matches[1] -eq 'on'; Save-State; Say 'Posição atualizada.' 180 }
-  elseif ($t -match '^memorias\s+limpar(\s+agora)?$') { Reset-SlimeRoutine; $q.playMemory=@(0,0); $q.blenderFear=$false; Save-State; Say 'Memórias de preferências limpas.' 180 }
+  elseif ($t -match '^memorias\s+limpar\s+agora$') { Reset-SlimeRoutine; $q.playMemory=@(0,0); $q.blenderFear=$false; Save-State; Say 'Memórias de preferências limpas.' 180 }
   elseif ($t -match '^memorias$') {
     $favorite=$q.routine.Favorite($mind.X[1])
     $fruit=if ($favorite -ge 0) { @('maçã','laranja','uva','pera')[$favorite] } else { 'a descobrir' }
@@ -1002,8 +1002,6 @@ function Spawn-Fruit([int]$harvest=-1) {
     Set-SlimeFruitBite 0
     $fsc.ScaleX = 1.0; $fsc.ScaleY = 1.0; Start-FruitFall (-14)
     if ($q.reducedMotion) { $q.fy=$gy0-14; $q.fruitFalling=$false }
-    $why=if ($harvest -ge 0) { 'Esta veio da minha horta.' } elseif ($mind -and $q.routine) { $q.routine.FoodReason } else { 'Tem comida aí.' }
-    Say 'Comida na tela: arraste até o Slime.' 300
 }
 function Tick-Assistant {
   $q.refuge.Goals.Paused=[bool]($q.quiet -or $mind.Focus -or $mind.Concentrated -or $q.ctx -in 'meet','video')
@@ -1067,6 +1065,7 @@ function Next-State {
 . (Join-Path $PSScriptRoot 'slime-mind.ps1')
 . (Join-Path $PSScriptRoot 'slime-acts.ps1')
 Initialize-SlimeMind
+if ($q.world.quarto) { $null=Get-SlimeQuarto }   # depois da mente: é a semente dela que embaralha o mundo
 if ($mind) { Initialize-SlimeMovements }
 Set-State 'fall'; $q.vh = -2.0
 

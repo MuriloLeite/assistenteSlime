@@ -107,9 +107,9 @@ def _razao(nucleo, canal, banco, portao, pasta):
 
     def espontaneo_(msg):
         def pensar():
-            if portao.chaves['dormindo'] or portao.chaves['escondido']:
-                return
             estado = msg.get('estado') or {}
+            if not espontaneo.pode(portao.chaves, estado):
+                return
             motivo = {}
             lembradas = assuntos.vivido(' '.join(str(estado.get(c) or '') for c in ('fato', 'na_tela', 'outro')), 2)
             if lembradas:

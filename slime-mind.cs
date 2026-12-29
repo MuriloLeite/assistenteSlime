@@ -793,8 +793,7 @@ public sealed partial class SlimeMind {
       if (a.Name=="casa" && Present && !Sleeping && !Typing && !Focus && !Concentrated &&
           Ctx!="meet" && Ctx!="video" && X[HUN]<.5 && S<.6)
         u+=.15*Clamp(RoomOpportunity,0,1);
-      if (T - Last[i] < a.Min) u = -99;
-      if (total > 6 && Count[i] / total > 0.26) u = -99;   // nenhum ato domina
+      if (total > 6) u -= 1.5 * Count[i] / total;   // repetir cansa: pesa, sem proibir
       v[i] = u;
     }
     int[] ix = new int[n]; for (int i = 0; i < n; i++) ix[i] = i;
@@ -1065,7 +1064,7 @@ public sealed partial class SlimeMind {
     double[] w = new double[PauseGestures]; double total = 0;
     for (int j = 0; j < PauseGestures; j++) {
       int i = ActionSlots + j; SlimeAct a = Choices[i];
-      if (a == null || T - Last[i] < a.Min) continue;
+      if (a == null) continue;
       double u = Liking(a.Name) + 0.6 * Value(i) - 0.22 * Math.Exp(-(T - Last[i]) / a.Tau);
       for (int k = 0; k < 7; k++) u += Drive(a, k);
       Effect evidence=effects[i,EffectContext];

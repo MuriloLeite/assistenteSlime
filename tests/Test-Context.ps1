@@ -35,11 +35,9 @@ Check 'núcleo brilha enquanto pensa' ($rest -eq 0 -and $blob.think -gt .5)
 function Get-Plan($hour=15,$minute=0,$hunger=0,$stock=0,$due=$false,$next=0) {
     Get-SlimeHomePlan @{ hour=$hour; minute=$minute; hunger=$hunger; stock=$stock; due=$due; next=$next }
 }
-Check 'em casa: dorme de madrugada' ((Get-Plan -hour 2 -hunger 90 -stock 3).what -eq 'dormir')
-Check 'em casa: com fome e colheita, come' ((Get-Plan -hunger 60 -stock 1 -due $true).what -eq 'comer')
-Check 'em casa: com fome e sem colheita, continua a rotina' ((Get-Plan -hunger 60).what -ne 'comer')
-Check 'em casa: vai ao canteiro da vez' ((Get-Plan -due $true -next 2).spot -eq 'canteiro2' -and (Get-Plan -due $true -next 3).spot -eq 'bancada')
-Check 'em casa: tira soneca e descansa' ((Get-Plan -minute 27).what -eq 'dormir' -and (Get-Plan -minute 5).what -eq 'descansar')
+Check 'em casa: sem escolha ele só descansa, a qualquer hora' ((Get-Plan -hour 2 -hunger 90 -stock 3).what -eq 'descansar')
+Check 'em casa: com fome, comida pesa; sem comida, não existe' ((Get-SlimeHomeWeights @{} @{ hunger=60; stock=1 }).comer -gt 1 -and (Get-SlimeHomeWeights @{} @{ hunger=60 }).comer -eq 0)
+Check 'em casa: vai ao canteiro da vez' ((Get-SlimeHomePlan @{ due=$true; next=2; free='horta' }).spot -eq 'canteiro2' -and (Get-SlimeHomePlan @{ due=$true; next=3; free='bancada' }).what -eq 'trabalhar')
 $hidden=@{ quiet=$true; manualQuiet=$false; contextQuiet=$false; pomo=''; dormindo=$false }
 Check 'escondido, a horta continua' (Test-SlimeHomeWorking $hidden 15)
 Check 'silêncio, foco e madrugada param a casa' (-not (Test-SlimeHomeWorking @{manualQuiet=$true} 15) -and
@@ -198,7 +196,7 @@ $q.quarto=$null
 $q.sleepy=10; $q.hunger=10
 Check 'com fome vai plantar mesmo sem comida' ((Get-Will -hunger 60 -home_ 6) -eq 'casa')
 Check 'com sono vai para a cama' ((Get-SlimeWill @{ hour=15; sleepy=70; hunger=0; stock=0; sinceHome=0; sinceExplore=0; sees=$true; sides=1 }) -eq 'casa' -and
-    (Get-SlimeHomePlan @{ hour=15; minute=0; hunger=0; stock=0; due=$true; next=0; sleepy=70 }).what -eq 'dormir')
+    (Get-SlimeHomeWeights @{} @{ hour=15; sleepy=70 }).cama -gt 1)
 Check 'o sono sobe acordado e desce dormindo' ((Step-SlimeSleepy 10 $false 360) -eq 11 -and (Step-SlimeSleepy 10 $true 60) -eq 8)
 Check 'o que lê é cortado e sem dados sensíveis' ((Limit-SlimeScreenText "ola   mundo`r`n fulano@exemplo.com 123456789 sk9aaaaaaaaaaaaaaaaaaaaaaaa") -eq 'ola mundo [email] [número] [código]' -and
     (Limit-SlimeScreenText ('a ' * 900)).Length -le 600)

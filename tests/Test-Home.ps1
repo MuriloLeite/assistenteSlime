@@ -36,7 +36,7 @@ $noon=[datetime]'2026-12-28T14:05:00'
 
 Check 'sem casa aberta, não há relato' ((Get-SlimeHomeReport) -eq '')
 New-Work '4,0,0'
-Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='horta'; $homeView.freeUntil=[datetime]::MaxValue
 Check 'nada aconteceu, relato vazio' ((Get-SlimeHomeReport) -eq '')
 Step $noon 100
 Check 'chegou ao canteiro e trabalhou' ($homeView.spot -eq 'canteiro0' -and $homeView.worked -ge 25)
@@ -48,7 +48,7 @@ Step $noon
 Check 'leva a colheita à despensa' ($homeView.spot -eq 'despensa' -and $homeView.carry -eq 0)
 Step $noon 100
 Check 'a fruta entra na despensa' ($homeView.carry -eq -1)
-$q.hunger=80
+$q.hunger=80; $homeView.free='comer'
 Step $noon 100
 Check 'comeu o que colheu' ($q.workshop.Stock(0) -eq 0 -and $q.hunger -eq 0)
 $homeLog.accidents=2; $homeLog.successes=1; $homeLog.harvest[2]=3
@@ -56,7 +56,7 @@ Close-SlimeHome
 $report=Get-SlimeHomeReport
 Check 'relato vale depois de fechar a casa' ($report -match 'colheita: 1 maçã, 3 uvas' -and $report -match 'refeições: 1 maçã' -and
     $report -match 'deram certo: 1' -and $report -match 'estouraram: 2')
-Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='horta'; $homeView.freeUntil=[datetime]::MaxValue
 Check 'abrir de novo começa outro relato' ((Get-SlimeHomeReport) -eq '')
 
 New-Work '1,0,0' '0,0,0' 3 1
@@ -66,12 +66,12 @@ Check 'apagar as memórias apaga o relato' ($(New-Work; Get-SlimeHomeReport) -eq
 
 # chuva
 New-Work '1,0,0'; $q.amb='rain'
-Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
-Step $noon 60
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='horta'; $homeView.freeUntil=[datetime]::MaxValue
+$homeView.free='descansar'; Step $noon 60
 Check 'na chuva ele não rega: fica na cadeira' ($homeView.what -eq 'descansar' -and $homeView.spot -eq 'mesa')
 Update-SlimeWorkshop
 Check 'a chuva rega por ele' ($q.workshop.Plot(0) -eq 2)
-New-Work '4,0,0'; Step $noon
+New-Work '4,0,0'; $homeView.free='horta'; Step $noon
 Check 'na chuva ele ainda colhe' ($homeView.what -eq 'trabalhar')
 $q.amb=''; New-Work '4,0,0' '6,0,0'; Step $noon
 Check 'despensa cheia: não finge colher, vai a outro canteiro' ($homeView.spot -ne 'canteiro0')
@@ -89,7 +89,12 @@ Check 'o que rendeu ele escolhe mais' ((& $count $taste '') -gt $fresh) "$fresh"
 Check 'o gosto vai e volta como texto' ((Read-SlimeHomeTaste (Format-SlimeHomeTaste $taste)).computador -gt .5)
 $plan=Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=0; rain=$false; free='computador' }
 Check 'escolhendo o computador, vai até ele' ($plan.spot -eq 'computador' -and $plan.what -eq 'computador')
-Check 'fome ainda vence a escolha' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=90; stock=2; due=$false; sleepy=0; free='computador' }).what -eq 'comer')
+$w=Get-SlimeHomeWeights @{} @{ hour=15; hunger=90; stock=2 }
+Check 'com fome e comida, comer é o mais provável' (-not ($w.Keys | Where-Object { $_ -ne 'comer' -and $w[$_] -ge $w.comer }))
+Check 'mas outra coisa ainda pode sair' ($w.computador -gt 0 -and (Get-SlimeHomePlan @{ hour=15; minute=2; hunger=90; stock=2; free='computador' }).what -eq 'computador')
+Check 'sem comida, comer não existe' ((Get-SlimeHomeWeights @{} @{ hour=15; hunger=90; stock=0 }).comer -eq 0)
+$w=Get-SlimeHomeWeights @{} @{ hour=23; sleepy=0 }
+Check 'às 23h dormir pesa mais, sem obrigar' ($w.cama -gt $w.computador -and (Get-SlimeHomePlan @{ hour=23; minute=0; free='computador' }).what -eq 'computador')
 $script:sent=@(); function Send-Brain($m) { $script:sent+=,$m }; $brain=@{ channel=$true }
 $view=@{ what='computador'; worked=40; asked=$false }
 Ask-SlimeHomeComputer $view; Ask-SlimeHomeComputer $view
@@ -139,7 +144,7 @@ $q.world=@{ homeTaste=''; builds=''; quarto='' }; $v=@{spot='planta';asked=$fals
 Start-SlimeHomeLeisure $v 'planta'; $v.visit.ticks=40; Complete-SlimeHomeLeisure $v
 Check 'cuidar da planta rende' ((Read-SlimeHomeTaste $q.world.homeTaste).planta -gt 0)
 $q.world=$null
-Check 'cozinha no fogão' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$true; next=4; sleepy=0 }).spot -eq 'fogao')
+Check 'cozinha no fogão' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$true; next=4; sleepy=0; free='cozinhar' }).spot -eq 'fogao')
 function Test-Open([string]$what,[string]$spot,[bool]$walking) { Test-SlimeFridgeOpen @{ what=$what; spot=$spot; walking=$walking } }
 Check 'a geladeira abre quando ele pega ou guarda' ((Test-Open 'guardar' 'despensa' $false) -and (Test-Open 'comer' 'despensa' $false) -and
     -not (Test-Open 'guardar' 'despensa' $true) -and -not (Test-Open 'computador' 'computador' $false))
@@ -181,10 +186,10 @@ Check 'sem ninguém olhando ele continua andando lá dentro' ($homeView.x -ne $x
 Close-SlimeHome
 Check 'fora de casa a aba diz que ele saiu, e a geladeira continua' ($q.worldUI.homeHost.Child.Text -match 'passeando' -and $q.worldUI.fridge.Text -match 'vazia')
 $q.worldUI=$null
-Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='horta'; $homeView.freeUntil=[datetime]::MaxValue
 
 $q.world=@{ homeTaste=''; builds=''; quarto='' }; $q.sleepy=0
-Check 'fome e sono vencem a brincadeira' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=90; stock=2; due=$false; sleepy=0; free='brincar' }).what -eq 'comer' -and (Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=80; free='brincar' }).what -eq 'dormir')
+Check 'fome e sono pesam contra a brincadeira' ((Get-SlimeHomeWeights @{} @{ hour=15; hunger=90; stock=2 }).comer -gt 1 -and (Get-SlimeHomeWeights @{} @{ hour=15; sleepy=80 }).cama -gt 1)
 Check 'com chuva ele ainda brinca' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=0; rain=$true; free='brincar' }).what -eq 'brincar')
 if ($Phase0) {
     New-Work
@@ -194,8 +199,8 @@ if ($Phase0) {
     $q.world.homeTaste='brincar:0.5'
     Show-SlimeHome
     $homeView.timer.Stop()
-    $homeView.free='brincar'
-    $homeView.freeUntil=$noon.AddSeconds(90)
+    $homeView.free='cama'
+    $homeView.freeUntil=[datetime]::MaxValue
     $homeView.stamp=[long]($noon.Ticks/10000)
     foreach ($seconds in 0,45,90) {
         if ($seconds -eq 0) { Invoke-SlimeHomeStep $homeView $noon }
@@ -209,8 +214,8 @@ if ($Phase0) {
     New-Work '4,0,0'
     Show-SlimeHome
     $homeView.timer.Stop()
-    $homeView.free='brincar'
-    $homeView.freeUntil=$noon.AddSeconds(90)
+    $homeView.free='horta'
+    $homeView.freeUntil=[datetime]::MaxValue
     Step $noon 900
     Check 'trabalho ocupa a janela sem alterar o gosto' ($homeView.what -eq 'trabalhar' -and
         $homeView.stationMs -ge 2500 -and (Read-SlimeHomeTaste $q.world.homeTaste).brincar -eq .5)
@@ -254,7 +259,7 @@ $q.worldUI=@{}; $null=New-SlimeHomePanel $q.worldUI
 Check 'a aba mostra o último experimento' ($q.worldUI.fridge.Text -match 'Achei que ')
 $q.worldUI=$null
 Close-SlimeHome
-Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
+Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='horta'; $homeView.freeUntil=[datetime]::MaxValue
 
 if ($Folha) {
     $W=396; $H=130; $z=2
@@ -274,7 +279,7 @@ if ($Folha) {
         $s=$shots[$i]; $turn=$s.turn; $seconds=179; if ($turn -eq 9) { $turn=0; $seconds=0 }
         $q.workshop=[SlimeWorkshop]::Load("1,5,1,$seconds,$turn,$($s.lab),0,0,-1,0,$($s.plots),$($s.stock)",5)
         $q.amb=$s.amb; $q.hunger=[int]$s.hunger
-        Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUntil=[datetime]::MaxValue
+        Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='horta'; $homeView.freeUntil=[datetime]::MaxValue
         if ($null -ne $s.carry) { $homeView.carry=$s.carry; $homeView.x=200 }
         Step ([datetime]$s.at) $s.n
         $scene=$homeView.scene

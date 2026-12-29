@@ -82,7 +82,7 @@ function Receive-SlimeMessage($m) {
     elseif ($m.tipo -eq 'espontaneo') { Receive-SlimeImpulse $m }
     elseif ($m.tipo -eq 'saber') { Receive-SlimeFinding $m }
     elseif ($m.tipo -eq 'obra') { Receive-SlimeBuild $m }
-    elseif ($m.tipo -eq 'saber_lista') { Open-SlimeText 'Assuntos · só o tema, nunca o texto' ([string]$m.texto) }
+    elseif ($m.tipo -eq 'saber_lista') { Open-SlimeText 'Histórico do computador' ([string]$m.texto) }
     elseif ($m.tipo -eq 'emocao' -and $mind) { $mind.Feel([int]$m.tipo_emocao) }
     elseif ($m.tipo -eq 'linhagem_lista') { Open-SlimeText 'Lembranças da família' ([string]$m.texto) }
     elseif ($m.tipo -eq 'linhagem' -and $mind.Child -and $m.geracao -eq ($mind.Gen+1)) {

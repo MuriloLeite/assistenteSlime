@@ -103,6 +103,12 @@ $q.worldUI=@{}; $null=New-SlimeHomePanel $q.worldUI
 Check 'o que ele descobre aparece na casa' ($q.worldUI.fridge.Text -match 'abóbora')
 $q.worldUI.homeHost.Child=$null; $q.worldUI=$null; $q.finding=$null
 
+# histórico do computador à vista
+$q.worldUI=@{}; $null=New-SlimeHomePanel $q.worldUI; $script:sent=@()
+$q.worldUI.history.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+Check 'o botão pede o histórico do computador' (@($sent).Count -eq 1 -and $sent[0].tipo -eq 'saber' -and $sent[0].acao -eq 'listar')
+$q.worldUI.homeHost.Child=$null; $q.worldUI=$null
+
 # obras: a proposta é só desenho, conferido de novo aqui
 $radio=[pscustomobject]@{ nome='rádio'; blocos=@([pscustomobject]@{x=0;y=16;w=30;h=14;cor='#8A5A44'}) }
 Check 'desenho válido passa' (Test-SlimeBuild $radio)

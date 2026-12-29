@@ -118,7 +118,8 @@ class Assuntos:
             return
         # o gasto e o registro valem mesmo se a busca falhar: o assunto já saiu
         self._gravar('computador:dia', [dia, total + 1, tela + bool(item)])
-        self._gravar('saiu:' + agora.isoformat() + f'#{total}', tema)
+        chave = 'saiu:' + agora.isoformat() + f'#{total}'
+        self._gravar(chave, dict(tema=tema, resumo=''))
         if item:
             self._gravar(item['chave'], dict(texto=item['texto'], pesquisado=True, quando=item['quando']))
         try:
@@ -127,7 +128,10 @@ class Assuntos:
             return
         resumo = ' '.join(filtro.limpar(str(resumo))[0].split())
         resumo = ''.join(c for c in resumo if c.isprintable())[:280]
-        return (tema, resumo) if resumo else None
+        if not resumo:
+            return None
+        self._gravar(chave, dict(tema=tema, resumo=resumo))
+        return tema, resumo
 
     def receber(self, msg, enviar):
         acao = msg.get('acao')
@@ -142,5 +146,9 @@ class Assuntos:
         if acao == 'apagar':
             self.apagar(str(msg.get('qual')))
         linhas = [f'{n}. {a["texto"]}' for n, a in enumerate(self.listar(), 1)] or ['Nenhum assunto guardado.']
-        saiu = [f'{quando[:16].replace("T", " ")} · {tema}' for quando, tema in self.registro()]
+        saiu = []
+        for quando, item in self.registro():
+            item = item if isinstance(item, dict) else dict(tema=item, resumo='')
+            saiu.append(f'{quando[:16].replace("T", " ")} · {item["tema"]}'
+                        + (f'\n    {item["resumo"]}' if item['resumo'] else ''))
         enviar('saber_lista', texto='\n'.join(linhas + ['', 'O que saiu do computador (UTC):'] + (saiu or ['nada'])))

@@ -50,6 +50,14 @@ class TesteAssuntos(unittest.TestCase):
         self.hora += datetime.timedelta(hours=2)
         self.assertEqual(self.a.pesquisar('')[0], 'marés')
 
+    def test_historico_mostra_o_que_leu(self):
+        self.a.pesquisar('Sopa')
+        self.a._gravar('saiu:2026-12-01T09:00:00+00:00#0', 'registro antigo')
+        enviado = []
+        self.a.receber({'acao': 'listar'}, lambda tipo, **m: enviado.append(m['texto']))
+        self.assertIn('2026-12-28 10:00 · Sopa\n    Resumo de Sopa', enviado[0])
+        self.assertIn('2026-12-01 09:00 · registro antigo', enviado[0])
+
     def test_termo_proibido_nao_sai(self):
         self.banco.executar("insert into estado(chave,valor) values('proibido:abobora','abobora')")
         self.assertIsNone(self.a.pesquisar('Abóbora'))

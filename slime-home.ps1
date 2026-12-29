@@ -566,7 +566,10 @@ function New-SlimeHomePanel($ui) {
     $ui.homeHost=[Windows.Controls.Border]::new(); $ui.homeHost.Width=396; $ui.homeHost.Height=130
     $ui.homeHost.HorizontalAlignment='Left'; $ui.homeHost.LayoutTransform=[Windows.Media.ScaleTransform]::new(2,2)
     $ui.fridge=[Windows.Controls.TextBlock]::new(); $ui.fridge.Margin=[Windows.Thickness]::new(0,10,0,0); $ui.fridge.TextWrapping='Wrap'
-    [void]$panel.Children.Add($ui.homeHost); [void]$panel.Children.Add($ui.fridge)
+    $ui.history=[Windows.Controls.Button]::new(); $ui.history.Content='Histórico do computador'
+    $ui.history.HorizontalAlignment='Left'; $ui.history.Padding=[Windows.Thickness]::new(10,3,10,3); $ui.history.Margin=[Windows.Thickness]::new(0,8,0,0)
+    $ui.history.Add_Click({ if ($brain -and $brain.channel) { Send-Brain @{ tipo='saber'; acao='listar' } } })
+    [void]$panel.Children.Add($ui.homeHost); [void]$panel.Children.Add($ui.fridge); [void]$panel.Children.Add($ui.history)
     Sync-SlimeHomePanel
     $panel
 }

@@ -193,9 +193,16 @@ Check 'fora de casa a casa continua desenhada, e a geladeira também' ($q.worldU
     $emptyHome.image.Visibility -eq 'Collapsed' -and $q.worldUI.fridge.Text -match 'vazia')
 # o outro Slime avisa que está em casa e aparece nela
 $homeGuestFile=Join-Path ([IO.Path]::GetTempPath()) ('em-casa-'+[guid]::NewGuid().ToString('N')+'.txt')
-[IO.File]::WriteAllText($homeGuestFile,"120`tdescansar`t0`t0`t1`t0`t3`t10")
+[IO.File]::WriteAllText($homeGuestFile,"120`tdescansar`t0`t0`t1`t0`t3`t10`t0`t0")
 Update-SlimeHomeGuest $emptyHome
 Check 'o outro aparece na mesma casa' ($emptyHome.guest.image.Visibility -eq 'Visible' -and $emptyHome.scene.Children.Contains($emptyHome.guest.image))
+$top={ [Windows.Controls.Canvas]::GetTop($emptyHome.guest.image) + [Blob]::BY }
+$left={ [Windows.Controls.Canvas]::GetLeft($emptyHome.guest.image) + 32 }
+Check 'acordado, fica bem ao lado e não por cima' ((& $left) - 120 -ge 30)
+[IO.File]::WriteAllText($homeGuestFile,"25`tdormir`t1`t0`t0`t0`t3`t10`t2`t1")
+Update-SlimeHomeGuest $emptyHome
+Check 'o outro dorme na própria cama, acima da do primeiro' ((& $left) -eq 25 -and (& $top) -le 112-40 -and $emptyHome.back.Children.Count)
+Check 'e aparece com o chapéu e o enfeite dele' ($emptyHome.guest.body.cap -eq 2 -and $emptyHome.guest.body.accessory -eq 1)
 [IO.File]::Delete($homeGuestFile); Update-SlimeHomeGuest $emptyHome
 Check 'e some quando sai' ($emptyHome.guest.image.Visibility -eq 'Collapsed')
 $env:MASCOTE_PERFIL='2'; Publish-SlimeHomeGuest @{ x=50.0; what='comer'; inside=$false; walking=$false; direction=1; frame=3 }

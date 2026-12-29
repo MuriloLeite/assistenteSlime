@@ -302,14 +302,14 @@ function Complete-SlimeHomeMeal([int]$fruit) {
 $homeGuestFile=Join-Path $PSScriptRoot $(if ($env:MASCOTE_PERFIL) { 'em-casa.txt' } else { 'perfis\2\em-casa.txt' })
 function Publish-SlimeHomeGuest($view) {
     if (-not $env:MASCOTE_PERFIL) { return }
-    $line=([int]$view.x),$view.what,[int]$view.inside,[int]$view.walking,[int]$view.direction,[int]$q.form,[int]$q.hue,[int]$view.frame -join "`t"
+    $line=([int]$view.x),$view.what,[int]$view.inside,[int]$view.walking,[int]$view.direction,[int]$q.form,[int]$q.hue,[int]$view.frame,[int]$blob.cap,[int]$blob.accessory -join "`t"
     try { [IO.File]::WriteAllText($homeGuestFile,$line) } catch {}
 }
 function Update-SlimeHomeGuest($view) {
     if ($env:MASCOTE_PERFIL) { return }
     $p=$null
     try { if (((Get-Date)-[IO.File]::GetLastWriteTime($homeGuestFile)).TotalSeconds -lt 3) { $p=[IO.File]::ReadAllText($homeGuestFile).Split("`t") } } catch {}
-    if (-not $p -or $p.Count -ne 8) { if ($view.guest) { $view.guest.image.Visibility='Collapsed' }; return }
+    if (-not $p -or $p.Count -ne 10) { if ($view.guest) { $view.guest.image.Visibility='Collapsed' }; return }
     if (-not $view.guest) {
         $image=[Windows.Controls.Image]::new(); $image.Width=$FW; $image.Height=$FH; $image.IsHitTestVisible=$false
         [Windows.Media.RenderOptions]::SetBitmapScalingMode($image,'NearestNeighbor')
@@ -318,8 +318,9 @@ function Update-SlimeHomeGuest($view) {
         $view.guest=@{ image=$image; bmp=$bmp; body=[Blob]::new() }
     }
     $g=$view.guest
-    $g.x=[double]$p[0]+18   # um pouco ao lado, para não ficarem um em cima do outro
-    $g.what=$p[1]; $g.inside=$p[2] -eq '1'; $g.look=@{ form=[int]$p[5]; hue=[int]$p[6] }; $g.frame=[int]$p[7]
+    $g.inside=$p[2] -eq '1'
+    $g.x=[double]$p[0] + $(if ($g.inside) { 0 } else { 34 })   # na cama dele; acordado, ao lado
+    $g.what=$p[1]; $g.look=@{ form=[int]$p[5]; hue=[int]$p[6]; cap=[int]$p[8]; accessory=[int]$p[9] }; $g.frame=[int]$p[7]
     $g.image.Visibility='Visible'
     Draw-SlimeHomeBody $g ($p[3] -eq '1') ([int]$p[4])
 }
@@ -336,7 +337,7 @@ function Update-SlimeEmptyHome {
 function Draw-SlimeHomeBody($view,[bool]$moving,[int]$dir) {
     $b=$view.body; $f=$view.frame; if ($q.reducedMotion) { $f=10 }
     $b.form=$q.form; $b.hue=$q.hue; $b.cx=32; $b.t=$f*4; $b.wobPh=$f*2
-    if ($view.look) { $b.form=$view.look.form; $b.hue=$view.look.hue }
+    if ($view.look) { $b.form=$view.look.form; $b.hue=$view.look.hue; $b.cap=$view.look.cap; $b.accessory=$view.look.accessory }
     elseif ($blob) { $b.cap=$blob.cap; $b.accessory=$blob.accessory; $b.wf=$blob.wf; $b.skin=$blob.skin }
     $sy=1.0 + .03*[math]::Sin($f/7.0)
     if ($moving -and -not $q.reducedMotion) { $sy=1.0 + .18*[math]::Sin($f*1.1) }
@@ -359,7 +360,7 @@ function Draw-SlimeHomeBody($view,[bool]$moving,[int]$dir) {
     [void]$b.Paint($view.bmp)
     $hop=0; if ($moving -and -not $q.reducedMotion) { $hop=[math]::Abs([math]::Sin($f*.55))*9 }
     [Windows.Controls.Canvas]::SetLeft($view.image,$view.x - 32)
-    if ($view.inside) { $hop=10 }   # deitado na cama
+    if ($view.inside) { $hop=$(if ($view.look -or $env:MASCOTE_PERFIL) { 46 } else { 10 }) }   # cada um na sua cama do beliche
     [Windows.Controls.Canvas]::SetTop($view.image,112 - [Blob]::BY - $hop)
 }
 
@@ -546,6 +547,11 @@ function Draw-SlimeHomeScene($view,$stock) {
     Add-HomeBlock $b 4 82 5 30 '#7A4A30' '#A9744A' '#5E3A26'; Add-HomeBlock $b 44 92 4 20 '#7A4A30' '#A9744A' '#5E3A26'
     Add-HomeBlock $b 9 $(if ($view.inside) { 104 } else { 101 }) 35 $(if ($view.inside) { 6 } else { 9 }) '#7D6AC0' '#9F8DE0' '#584A92'
     Add-HomeBlock $b 10 96 13 6 '#FFF4DA' '#FFFFFF' '#D9C9A0'
+    # cama de cima, a do segundo
+    Add-HomeBlock $b 4 46 3 38 '#7A4A30' '#A9744A' '#5E3A26'; Add-HomeBlock $b 45 46 3 46 '#7A4A30' '#A9744A' '#5E3A26'
+    Add-HomeBlock $b 5 68 43 4 '#7A4A30' '#A9744A' '#5E3A26'
+    Add-HomeBlock $b 9 63 35 5 '#4FA08A' '#74C4AC' '#35705F'
+    Add-HomeBlock $b 10 59 13 5 '#FFF4DA' '#FFFFFF' '#D9C9A0'
     # abajur
     if ($lit) {
         $halo=[Windows.Shapes.Ellipse]::new(); $halo.Width=84; $halo.Height=84; $halo.IsHitTestVisible=$false

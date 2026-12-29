@@ -34,6 +34,19 @@ def curto(texto):
     palavras = ''.join(c for c in texto if c.isprintable()).split()[:5]
     return ' '.join(palavras).strip(' .,;:"«»')[:60]
 
+# nome: (quando passa de, o que sentiu ao cair, o que sentiu ao subir)
+SENTIDOS = {'fome': (5, 'a fome diminuiu', 'fiquei com mais fome'), 'sono': (5, 'o sono diminuiu', 'fiquei com mais sono'),
+            'humor': (3, 'me senti pior', 'me senti melhor'),
+            'tedio': (5, 'fiquei menos entediado', 'fiquei mais entediado'),
+            'curiosidade': (5, 'matei um pouco a curiosidade', 'fiquei mais curioso'),
+            'cansaco': (5, 'descansei', 'fiquei mais cansado'), 'contato': (5, 'me senti menos só', 'me senti mais só'),
+            'receio': (5, 'fiquei mais tranquilo', 'fiquei com mais receio')}
+
+
+def _sensacao(e):
+    return ', '.join((caiu if e.get(n, 0) < 0 else subiu) for n, (limiar, caiu, subiu) in SENTIDOS.items()
+                     if abs(e.get(n, 0)) >= limiar)
+
 
 class Assuntos:
     def __init__(self, banco, portao, agora=None, buscar=wikipedia):
@@ -88,10 +101,19 @@ class Assuntos:
         assunto = self.extrair(tela, modelo)
         dito, resposta = (filtro.limpar(' '.join(str(t).split())[:160])[0] for t in (dito, resposta))
         chave = f'vivi:{self.agora().isoformat()}'
-        self._gravar(chave, f'A pessoa disse «{dito}» e eu respondi «{resposta}»'
-                     + (f' (eu via algo sobre {assunto})' if assunto else ''))
+        self._lembrar(chave, f'A pessoa disse «{dito}» e eu respondi «{resposta}»'
+                      + (f' (eu via algo sobre {assunto})' if assunto else ''))
+
+    # O que aconteceu com ele (uma batida, uma descoberta), também só neste computador.
+    def episodio(self, texto):
+        texto = filtro.limpar(' '.join(str(texto).split())[:160])[0]
+        if texto:
+            self._lembrar(f'vivi:{self.agora().isoformat()}', texto)
+
+    def _lembrar(self, chave, texto):
+        self._gravar(chave, texto)
         self.banco.executar("delete from estado where chave like 'vivi:%' and chave not in "
-                            "(select chave from estado where chave like 'vivi:%' order by chave desc limit 200)")
+                            "(select chave from estado where chave like 'vivi:%' order by chave desc limit 400)")
 
     def vivido(self, pergunta, limite=3):
         linhas = self.banco.executar("select valor from estado where chave like 'vivi:%' order by chave desc").fetchall()
@@ -106,25 +128,21 @@ class Assuntos:
         acao = str(msg.get('acao', ''))
         if not re.fullmatch(r'[a-z_:]{1,30}', acao):
             return
-        e = self._ler('efeito:' + acao, dict(vezes=0, fome=0, sono=0, humor=0))
-        e['vezes'] += 1
-        for chave in ('fome', 'sono', 'humor'):
+        e = self._ler('efeito:' + acao, {})
+        e['vezes'] = e.get('vezes', 0) + 1
+        agora = {}
+        for chave in SENTIDOS:
             valor = msg.get(chave)
-            valor = max(-100, min(100, valor)) if isinstance(valor, (int, float)) else 0
-            e[chave] += (valor - e[chave]) / e['vezes']
+            agora[chave] = max(-100, min(100, valor)) if isinstance(valor, (int, float)) else 0
+            e[chave] = e.get(chave, 0) + (agora[chave] - e.get(chave, 0)) / e['vezes']
         self._gravar('efeito:' + acao, e)
+        # vira lembrança o que é novo ou forte
+        if _sensacao(agora) and (e['vezes'] == 1 or max(map(abs, agora.values())) >= 15):
+            self.episodio(f"fiz {acao.replace('_', ' ').replace(':', ' ')} e {_sensacao(agora)}")
 
     def efeitos(self):
         linhas = self.banco.executar("select chave,valor from estado where chave like 'efeito:%'").fetchall()
-        ditos = {}
-        for chave, valor in linhas:
-            e = json.loads(valor)
-            partes = [frase for passou, frase in (
-                (e['fome'] <= -5, 'a fome diminuiu'), (e['fome'] >= 5, 'fiquei com mais fome'),
-                (e['sono'] <= -5, 'o sono diminuiu'), (e['sono'] >= 5, 'fiquei com mais sono'),
-                (e['humor'] >= 3, 'me senti melhor'), (e['humor'] <= -3, 'me senti pior')) if passou]
-            ditos[chave[7:]] = ', '.join(partes) or 'não senti diferença'
-        return ditos
+        return {chave[7:]: _sensacao(json.loads(valor)) or 'não senti diferença' for chave, valor in linhas}
 
     def apagar(self, qual):
         atuais = self.listar()

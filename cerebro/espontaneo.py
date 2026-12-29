@@ -73,6 +73,10 @@ def situacao(estado):
         partes.append('estou de mau humor' if humor < 35 else 'estou de bom humor')
     texto = '; '.join(str(p) for p in partes if p)
     texto = re.sub(r'\d+ ', '', re.sub(r'\d+ min(utos?)?\b', 'muito tempo', texto))
+    if estado.get('outro'):
+        texto += '\n' + str(estado['outro'])
+    if estado.get('lembro'):
+        texto += '\neu lembro: ' + ' | '.join(str(l) for l in estado['lembro'])
     if estado.get('corpo'):
         texto += '\ncomo estou: ' + str(estado['corpo'])
     if estado.get('na_tela'):

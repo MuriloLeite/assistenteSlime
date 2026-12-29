@@ -41,6 +41,13 @@ class TesteAssuntos(unittest.TestCase):
         self.assertEqual(efeitos['pular'], 'não senti diferença')
         self.assertEqual(len(efeitos), 2)
 
+    def test_sente_o_corpo_inteiro_e_guarda_o_marcante(self):
+        self.a.sentir({'acao': 'dancar', 'tedio': -22, 'cansaco': 9})
+        self.assertEqual(self.a.efeitos()['dancar'], 'fiquei menos entediado, fiquei mais cansado')
+        self.assertIn('dancar', self.a.vivido('dancar')[0])
+        self.a.episodio('bati no outro')
+        self.assertIn('bati no outro', self.a.vivido('outro'))
+
     def buscar(self, tema):
         self.saiu.append(tema)
         return 'Resumo de ' + tema

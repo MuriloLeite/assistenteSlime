@@ -85,6 +85,11 @@ function Add-SlimeMemory([string]$text, [string]$line='') {
     Add-SlimeLog $text
     $context.memory = @(@($context.memory) + @{ at=[datetime]::Now; text=$text; line=$line } | Select-Object -Last 24)
 }
+# o que aconteceu com ele e vale guardar além de hoje
+function Add-SlimeEpisode([string]$text) {
+    Add-SlimeMemory $text
+    if ($brain -and $brain.channel) { Send-Brain @{ tipo='episodio'; texto=$text } }
+}
 function Get-SlimeMemory($memory, [datetime]$now) {
     foreach ($item in $memory) { "há $([int]($now - $item.at).TotalMinutes) min: $($item.text)" }
 }
@@ -130,12 +135,14 @@ function Start-SlimeWalk([double]$to) {
 # Guarda como estava antes de agir; a diferença depois é o que a ação fez com ele.
 function Start-SlimeDoing([string]$act, [datetime]$now) {
     Complete-SlimeDoing $now
-    $context.doing=@{ act=$act; at=$now; hunger=$q.hunger; sleepy=$q.sleepy; mood=$q.mood }
+    $context.doing=@{ act=$act; at=$now; hunger=$q.hunger; sleepy=$q.sleepy; mood=$q.mood; x=$(if ($mind) { $mind.X.Clone() }) }
 }
 function Complete-SlimeDoing([datetime]$now) {
     $d=$context.doing; if (-not $d) { return }
     $context.doing=$null
-    if ($brain.channel) { Send-Brain @{ tipo='efeito'; acao=$d.act; fome=[int]($q.hunger-$d.hunger); sono=[int]($q.sleepy-$d.sleepy); humor=[int]($q.mood-$d.mood) } }
+    $felt=@{ tipo='efeito'; acao=$d.act; fome=[int]($q.hunger-$d.hunger); sono=[int]($q.sleepy-$d.sleepy); humor=[int]($q.mood-$d.mood) }
+    if ($d.x -and $mind) { foreach ($s in @(@('cansaco',1),@('tedio',3),@('curiosidade',4),@('contato',5),@('receio',6))) { $felt[$s[0]]=[int](100*($mind.X[$s[1]]-$d.x[$s[1]])) } }
+    if ($brain.channel) { Send-Brain $felt }
 }
 
 # Verdadeiro quando o passo terminou de ser iniciado; falso quando ainda precisa chegar perto e tentar de novo.
@@ -145,6 +152,7 @@ function Invoke-SlimeStep([string]$step, [datetime]$now) {
     elseif ($slimeSteps[$step]) {
         if ($step -eq 'acenar' -and $mind -and -not $mind.CanContact([SlimeMind+Contact]::Gesture)) { return $true }
         Set-State $slimeSteps[$step]
+        if ($mind) { $mind.Practice($slimeSteps[$step]) }
         if ($step -eq 'acenar' -and $mind -and $q.st -eq 'wave') { Confirm-SlimeGesture ([guid]::NewGuid().ToString('N')) }
     }
     elseif ($step -eq 'ir_outra_tela') {
@@ -456,6 +464,7 @@ function Update-SlimeContext {
         if (-not $context.hiddenAt) { $context.hiddenAt = $now; Stop-SlimePlan }
         return
     }
+    Watch-SlimeOther $now
     if ($context.hiddenAt) {
         $minutes = ($now - $context.hiddenAt).TotalMinutes; $context.hiddenAt = $null
         # escondido, ele não via a pessoa: esse tempo não é ausência dela
@@ -520,6 +529,7 @@ function Update-SlimeContext {
         posicao=(Get-SlimePlace $q.x $minX $maxX); outras_telas=@(Get-SlimeSides).Count -gt 0
         brinquedo_aberto=$(if ($q.toy) { [string]$slimeToyNames[$q.toy.kind] } else { '' })
         na_tela=$screen
+        outro=(Get-SlimeOtherText)
         corpo=(Get-SlimeSelf); vestindo=@(Get-SlimeWorn)
         personalidade=@(if ($mind) { $mind.Traits() })
         memoria=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) $now) }
@@ -577,7 +587,7 @@ function Receive-SlimeImpulse($m) {
     if ($m.fala -and (-not $mind -or $mind.MaySpeak()) -and (Test-SlimeSpelling ([string]$m.fala))) {
         $before = $q.speechDelivery
         Say ([string]$m.fala) 320 0 -generated
-        if ($q.speechDelivery -ne $before) { Add-SlimeMemory "disse `"$($m.fala)`"" ([string]$m.fala) }
+        if ($q.speechDelivery -ne $before) { Add-SlimeMemory "disse `"$($m.fala)`"" ([string]$m.fala); Send-SlimeSaid ([string]$m.fala) }
     }
     $steps=@(Select-SlimeSteps $m.passos | Where-Object { $slimeDid.ContainsKey($_) } | Select-Object -First 4)
     if (-not $steps.Count -or $context.going) { return }

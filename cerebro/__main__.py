@@ -111,6 +111,9 @@ def _razao(nucleo, canal, banco, portao, pasta):
                 return
             estado = msg.get('estado') or {}
             motivo = {}
+            lembradas = assuntos.vivido(' '.join(str(estado.get(c) or '') for c in ('fato', 'na_tela', 'outro')), 2)
+            if lembradas:
+                estado['lembro'] = lembradas
             fala, passos = espontaneo.pensar(estado, msg.get('falas') or [], efeitos=assuntos.efeitos(), motivo=motivo)
             canal.enviar('espontaneo', fala=fala, passos=passos, vontade=motivo.get('vontade', ''))
             assuntos.extrair(estado.get('na_tela'), local.conversar)   # guarda só o assunto; o texto morre aqui
@@ -202,6 +205,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
 
     nucleo.registrar('movimento', movimento)
     nucleo.registrar('efeito', assuntos.sentir)
+    nucleo.registrar('episodio', lambda msg: assuntos.episodio(msg.get('texto', '')))
     nucleo.registrar('linhagem', lambda msg: linhagem.receber(msg, canal.enviar))
     nucleo.registrar('experimento', lambda msg: experimentos.receber(msg, canal.enviar))
     nucleo.registrar('pesquisa', pesquisar)

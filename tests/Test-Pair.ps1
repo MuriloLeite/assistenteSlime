@@ -49,6 +49,13 @@ try {
     [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
     $found=$true; try { [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($slimeBodiesName).Dispose() } catch { $found=$false }
     Check 'o outro ainda acha o espaço depois da limpeza de memória' $found
+    Write-SlimeBody 2 @(1, 400.0, 0.0, 0, 0, 24.0, 0, 3, 0)
+    $q=@{ monitorName='1'; x=600.0; h=0.0 }; $env:MASCOTE_PERFIL=''
+    Check 'percebe o outro e o que ele faz' ((Get-SlimeOtherText) -match 'à esquerda; ele acaba de balançar')
+    $script:heard=@(); function Add-SlimeEpisode($t) { $script:heard+=$t }
+    $slimeEarFile="$work\ouvi.txt"; $slimeMouthFile=$slimeEarFile; Send-SlimeSaid 'oi'
+    Watch-SlimeOther ([datetime]::Now)
+    Check 'ouve a fala e vê o gesto' (($heard -join '|') -match '«oi»' -and ($heard -join '|') -match 'vi o outro balançar')
     Check 'um vê o corpo do outro' ($seen.x -eq 10 -and $seen.h -eq 20 -and $seen.vx -eq 3 -and $seen.monitor -eq 1)
     Start-Sleep -Milliseconds 400
     Check 'corpo parado há tempo não conta' ($null -eq (Read-SlimeBody 2))

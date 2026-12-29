@@ -105,6 +105,11 @@ class Espontaneo(unittest.TestCase):
             for palavra in ('horta', 'comida', 'planilha', 'computador', 'criatura de gelatina'):
                 self.assertNotIn(palavra, prompt)
 
+    def test_o_estado_leva_o_outro_e_o_que_lembra(self):
+        texto = espontaneo.situacao({'fato': 'x', 'outro': 'há outro corpo perto', 'lembro': ['bati no outro']})
+        self.assertIn('há outro corpo perto', texto)
+        self.assertIn('eu lembro: bati no outro', texto)
+
     def test_conversa_leva_o_que_ele_ve(self):
         vistos = []
         local = Local.__new__(Local)

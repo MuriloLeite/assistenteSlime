@@ -41,7 +41,7 @@ function Update-SlimeInvite {
     $step=Receive-SlimeInvite (Get-SlimeWillingness $false)
     if (-not $step) { return }
     $context.plan=@($step); $context.planUntil=[datetime]::Now.AddSeconds(60); $context.wait=[datetime]::MinValue; $context.origin='convite'
-    Add-SlimeMemory 'o outro me chamou para ir junto'
+    Add-SlimeEpisode 'o outro me chamou para ir junto'
 }
 
 # ---- um corpo esbarra no outro
@@ -70,8 +70,8 @@ function Read-SlimeSlot([int]$slot, [int]$count) {
     for ($i=0; $i -lt $count; $i++) { $view.ReadDouble([long]($at+8+8*$i)) }
 }
 function Read-SlimeBody([int]$slot) {
-    $v=@(Read-SlimeSlot $slot 7)
-    if ($v.Count) { @{ monitor=$v[1]; x=$v[2]; h=$v[3]; vx=$v[4]; vh=$v[5]; r=$v[6]; held=$v[7] } }
+    $v=@(Read-SlimeSlot $slot 9)
+    if ($v.Count) { @{ monitor=$v[1]; x=$v[2]; h=$v[3]; vx=$v[4]; vh=$v[5]; r=$v[6]; held=$v[7]; gesture=$v[8]; asleep=$v[9] } }
 }
 
 # Choque de dois corpos redondos de mesmo peso; quem está na mão pesa como parede. $null: não encostam.
@@ -110,10 +110,13 @@ function Update-SlimeBump {
     $vx=$q.x-$last.x; $vh=$q.h-$last.h; $last.x=$q.x; $last.h=$q.h
     if ([math]::Abs($vx) -gt 60 -or [math]::Abs($vh) -gt 60) { $vx=0; $vh=0 }   # pulou de tela, não voou
     $monitor=[double]("$($q.monitorName)" -replace '\D','' -replace '^$','0')
-    Write-SlimeBody $me @($monitor, $q.x, $q.h, $vx, $vh, (12*$S), [int][bool]$q.drag)
+    Write-SlimeBody $me @($monitor, $q.x, $q.h, $vx, $vh, (12*$S), [int][bool]$q.drag, [array]::IndexOf($slimeGestureStates,[string]$q.st), [int][bool]$q.dormindo)
     if ($me -eq 2) {
         $p=@(Read-SlimeSlot 3 4)
-        if ($p.Count -and $p[0] -ne $last.push) { $last.push=$p[0]; Step-SlimeHit @{ vx=$p[1]; vh=$p[2]; dx=$p[3] } $p[4] }
+        if ($p.Count -and $p[0] -ne $last.push) {
+            $last.push=$p[0]; Step-SlimeHit @{ vx=$p[1]; vh=$p[2]; dx=$p[3] } $p[4]
+            if ($p[4] -ge 3 -and (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue)) { Add-SlimeEpisode 'o outro bateu em mim' }
+        }
         return
     }
     if ($last.frame -gt 0) { $last.frame-- }
@@ -126,8 +129,43 @@ function Update-SlimeBump {
     Step-SlimeHit $hit.a $hit.force
     if ($hit.force -ge 3) {
         Ring $hit.x ($gy0-$hit.h-10*$S) '#FFFFFF' 80 .5
-        if (Get-Command Add-SlimeMemory -ErrorAction SilentlyContinue) { Add-SlimeMemory 'bati no outro' }
+        if (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue) { Add-SlimeEpisode 'bati no outro' }
     }
+}
+
+# ---- um percebe o outro: onde está, o que faz e o que diz
+$slimeGestureStates='wave','boing','look','dance','stretch','inflate','espiar','farejar','sacudir','derreter','sol','tremer','pensar','ver','tocar','ouvir','provar','cochilar','respirar'
+$slimeGestureSeen=@('acenar','pular','olhar em volta','balançar o corpo','esticar o corpo','inflar','esticar para um lado','encostar o rosto no chão','sacudir o corpo','escorrer no chão','achatar o corpo','vibrar','parar com o núcleo aceso','fixar os olhos','tocar o vidro','virar o corpo','encostar a boca no chão','fechar os olhos e amolecer','respirar devagar')
+$slimeEarFile=Join-Path $PSScriptRoot 'ouvi.txt'
+$slimeMouthFile=Join-Path $PSScriptRoot $(if ($env:MASCOTE_PERFIL) { '..\..\ouvi.txt' } else { 'perfis\2\ouvi.txt' })
+$slimeOtherSeen=@{ ticks=[datetime]::Now.Ticks; gestures=@{} }
+
+function Get-SlimeOtherBody {
+    $o=Read-SlimeBody $(if ($env:MASCOTE_PERFIL) { 1 } else { 2 })
+    $monitor=[double]("$($q.monitorName)" -replace '\D','' -replace '^$','0')
+    if ($o -and $o.monitor -eq $monitor -and [math]::Abs($o.x-$q.x) -le 600) { $o }
+}
+function Get-SlimeOtherText {
+    $o=Get-SlimeOtherBody; if (-not $o) { return '' }
+    $text="há outro corpo como o meu perto, à $(if ($o.x -lt $q.x) { 'esquerda' } else { 'direita' })"
+    if ($o.asleep) { "$text, dormindo" } elseif ($o.gesture -ge 0) { "$text; ele acaba de $($slimeGestureSeen[[int]$o.gesture])" } else { $text }
+}
+function Send-SlimeSaid([string]$line) {
+    try { [IO.File]::WriteAllText($slimeMouthFile,"$([datetime]::Now.Ticks)`t$line") } catch {}
+}
+function Watch-SlimeOther([datetime]$now) {
+    $o=Get-SlimeOtherBody; if (-not $o) { return }
+    $p=$null; try { $p=[IO.File]::ReadAllText($slimeEarFile).Split("`t") } catch {}
+    if ($p.Count -eq 2 -and [long]$p[0] -gt $slimeOtherSeen.ticks) {
+        $slimeOtherSeen.ticks=[long]$p[0]
+        Add-SlimeEpisode "o outro disse «$($p[1])»"
+    }
+    if ($o.gesture -lt 0 -or $o.asleep) { return }
+    # o mesmo gesto só volta a chamar atenção depois de um tempo
+    $seen=$slimeGestureSeen[[int]$o.gesture]
+    if ($now -lt $slimeOtherSeen.gestures[$seen]) { return }
+    $slimeOtherSeen.gestures[$seen]=$now.AddMinutes(10)
+    Add-SlimeEpisode "vi o outro $seen"
 }
 
 function Test-SlimeParentAlive([int]$id) {

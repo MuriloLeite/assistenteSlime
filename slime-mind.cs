@@ -134,6 +134,15 @@ public sealed partial class SlimeMind {
     if (Math.Abs(Character[c] - 50) >= 2) list.Add(c == 0 ? (Character[c] > 50 ? "brincalhão" : "sério") : (Character[c] > 50 ? "falante" : "calado"));
     return list.ToArray();
   }
+  // O que um gesto escolhido por ele fora da mente faz com o corpo; ele só percebe o resultado.
+  public void Practice(string name) {
+    foreach (SlimeAct[] set in new[] { Acts, Gestures }) foreach (SlimeAct a in set) {
+      if (a.Name != name) continue;
+      for (int k = 0; k < 7; k++) if (k != SLP && k != HUN) X[k] = Math.Max(0, X[k] - a.G[k]);
+      X[FAT] = Math.Min(1, X[FAT] + (0.007 + 0.012 * a.Cost) * a.Dur);
+      return;
+    }
+  }
   static double[] V(double a, double b, double c, double d, double e, double f, double g) { return new double[] { a, b, c, d, e, f, g }; }
   static double[] D(double p, double a, double d) { return new double[] { p, a, d }; }
 

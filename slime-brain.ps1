@@ -504,6 +504,13 @@ function Send-SlimeTalk([string]$text, [string]$mode='conversa') {
         if ($mind) { $message.contexto.personalidade=@($mind.Traits()) }
         if ($context.sight) { $message.contexto.na_tela=[string]$context.sight }
         if (Get-Command Get-SlimeSelf -ErrorAction SilentlyContinue) { $message.contexto.corpo=Get-SlimeSelf }
+        if (Get-Command Get-SlimeOtherText -ErrorAction SilentlyContinue) {
+            $other=Get-SlimeOtherText
+            $message.contexto.outro=$(if ($other) { $other } else { 'agora não vejo outro corpo como o meu' })
+        }
+        if ($context.memory -and (Get-Command Get-SlimeMemory -ErrorAction SilentlyContinue)) {
+            $message.contexto.vivido=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) ([datetime]::Now))
+        }
     }
     if ($q.chatting) {
         Add-SlimeChatLine 'Você' $text

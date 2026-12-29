@@ -123,6 +123,11 @@ class Assuntos:
                        key=lambda t: -len(palavras & set(re.findall(r'\w+', t.casefold()))))
         return ordem[:limite]
 
+    # O outro é o único igual a ele: o que viveram juntos volta mesmo sem palavra em comum na pergunta.
+    def do_outro(self, limite=3):
+        linhas = self.banco.executar("select valor from estado where chave like 'vivi:%' order by chave desc").fetchall()
+        return [t for t in (json.loads(v) for (v,) in linhas) if re.search(r'\boutro\b', t)][:limite]
+
     # O que cada ação fez com o corpo dele, pela média das vezes em que fez.
     def sentir(self, msg):
         acao = str(msg.get('acao', ''))

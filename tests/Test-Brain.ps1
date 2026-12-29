@@ -245,6 +245,12 @@ try {
     $context=$null; Clear-SlimeTalks
     function Get-SlimeSelf { 'na cabeça: abóbora' }; $q.chatting=$true; Send-SlimeTalk 'por que o chapéu?'; $q.chatting=$false
     Check 'na conversa ele sabe como está' ($sent[-1].contexto.corpo -eq 'na cabeça: abóbora')
+    function Get-SlimeOtherText { '' }; function Get-SlimeMemory($memory,$now) { @($memory | ForEach-Object { "há 1 min: $($_.text)" }) }
+    $context=@{ memory=@(@{ at=[datetime]::Now; text='o outro bateu em mim' }); sight='' }
+    $q.chatting=$true; Send-SlimeTalk 'onde está o seu amigo?'; $q.chatting=$false
+    Check 'e leva o que viveu' (($sent[-1].contexto.vivido -join '|') -match 'o outro bateu em mim')
+    Check 'e que agora não vê o outro' ($sent[-1].contexto.outro -eq 'agora não vejo outro corpo como o meu')
+    $context=$null
     Clear-SlimeTalks
     Send-SlimeTalk 'Conte uma história'
     $slow=$sent[-1].id

@@ -53,6 +53,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
     delegar = Delegar(portao, pastas, canal.enviar, energia)
     assuntos = Assuntos(banco, portao)
     conversa.local.vivido = assuntos.vivido
+    conversa.local.do_outro = assuntos.do_outro
     obras = Obras(claude)
     noite = Noite(claude, fatos, banco, canal.enviar, lambda: portao.chaves['privacidade'])
     noite.projetos = projetos

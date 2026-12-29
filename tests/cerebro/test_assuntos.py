@@ -48,6 +48,13 @@ class TesteAssuntos(unittest.TestCase):
         self.a.episodio('bati no outro')
         self.assertIn('bati no outro', self.a.vivido('outro'))
 
+    def test_o_que_viveu_com_o_outro_nao_some_com_o_tempo(self):
+        self.a.episodio('o outro disse «olá»')
+        for i in range(30):
+            self.hora += datetime.timedelta(minutes=1)
+            self.a.episodio(f'mexi na terra {i}')
+        self.assertEqual(self.a.do_outro(), ['o outro disse «olá»'])
+
     def buscar(self, tema):
         self.saiu.append(tema)
         return 'Resumo de ' + tema

@@ -135,6 +135,7 @@ $keys = [int[]](@(8,9,13) + (32..90) + (96..111) + (186..226))
 . (Join-Path $PSScriptRoot 'slime-quarto.ps1')
 . (Join-Path $PSScriptRoot 'slime-home.ps1')
 . (Join-Path $PSScriptRoot 'slime-pair.ps1')
+. (Join-Path $PSScriptRoot 'slime-chat.ps1')
 $gel=New-GelEffects
 # A trava é liberada pelo sistema também se o processo for interrompido.
 $instancePath = Join-Path $PSScriptRoot 'slime.lock'
@@ -926,24 +927,6 @@ function Run-Cmd($t) {
   elseif ($t -match '^(nivel|n.vel|status)$') { Say ('Nível ' + $q.lvl + ' (' + [int]$q.xp + ' xp) | humor ' + [int]$q.mood + ' | fome ' + [int]$q.hunger) 300 }
   elseif ($q.claude -or $brain.channel) { Send-SlimeTalk $t }
   else { Say 'Não entendi. Tente: casa, liquidificador, prensa, esconder.' 300 } }
-function Open-Ask {
-  if ($q.asking) { return }; $q.asking = $true
-  $d = [Windows.Window]::new(); $d.Title = 'Assistente'; $d.Width = 400; $d.Height = 170; $d.Topmost = $true; $d.WindowStyle = 'ToolWindow'; $d.ResizeMode = 'NoResize'; $d.ShowInTaskbar = $false
-  $d.WindowStartupLocation='Manual'
-  $localX=[FX]::Clamp($q.x-200, 10, [math]::Max(10,$sw-420))
-  $localY=[math]::Max(10,$gy0-$q.h-280)
-  $desktopPoint=$win.PointToScreen([Windows.Point]::new($localX,$localY))
-  $d.Add_SourceInitialized({
-    $dialogHandle=[Windows.Interop.WindowInteropHelper]::new($d).Handle
-    [void][W]::SetWindowPos($dialogHandle,[IntPtr]::Zero,[int]$desktopPoint.X,[int]$desktopPoint.Y,0,0,0x15)
-  }.GetNewClosure())
-  $sp = [Windows.Controls.StackPanel]::new(); $sp.Margin = [Windows.Thickness]::new(10)
-  $hint = [Windows.Controls.TextBlock]::new(); $hint.Text = 'Ex.: casa  |  liquidificador  |  prensa  |  esconder  |  aparecer'
-  $tb = [Windows.Controls.TextBox]::new(); $tb.FontSize = 14
-  [void]$sp.Children.Add($hint); [void]$sp.Children.Add($tb); $d.Content = $sp; $q.dlg = $d; $q.dtb = $tb
-  $tb.Add_KeyDown({ param($snd, $ev) if ($ev.Key -eq 'Return') { $tx = $snd.Text; $q.dlg.Close(); Invoke-SlimeCommand $tx } elseif ($ev.Key -eq 'Escape') { $q.dlg.Close() } })
-  $d.Add_Closed({ $q.asking = $false })
-  $d.Show(); [void]$d.Activate(); [void]$tb.Focus() }
 function Check-Window {
   $h = [W]::GetForegroundWindow(); if ($h -eq [IntPtr]::Zero -or $q.asking) { return }
   $sb = New-Object System.Text.StringBuilder 256; [void][W]::GetWindowText($h, $sb, 256); $title = $sb.ToString()
@@ -1090,7 +1073,7 @@ $timer.Add_Tick({ try {
   $hideKey = $ctrlAlt -and (([W]::GetAsyncKeyState(0x48) -band 0x8000) -ne 0)
   $hideClick = $hideKey -and -not $q.phide; $q.phide = $hideKey
   if ($hideClick) { if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Request-SlimeHide } }
-  $hkc=$hk -and -not $q.phk; $q.phk=$hk
+  $hkc=$hk -and -not $q.phk -and -not $env:MASCOTE_PERFIL; $q.phk=$hk
   if ($cv.Visibility -eq 'Collapsed') {
       if ($q.st -eq 'movement') { Set-State 'idle' }
       if ($q.movementWindow) { $q.movementWindow.Close() }
@@ -1988,7 +1971,7 @@ try {
     $timer.Stop()
     $assistantTimer.Stop()
     if ($night) { $night.Stop() }
-    if ($q.asking -and $q.dlg) { $q.dlg.Close() }
+    if ($q.dlg) { $q.dlg.Close() }
     if ($q.preferences) { $q.preferences.Close() }
     if ($q.taskWindow) { $q.taskWindow.Close() }
     if ($q.worldWindow) { $q.worldWindow.Close() }

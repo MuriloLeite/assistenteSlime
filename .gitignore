@@ -16,3 +16,4 @@ cerebro/.venv/
 __pycache__/
 tests/cerebro/casos/
 perfis/
+chat.txt

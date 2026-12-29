@@ -254,6 +254,10 @@ function Update-SlimeIntentions([DateTime]$now) {
         if ($i.voices -and -not $i.split) {
             $i.text=($i.voices[3],$i.voices[0],$i.voices[1],$i.voices[2]) -join ' '
         }
+        if ($i.quer -eq 'responder' -and -not $i.logged) {
+            Add-SlimeChatLine $(if ($env:MASCOTE_PERFIL) { 'Slime 2' } else { 'Slime' }) $i.text
+            $i | Add-Member -NotePropertyName logged -NotePropertyValue $true -Force; if ($i -is [hashtable]) { $i.logged=$true }
+        }
         # resposta a pedido seu tem a prioridade de um comando
         if ($i.quer -eq 'responder') { $q.commandSpeech = $true; if (-not $i.split) { $i.text = Split-SlimeReply $i.text; $i.split = $true } }
         $delivery=[guid]::NewGuid().ToString('N')
@@ -522,6 +526,7 @@ function Show-SlimeScore($m) {
 
 function Send-SlimeTalk([string]$text, [string]$mode='conversa') {
     $brain.council=$null
+    if ($q.chatting -and $mode -eq 'conversa') { $mode='local' }   # o chat usa só o modelo local
     if (-not $brain.channel) { Say 'Sem o cérebro, não converso.' 220 1; return }
     $brain.asked++
     $message=@{ tipo='fala'; id="f$($brain.asked)"; texto=$text; modo=$mode }
@@ -531,6 +536,8 @@ function Send-SlimeTalk([string]$text, [string]$mode='conversa') {
         $json=ConvertTo-Json -InputObject $message -Compress -Depth 5
         if ([Text.Encoding]::UTF8.GetByteCount($json) -ge 65535) { Say 'Texto longo demais para o canal.' 240 1; return }
     }
+    if ($message.modo -eq 'local' -and $mind) { $message.contexto=@{ personalidade=@($mind.Traits()) } }
+    if ($q.chatting) { Add-SlimeChatLine 'Você' $text }
     $brain.talks[$message.id]=$true
     Set-SlimeThinking $true
     Send-Brain $message
@@ -786,6 +793,7 @@ function Invoke-SlimeBrainCommand([string]$text) {
         if ($brain.score) { $brain.score.Close() }
         Send-Brain @{ tipo='memoria'; que='limpar' }
         Run-Cmd 'memorias limpar agora'
+        Clear-SlimeChat
         return $true
     }
     if ($ask) {

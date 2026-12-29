@@ -103,6 +103,7 @@ class ConversaLocal:
     def limpar(self):
         self.historico = deque(maxlen=8)
         self.ultimo = self.assunto = self.fonte = None
+        self.jeito = []
         self.dia = 0
 
     def lembrar(self, texto):
@@ -129,6 +130,7 @@ class ConversaLocal:
         return fato.texto
 
     def responder(self, texto, contexto, modo='local'):
+        self.jeito = [str(t) for t in (contexto or {}).get('personalidade', [])][:3]
         agora = self.conversa.agora().astimezone()
         if self.ultimo and agora - self.ultimo > dt.timedelta(minutes=30):
             self.limpar()
@@ -156,9 +158,10 @@ class ConversaLocal:
     def dialogar(self, texto):
         self.fonte = self.assunto = None
         mensagens = [{'role': 'system', 'content': 'Você é o Slime, uma criatura de gelatina na tela. '
-                      'Responda em português brasileiro, com humor seco e honestidade. Seja breve. '
+                      'Responda em português brasileiro, do seu jeito e com honestidade. Seja breve. '
                       'Distinga informações de teste de fatos reais. Admite quando não sabe. '
-                      'Você só conversa. Não invente memórias, acesso a dados ou ações executadas.'}]
+                      'Você só conversa. Não invente memórias, acesso a dados ou ações executadas.'
+                      + (' Seu jeito: ' + ', '.join(self.jeito) + '.' if self.jeito else '')}]
         mensagens.extend(self.historico)
         mensagens.append({'role': 'user', 'content': texto})
         resposta = self.modelo(mensagens)

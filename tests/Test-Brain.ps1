@@ -150,8 +150,10 @@ try {
     Check 'conselho usa o modo decidir' ($sent.Count -eq 1 -and $sent[0].modo -eq 'decidir' -and $sent[0].texto -eq 'publico hoje?')
     $q.fr=100; $q.speechDuration=1
     $council=[pscustomobject]@{id='f1';quer='responder';texto='Conclusão';vozes=@('Risco','Passo','Alternativa','Conclusão');validade=600;porque='pedido'}
+    $chatted=New-Object Collections.ArrayList; function Add-SlimeChatLine($who,$text) { [void]$chatted.Add("${who}: $text") }; function Clear-SlimeChat {}
     $said.Clear(); Receive-SlimeIntention $council; Update-SlimeIntentions $t0
     Check 'sem gêmeo, um texto com a conclusão e as três vozes' ($said.Count -eq 1 -and $said[0] -eq 'Conclusão Risco Passo Alternativa')
+    Check 'resposta vai para a conversa' ($chatted.Count -eq 1 -and $chatted[0] -eq 'Slime: Conclusão Risco Passo Alternativa')
     $twin=@{sayUntil=0}
     function Twin-Say($text,$frames) { [void]$said.Add("Gêmeo $text") }
     $said.Clear(); Receive-SlimeIntention $council; Update-SlimeIntentions $t0

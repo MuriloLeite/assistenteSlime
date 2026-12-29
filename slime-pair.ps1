@@ -41,6 +41,7 @@ function Initialize-SlimeCompanion {
     $script:pairTimer=[Windows.Threading.DispatcherTimer]::new()
     $pairTimer.Interval=[TimeSpan]::FromSeconds(2)
     $pairTimer.Add_Tick({ Sync-SlimeCompanion })
+    $script:chatSeen=[datetime]::Now.Ticks
     Sync-SlimeCompanion
     $pairTimer.Start()
 }
@@ -52,5 +53,6 @@ function Sync-SlimeCompanion {
         $q[$k]=$s[$k]
         if ($k -in 'privacidade','internet','claude' -and $brain -and $brain.channel) { Send-Brain @{ tipo='ajuste'; chave=$k; valor=$s[$k] } }
     }
+    foreach ($line in @(Get-SlimeChatNew $chatSeen)) { $script:chatSeen=$line.ticks; Send-SlimeTalk $line.text 'local' }
     Update-Silence
 }

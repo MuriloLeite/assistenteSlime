@@ -101,6 +101,31 @@ class Assuntos:
                        key=lambda t: -len(palavras & set(re.findall(r'\w+', t.casefold()))))
         return ordem[:limite]
 
+    # O que cada ação fez com o corpo dele, pela média das vezes em que fez.
+    def sentir(self, msg):
+        acao = str(msg.get('acao', ''))
+        if not re.fullmatch(r'[a-z_:]{1,30}', acao):
+            return
+        e = self._ler('efeito:' + acao, dict(vezes=0, fome=0, sono=0, humor=0))
+        e['vezes'] += 1
+        for chave in ('fome', 'sono', 'humor'):
+            valor = msg.get(chave)
+            valor = max(-100, min(100, valor)) if isinstance(valor, (int, float)) else 0
+            e[chave] += (valor - e[chave]) / e['vezes']
+        self._gravar('efeito:' + acao, e)
+
+    def efeitos(self):
+        linhas = self.banco.executar("select chave,valor from estado where chave like 'efeito:%'").fetchall()
+        ditos = {}
+        for chave, valor in linhas:
+            e = json.loads(valor)
+            partes = [frase for passou, frase in (
+                (e['fome'] <= -5, 'a fome diminuiu'), (e['fome'] >= 5, 'fiquei com mais fome'),
+                (e['sono'] <= -5, 'o sono diminuiu'), (e['sono'] >= 5, 'fiquei com mais sono'),
+                (e['humor'] >= 3, 'me senti melhor'), (e['humor'] <= -3, 'me senti pior')) if passou]
+            ditos[chave[7:]] = ', '.join(partes) or 'não senti diferença'
+        return ditos
+
     def apagar(self, qual):
         atuais = self.listar()
         if qual == 'tudo':

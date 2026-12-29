@@ -71,6 +71,16 @@ class Espontaneo(unittest.TestCase):
             self.assertIn('ranzinza, inquieto', mensagens[0]['content'])
             self.assertEqual([m['role'] for m in mensagens], ['system', 'user'])   # sem falas de amostra
 
+    def test_ele_so_sabe_o_efeito_do_que_ja_fez(self):
+        vistos = []
+        def modelo(mensagens, formato=False, temperatura=0.8):
+            vistos.append(mensagens)
+            return '{"vontade":"ver","passos":[],"falar":0}'
+        espontaneo.pensar(ESTADO, [], modelo, efeitos={'pular': 'a fome diminuiu'})
+        pedido = json.loads(vistos[0][1]['content'])['acoes_possiveis']
+        self.assertIn('já fiz: a fome diminuiu', pedido['pular'])
+        self.assertIn('nunca fiz', pedido['acenar'])
+
     def test_conversa_leva_o_que_ele_ve(self):
         vistos = []
         local = Local.__new__(Local)

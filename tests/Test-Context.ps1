@@ -209,6 +209,17 @@ Check 'tela repetida não gera nova chamada' (-not $sent)
 Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$false; $sent=$null; Update-SlimeContext
 Check 'desligado, não lê' (-not $sent)
 
+# ---- o que a ação fez com o corpo dele
+Reset-Body; $q.hunger=60; $q.sleepy=20; $q.mood=50; $sent=$null; $context.doing=$null
+Start-SlimeDoing 'ir_para_casa' ([datetime]::Now.AddMinutes(-5))
+Complete-SlimeDoing ([datetime]::Now); $first=$sent
+$q.hunger=15; $q.mood=58; Start-SlimeDoing 'pular' ([datetime]::Now)
+Check 'ao começar outra, conta o que a anterior fez' ($first.tipo -eq 'efeito' -and $first.acao -eq 'ir_para_casa')
+$sent=$null; Start-SlimeDoing 'ir_para_casa' ([datetime]::Now.AddMinutes(-1)); $q.hunger=5; Complete-SlimeDoing ([datetime]::Now)
+Check 'leva a diferença que ele sentiu' ($sent.fome -eq -10 -and $sent.sono -eq 0)
+$sent=$null; Complete-SlimeDoing ([datetime]::Now)
+Check 'cada ação conta uma vez' (-not $sent)
+
 # ---- campo de visão: perto é nítido, longe some
 $line={ param($text,$x,$y) @{ text=$text; x=$x; y=$y; w=100; h=10 } }
 Check 'perto lê inteiro' ((Limit-SlimeSight @((& $line 'relatorio do mes' 0 0)) 50 5) -eq 'relatorio do mes')

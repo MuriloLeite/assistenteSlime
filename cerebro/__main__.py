@@ -110,7 +110,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
             if portao.chaves['dormindo'] or portao.chaves['escondido']:
                 return
             estado = msg.get('estado') or {}
-            fala, passos = espontaneo.pensar(estado, msg.get('falas') or [])
+            fala, passos = espontaneo.pensar(estado, msg.get('falas') or [], efeitos=assuntos.efeitos())
             canal.enviar('espontaneo', fala=fala, passos=passos)
             assuntos.extrair(estado.get('na_tela'), local.conversar)   # guarda só o assunto; o texto morre aqui
         # atalho: divide o trabalhador com a conversa; separar se a demora incomodar
@@ -200,6 +200,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
         movimentos.receber(msg, canal.enviar)
 
     nucleo.registrar('movimento', movimento)
+    nucleo.registrar('efeito', assuntos.sentir)
     nucleo.registrar('linhagem', lambda msg: linhagem.receber(msg, canal.enviar))
     nucleo.registrar('experimento', lambda msg: experimentos.receber(msg, canal.enviar))
     nucleo.registrar('pesquisa', pesquisar)

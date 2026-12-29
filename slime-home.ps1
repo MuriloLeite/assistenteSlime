@@ -50,6 +50,7 @@ function Complete-SlimeHomeLeisure($view) {
     $visit=$view.visit
     $view.visit=$null
     if (-not $visit -or -not $q.world -or $visit.ticks -lt 10) { return }
+    if ($brain.channel -and $visit.name -eq 'cama') { Send-Brain @{ tipo='efeito'; acao='casa:cama'; sono=[int]($q.sleepy-$visit.sleepy) } }
     $gain=switch ($visit.name) {
         'computador' { if (-not $view.asked) { return }; [double][bool]$view.found }
         'brincar' { if (-not $visit.tried) { return }; if ($visit.discovered) { 1.0 } else { .2 } }
@@ -287,7 +288,9 @@ function Step-SlimeMealHunger([int]$fruit,[bool]$shared) {
 # Comeu uma fruta da despensa.
 function Complete-SlimeHomeMeal([int]$fruit) {
     if (-not $q.workshop.Take($fruit)) { return }
+    $hungry=$q.hunger
     Step-SlimeMealHunger $fruit $false
+    if ($brain.channel) { Send-Brain @{ tipo='efeito'; acao='casa:comer'; fome=[int]($q.hunger-$hungry) } }
     $q.fedAt=[DateTime]::Now.AddMinutes(-3*$q.hunger)
     $q.fruitMemory[$fruit]++
     if ($homeLog) { $homeLog.meals[$fruit]++ }

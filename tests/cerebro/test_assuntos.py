@@ -31,6 +31,16 @@ class TesteAssuntos(unittest.TestCase):
         self.assertNotIn('▒', lembradas[0])   # o texto da tela não é guardado
         self.assertEqual(self.saiu, [])
 
+    def test_lembra_o_efeito_do_que_faz(self):
+        self.a.sentir({'acao': 'ir_para_casa', 'fome': -40, 'sono': 0, 'humor': 10})
+        self.a.sentir({'acao': 'ir_para_casa', 'fome': -20, 'sono': 0, 'humor': 0})
+        self.a.sentir({'acao': 'pular', 'fome': 0, 'sono': 1, 'humor': 0})
+        self.a.sentir({'acao': 'x; drop', 'fome': -40})
+        efeitos = self.a.efeitos()
+        self.assertEqual(efeitos['ir_para_casa'], 'a fome diminuiu, me senti melhor')
+        self.assertEqual(efeitos['pular'], 'não senti diferença')
+        self.assertEqual(len(efeitos), 2)
+
     def buscar(self, tema):
         self.saiu.append(tema)
         return 'Resumo de ' + tema

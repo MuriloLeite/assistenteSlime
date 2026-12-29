@@ -1,6 +1,6 @@
 ﻿# Falas por situação e passagem entre telas. As funções Get-* são puras (tests/Test-Context.ps1).
 $context = @{ said=@{}; input=-1; lastActive=$null; since=$null; away=0; next=[datetime]::Now.AddMinutes(3); asked=$null
-              hiddenAt=$null; home=$null; selfHome=$null; going=$null; goingUntil=[datetime]::MinValue; lastHome=[datetime]::Now; lastExplore=[datetime]::Now; memory=@(); plan=@(); planUntil=[datetime]::MinValue; wait=[datetime]::MinValue; toyUntil=$null; sight=$null; lookAt=[datetime]::MinValue; blur=0 }
+              hiddenAt=$null; home=$null; selfHome=$null; going=$null; goingUntil=[datetime]::MinValue; lastHome=[datetime]::Now; lastExplore=[datetime]::Now; memory=@(); plan=@(); planUntil=[datetime]::MinValue; wait=[datetime]::MinValue; toyUntil=$null; doing=$null; sight=$null; lookAt=[datetime]::MinValue; blur=0 }
 
 # $facts: home (minutos em casa, se acabou de voltar para a tela), away (minutos de ausência que acabou agora), work (minutos sem pausa), sees (a pessoa está ao alcance da vista).
 function Get-SlimeRemark($facts, $said, [datetime]$now) {
@@ -110,6 +110,17 @@ function Start-SlimeWalk([double]$to) {
     $true
 }
 
+# Guarda como estava antes de agir; a diferença depois é o que a ação fez com ele.
+function Start-SlimeDoing([string]$act, [datetime]$now) {
+    Complete-SlimeDoing $now
+    $context.doing=@{ act=$act; at=$now; hunger=$q.hunger; sleepy=$q.sleepy; mood=$q.mood }
+}
+function Complete-SlimeDoing([datetime]$now) {
+    $d=$context.doing; if (-not $d) { return }
+    $context.doing=$null
+    if ($brain.channel) { Send-Brain @{ tipo='efeito'; acao=$d.act; fome=[int]($q.hunger-$d.hunger); sono=[int]($q.sleepy-$d.sleepy); humor=[int]($q.mood-$d.mood) } }
+}
+
 # Verdadeiro quando o passo terminou de ser iniciado; falso quando ainda precisa chegar perto e tentar de novo.
 function Invoke-SlimeStep([string]$step, [datetime]$now) {
     if ($step -eq 'esperar') { $context.wait = $now.AddSeconds(4) }
@@ -165,7 +176,10 @@ function Step-SlimePlan([datetime]$now) {
     }
     if ($now -lt $context.wait -or $q.st -ne 'idle' -or $q.h -ge 2) { return }
     $step = $context.plan[0]
+    Complete-SlimeDoing $now   # o corpo está parado: o que fazia acabou
+    $before=@{ act=$step; at=$now; hunger=$q.hunger; sleepy=$q.sleepy; mood=$q.mood }
     if (Invoke-SlimeStep $step $now) {
+        $context.doing=$before
         $context.plan = @($context.plan | Select-Object -Skip 1)
         Add-SlimeMemory $slimeDid[$step]
     }
@@ -438,6 +452,8 @@ function Update-SlimeContext {
         }
     }
     if ($context.home -and ($now - $context.home.at).TotalMinutes -gt 5) { $context.home = $null }
+    # a última ação do plano: parado e à vista há um instante, já dá para sentir o que ela fez
+    if ($context.doing -and $q.st -eq 'idle' -and ($now - $context.doing.at).TotalSeconds -ge 3) { Complete-SlimeDoing $now }
     Start-SlimeWill $now
     if (Get-Command Request-SlimeInvention -ErrorAction SilentlyContinue) { Request-SlimeInvention $now }
     Request-SlimeOutfit $now

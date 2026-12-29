@@ -99,6 +99,8 @@ $drops = New-Object System.Collections.ArrayList
 [void]$cv.Children.Add($motes)
 
 $win = [Windows.Window]::new()
+# um botão que falha não pode levar o Slime junto
+$win.Dispatcher.add_UnhandledException({ param($sender, $e) Log-Err 'janela' @{ Exception = $e.Exception }; $e.Handled = $true })
 $win.WindowStyle='None'; $win.AllowsTransparency=$true; $win.Background=[Windows.Media.Brushes]::Transparent
 $win.Topmost=$true; $win.ShowInTaskbar=$false; $win.Content=$cv; $win.Left=0; $win.Top=0
 $win.Width=[Windows.SystemParameters]::PrimaryScreenWidth; $win.Height=[Windows.SystemParameters]::PrimaryScreenHeight

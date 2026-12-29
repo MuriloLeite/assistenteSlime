@@ -3,10 +3,16 @@
     $temporary = $path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
     try {
         [IO.File]::WriteAllText($temporary, $content, [Text.UTF8Encoding]::new($bom))
-        if ([IO.File]::Exists($path)) {
-            [IO.File]::Replace($temporary, $path, [NullString]::Value)
-        } else {
-            [IO.File]::Move($temporary, $path)
+        # antivírus ou indexador podem segurar o arquivo por um instante
+        for ($try = 1; ; $try++) {
+            try {
+                if ([IO.File]::Exists($path)) { [IO.File]::Replace($temporary, $path, [NullString]::Value) }
+                else { [IO.File]::Move($temporary, $path) }
+                break
+            } catch [Management.Automation.MethodInvocationException] {
+                if ($try -ge 10) { throw }
+                Start-Sleep -Milliseconds 50
+            }
         }
     } finally {
         [IO.File]::Delete($temporary)

@@ -24,6 +24,8 @@ public sealed class SlimeNight {
   public DateTime LastDay { get; private set; }
   public string Summary { get; private set; }
   public double AdjustmentMs { get; private set; }
+  public SlimeReview Review { get; set; }
+  private string question;
   public volatile SlimeWorldModel World;
   public volatile double[] Dream;
   public SlimeLineage Family { get; private set; }
@@ -179,6 +181,7 @@ public sealed class SlimeNight {
     source = new CancellationTokenSource();
     Cancelled = false;
     RolledBack = false;
+    question=Review==null ? "" : Review.ReviewIdle(utc);
     running = true;
     worker = new Thread(() => Work(utc.Date, source.Token));
     worker.IsBackground = true;
@@ -216,6 +219,7 @@ public sealed class SlimeNight {
   }
 
   private void Finish(DateTime date, string status) {
+    if (!String.IsNullOrEmpty(question)) status+=" "+question;
     Directory.CreateDirectory(folder);
     string label = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     string message = label + " · " + status;
@@ -261,10 +265,28 @@ public sealed class SlimeNight {
     return false;
   }
 
+  // Sete dias fora do treino. As janelas do mesmo dia não são réplicas
+  // independentes. Este teste compara erro, sem autorizar novas cabeças.
+  public static bool ClearImprovement(double[] dailyGain) {
+    if (dailyGain==null || dailyGain.Length!=7) return false;
+    double sum=0;
+    foreach (double value in dailyGain) {
+      if (double.IsNaN(value) || double.IsInfinity(value)) return false;
+      sum+=value;
+    }
+    double mean=sum/7, variation=0;
+    foreach (double value in dailyGain) variation+=(value-mean)*(value-mean);
+    return mean-2.447*Math.Sqrt(variation/42)>0;
+  }
   internal void CheckCandidate(DateTime date, SlimeNet candidate, double baseline, double score,
                                CancellationToken stop, string detail) {
     stop.ThrowIfCancellationRequested();
-    if (score <= baseline) {
+    if (score == baseline) {
+      losses=0;
+      Finish(date,"Empate na validação. Mantive a rede atual. "+detail);
+      return;
+    }
+    if (score < baseline) {
       Publish(candidate, stop);
       losses = 0;
       uneasy = 0;
@@ -289,6 +311,7 @@ public sealed class SlimeNight {
     try {
       var train = new List<SlimeMoment[]>();
       var validation = new List<SlimeMoment[]>();
+      int consolidated=0;
       if (Directory.Exists(moments)) {
         string[] files = Directory.GetFiles(moments, "*.bin");
         Array.Sort(files, StringComparer.Ordinal);
@@ -298,9 +321,16 @@ public sealed class SlimeNight {
           if (!DateTime.TryParseExact(Path.GetFileNameWithoutExtension(file), "yyyy-MM-dd",
               CultureInfo.InvariantCulture, DateTimeStyles.None, out day) || day >= date) continue;
           SlimeMoment[] values = SlimeMoments.Read(file);
+          if (values.Length>0 && (values[0].Flags&8)!=0) {
+            if (SlimeMoments.CheckedSummary(file,values).Length>0) consolidated++;
+            continue;
+          }
           if (values.Length < 2) continue;
           foreach (SlimeMoment m in values) {
             if (m.Time.Date != day || m.Situation >= 12) throw new InvalidDataException("Dia inválido.");
+            if (m.Decisions!=null)
+              m.Decisions.RemoveAll(d=>d.Act>=SlimeMind.FirstMovement &&
+                (movementSince[d.Act]==0 || movementSince[d.Act]!=d.Revision || d.SelectedUtc.Ticks<d.Revision));
             if (m.Act >= SlimeMind.FirstMovement && m.Act < SlimeMind.ActionSlots &&
                 (movementSince[m.Act] == 0 || m.Time.Ticks < movementSince[m.Act])) {
               m.Act = 255;
@@ -354,6 +384,8 @@ public sealed class SlimeNight {
       double childBaseline=0, childScore=0;
       double baseline = 0, score = 0;
       int count = 0;
+      var dailyGain=new double[validation.Count];
+      var dailyCount=new int[validation.Count];
       foreach (var window in windows) {
         stop.ThrowIfCancellationRequested();
         if (clock.Elapsed >= limit) throw new TimeoutException();
@@ -361,14 +393,20 @@ public sealed class SlimeNight {
         if (window.Count > 1) {
           var actual = window.Day[window.Start+1];
           double surprise = 0;
-          if (World != null && replay.Act < 24) {
-            World.Predict(replay.State,replay.Act);
+          SlimeMoment source;
+          if (World != null && SlimeMoment.Transition(replay,actual,out source)) {
+            World.Predict(source.State,source.Act);
             surprise = World.Surprise(actual.State);
           }
           Dream = new[] {replay.State[0],replay.State[1],surprise,0.0};
         }
-        baseline += old.Evaluate(window);
-        score += next.Evaluate(window);
+        double previousLoss=old.Evaluate(window);
+        double candidateLoss=next.Evaluate(window);
+        baseline+=previousLoss;
+        score+=candidateLoss;
+        int day=validation.IndexOf(window.Day);
+        dailyGain[day]+=previousLoss-candidateLoss;
+        dailyCount[day]+=window.Count;
         if (childOld!=null) {
           childBaseline+=childOld.Evaluate(window);
           childScore+=childNext.Evaluate(window);
@@ -379,15 +417,22 @@ public sealed class SlimeNight {
       if (clock.Elapsed >= limit) throw new TimeoutException();
       if (count == 0 || double.IsNaN(score+baseline) || double.IsInfinity(score+baseline))
         throw new InvalidDataException("Validação inválida.");
+      for (int i=0;i<dailyGain.Length;i++)
+        dailyGain[i]=dailyCount[i]>0 ? dailyGain[i]/dailyCount[i] : double.NaN;
+      if (score<baseline && !ClearImprovement(dailyGain)) {
+        Finish(date,"Resultado inconclusivo em sete dias. Mantive a rede atual.");
+        return;
+      }
       SlimeWorldModel world = null;
-      if (score <= baseline && clock.Elapsed < limit) {
+      if (score < baseline && clock.Elapsed < limit) {
         world = new SlimeWorldModel(seed);
         var recentDays = train.GetRange(Math.Max(0,train.Count-4), Math.Min(4,train.Count));
         using (var budget = CancellationTokenSource.CreateLinkedTokenSource(stop)) {
           budget.CancelAfter(limit-clock.Elapsed);
           var history = recentDays.ToArray();
           world.Train(history,4,budget.Token);
-          world = world.ValidateImagination(history,validation.ToArray(),budget.Token,frame => Dream = frame);
+          if (world.RealTransitions==0) world=null;
+          else world = world.ValidateImagination(history,validation.ToArray(),budget.Token,frame => Dream = frame);
         }
         stop.ThrowIfCancellationRequested();
       }
@@ -398,6 +443,7 @@ public sealed class SlimeNight {
       if (world != null)
         detail += world.ImaginedTransitions > 0 ? " Imaginação aprovada: " + world.ImaginedTransitions + " passos." :
                                                    " Mantive apenas os momentos reais.";
+      if (consolidated>0) detail+=" Dias consolidados fora do treino: "+consolidated+".";
       CheckCandidate(date, candidate, baseline, score, stop, detail);
       if (Family!=null) {
         bool improves=childScore<=childBaseline && !double.IsInfinity(childScore);
@@ -421,9 +467,10 @@ public sealed class SlimeNight {
 
   public void Observe(SlimeMoment moment) {
     if (Family!=null && !running) Family.Observe(moment);
-    if ((moment.Flags & 2) != 0 || (recent.Count > 0 && moment.Time < recent.Peek().Time))
+    if ((moment.Flags & 2) != 0 || (recent.Count > 0 && moment.Time.Date!=recent.Peek().Time.Date))
       recent.Clear();
-    if (recent.Count == 8) recent.Dequeue();
+    if (recent.Count>0 && !recent.ToArray()[recent.Count-1].Consecutive(moment)) recent.Clear();
+    if (recent.Count == SlimeMoment.ContextLength) recent.Dequeue();
     recent.Enqueue(moment);
   }
 
@@ -442,9 +489,7 @@ public sealed partial class SlimeNet {
   // Ajuste transitório da saída. O treino noturno lê a versão validada do disco.
   internal bool AdjustHeads(SlimeMoment[] moments, Stopwatch clock) {
     int start = moments.Length-1;
-    while (start > 0 && (moments[start].Flags & 2) == 0 &&
-           moments[start].Time >= moments[start-1].Time &&
-           (moments[start].Time-moments[start-1].Time).TotalSeconds <= 60) start--;
+    while (start>0 && moments[start-1].Consecutive(moments[start])) start--;
     int count = moments.Length-start;
     if (count < 2) return false;
     var window = new SlimeTrainer.Window { Day=moments, Start=start, Count=count, End=moments.Length };

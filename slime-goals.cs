@@ -33,11 +33,11 @@ public sealed class SlimeGoals {
     internal int Revision { get; private set; }
     public bool Enabled {
         get { return enabled; }
-        set { if (enabled!=value) { enabled=value; Revision++; if (!enabled) ResetWindow(); } }
+        set { if (enabled!=value) { enabled=value; Revision++; if (!enabled) ResetWindow(); Advance(now); } }
     }
     public bool Paused {
         get { return paused; }
-        set { if (paused!=value) { paused=value; Revision++; if (paused) ResetWindow(); } }
+        set { if (paused!=value) { paused=value; Revision++; if (paused) ResetWindow(); Advance(now); } }
     }
     void ResetWindow() {
         foreach (Study s in studies) s.Observed=0;
@@ -45,6 +45,33 @@ public sealed class SlimeGoals {
     DateTime now;
     public readonly SlimeStories Stories=new SlimeStories();
     public DateTime Now { get { return now; } }
+    public SlimeQuarto Room { get; private set; }
+    public Action GoalAborted;
+    string roomSnapshot;
+    void RememberRoom(SlimeQuarto.RoomStudy study) {
+        if (study.State=="Inconclusivo" && GoalAborted!=null) GoalAborted();
+        Stories.Add(SlimeStories.Kind.Study,now,study.Report,study.Id+5);
+    }
+    public void AttachRoom(SlimeQuarto room) {
+        if (Room==room) return;
+        if (Room!=null) {
+            Room.StudyChanged-=RememberRoom;
+            Room.AdvanceStudy(now,false);
+        }
+        Room=room;
+        if (Room==null) { roomSnapshot=null; return; }
+        // A fotografia do quarto prevalece. O registro de objetivos só pode
+        // recuperar uma pergunta na mesma sequência de efeitos.
+        if (Room.Studies.Length==0 && !String.IsNullOrEmpty(roomSnapshot)) {
+            try { Room.LoadStudies(roomSnapshot); }
+            catch (FormatException) {}
+            catch (ArgumentOutOfRangeException) {}
+            catch (OverflowException) {}
+        }
+        roomSnapshot=null;
+        Room.StudyChanged+=RememberRoom;
+        Room.AdvanceStudy(now,Enabled && !Paused);
+    }
     int last=-1;
     public SlimeGoals(DateTime utc) { now=utc.ToUniversalTime(); }
     static bool Food(int k) { return k>=(int)Need.Hunger; }
@@ -57,6 +84,7 @@ public sealed class SlimeGoals {
     }
     public void Advance(DateTime utc) {
         if (utc>now) now=utc;
+        if (Room!=null) Room.AdvanceStudy(now,Enabled && !Paused);
         for (int k=0;k<studies.Length;k++) {
             Study s=studies[k];
             if (s.Phase==Phase.Testing && now>=s.Until) Close(k,Phase.Unclear,"O prazo acabou.");
@@ -69,6 +97,15 @@ public sealed class SlimeGoals {
     }
     public int Evidence(Need need) { return studies[(int)need].Misses; }
     public int Attempts(Need need) { return studies[(int)need].Attempts; }
+    // Uma confirmação usa a referência, o ensaio e a réplica do mesmo estudo.
+    // A soma das parcelas é a melhora observada, sem repetir o prêmio na mente.
+    public double[] ConfirmationCredit(Need need) {
+        Study study=studies[(int)need];
+        if (study.Phase!=Phase.Adopted || study.Attempts<2) return new double[0];
+        int last=study.Attempts-1;
+        double gain=Math.Max(0,Math.Min(study.Results[last],study.Results[last-1])-study.Average);
+        return new[] { gain*.2, gain*.3, gain*.5 };
+    }
     public int Preference(Need need) {
         Study s=studies[(int)need];
         return Enabled && !Paused && s.Phase==Phase.Adopted ? s.Candidate : -1;
@@ -89,9 +126,15 @@ public sealed class SlimeGoals {
         last=k;
         if (phase==Phase.Adopted) {
             string change="Mudei de ideia sobre "+Name(k,s.Source)+". "+Motive((Need)k);
-            Stories.Add(SlimeStories.Kind.Study,now,"Confirmei a melhora em dois testes.\n"+Describe(k,true),k+1,change);
+            double[] shares=ConfirmationCredit((Need)k);
+            string credit="\nContribuição da referência, do ensaio e da confirmação em pontos percentuais "
+                +string.Join(" / ",Array.ConvertAll(shares,v=>(100*v).ToString("F2",Inv)))+".";
+            Stories.Add(SlimeStories.Kind.Study,now,"Confirmei a melhora em dois testes.\n"+Describe(k,true)+credit,k+1,change);
         }
-        else if (phase==Phase.Unclear) Remember(k,reason);
+        else if (phase==Phase.Unclear) {
+            Remember(k,reason);
+            if (GoalAborted!=null) GoalAborted();
+        }
     }
     // Escolher não consome a tentativa. A verificação requer mais uma experiência independente.
     public int Suggest(Need need) {
@@ -200,6 +243,7 @@ public sealed class SlimeGoals {
             Food(k) ? "Decidi comparar duas frutas pelas minhas lembranças." : "Decidi investigar a piora enquanto ainda alcanço minha meta.");
     }
     public bool Change(int id,string action) {
+        if (id>studies.Length) return Room!=null && Room.ChangeStudy(id,action);
         if (id<1 || id>studies.Length) return false;
         Study s=studies[id-1];
         if (action=="vetar" && s.Phase!=Phase.Vetoed) {
@@ -275,6 +319,7 @@ public sealed class SlimeGoals {
             Paused ? "Refúgio · em pausa durante foco ou silêncio." : "Refúgio · investigações locais ativas");
         lines.Append("\nUso apenas experiências locais. Digite objetivos off para pausar. Para vetar uma pergunta, use objetivos vetar R1 com o código dela.");
         for (int k=0;k<studies.Length;k++) lines.Append("\n\n"+Describe(k));
+        if (Room!=null) foreach (var study in Room.Studies) lines.Append("\n\n"+study.Report);
         return lines.ToString();
     }
     public string Save() {
@@ -287,12 +332,15 @@ public sealed class SlimeGoals {
                 string.Join(";",Array.ConvertAll(s.Results,x=>x.ToString("R",Inv))),
                 s.Observed.ToString(Inv),Convert.ToBase64String(Encoding.UTF8.GetBytes(s.Origin)) }));
         }
+        string snapshot=Room!=null && Room.Studies.Length>0 ? Room.SaveStudies() : roomSnapshot;
+        if (!String.IsNullOrEmpty(snapshot)) rows.Add(snapshot);
         return string.Join("|",rows.ToArray());
     }
     public void Load(string text) {
         if (string.IsNullOrEmpty(text)) return;
         string[] rows=text.Split('|');
-        if (rows.Length!=7 || rows[0]!="1") return;
+        if ((rows.Length!=7 && rows.Length!=8) || rows[0]!="1") return;
+        roomSnapshot=rows.Length==8 && rows[7].Length<5000 ? rows[7] : null;
         for (int k=0;k<studies.Length;k++) {
             try {
                 string[] v=rows[2+k].Split(',');

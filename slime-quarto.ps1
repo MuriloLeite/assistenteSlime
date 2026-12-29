@@ -20,6 +20,7 @@ function Get-SlimeQuarto {
     if (-not (Test-Path $file)) { return $null }
     $q.quarto = New-SlimeQuarto (Get-Content $file -Raw -Encoding UTF8)
     if ($q.quarto -and $q.world) { $q.quarto.Load([string]$q.world.quarto) }
+    if ($q.refuge -and $q.quarto) { $q.refuge.Goals.AttachRoom($q.quarto) }
     $q.quarto
 }
 
@@ -42,23 +43,37 @@ function Format-SlimeNotebook {
     "Acertei $([int][math]::Round($room.HitRate($n)*$n)) dos últimos $n ($($room.Tries) experimentos).`r`n`r`n" + ($lines -join "`r`n")
 }
 function Clear-SlimeNotebook {
+    if ($q.refuge) { $q.refuge.Goals.AttachRoom($null) }
     $q.quarto = $null
     if ($q.world) { $q.world.quarto = '' }
     if (Get-Command Save-State -ErrorAction SilentlyContinue) { Save-State }
 }
 
-# Um quadro à mesa: 1 escolhe, 2 a 30 mostra o palpite, 31 experimenta, 32 a 60 mostra no que deu.
-function Step-SlimeQuarto($view) {
+# A escolha inicia o ciclo, o resultado aparece aos 3,1 s. O desenho lê a fase.
+function Step-SlimeQuarto($view,[int]$activeMs=100) {
     $room = Get-SlimeQuarto; if (-not $room) { return }
-    $view.play = [int]$view.play + 1
-    if ($view.play -eq 1) {
+    if ($activeMs -le 0 -or $activeMs -gt 2000) { return }
+    $before=[int]$view.playMs
+    $view.playMs=$before+$activeMs
+    $view.play=[int][math]::Floor($view.playMs/100.0)
+    if ($before -lt 100 -and $view.playMs -ge 100) {
         $choice = $room.Choose()
+        $view.studyId=0
+        if ($room.CurrentStudy -and $room.CurrentStudy.State -eq 'Em execução') { $view.studyId=$room.CurrentStudy.Id }
         $view.toy = [int][math]::Floor($choice / 4); $view.verb = $choice % 4
         $view.guess = $room.Predict($view.toy, $view.verb); $view.outcome = -1
     }
-    if ($view.play -eq 31) {
+    if ($before -lt 3100 -and $view.playMs -ge 3100) {
+        if ($view.studyId -and (-not $room.ValidStudy(4*$view.toy+$view.verb) -or $q.hunger -ge 50 -or $q.sleepy -ge 60 -or $q.quiet)) {
+            $room.SuspendStudy()
+            $view.studyId=0; $view.playMs=0; $view.play=0
+            return
+        }
+        $view.studyId=0
+        if ($view.visit) { $view.visit.tried=$true }
         $view.outcome = $room.Do($view.toy, $view.verb)
         if (-not $room.LastHit) { $view.surprised = $true }
+        if ($room.LastDiscovery -and $view.visit) { $view.visit.discovered=$true }
         if ($room.LastDiscovery -and (Get-Command Add-Experience -ErrorAction SilentlyContinue)) { Add-Experience 4 }
         if ($room.LastDiscovery -and $homeLog) {
             $does = 'não dá em nada','é gostoso','é ruim','queima','gela','molha','gruda','brilha'
@@ -66,7 +81,15 @@ function Step-SlimeQuarto($view) {
         }
         if ($q.world) { $q.world.quarto = $room.Save() }
     }
-    if ($view.play -ge 61) { $view.play = 0 }
+    if ($view.playMs -ge 6100) {
+        $view.playMs-=6100
+        $view.play=0
+        if ($view.playMs -gt 0) {
+            $left=$view.playMs
+            $view.playMs=0
+            Step-SlimeQuarto $view $left
+        }
+    }
 }
 
 # O objeto na mesa e o balão: palpite antes, resultado depois.

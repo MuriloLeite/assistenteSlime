@@ -19,6 +19,13 @@ def respostas(*textos):
 
 
 class Espontaneo(unittest.TestCase):
+    def test_sem_assunto_nao_chama_modelo(self):
+        for estado in ({}, {'fato': 'nada de novo; momento livre', 'memoria': ['já contei']}):
+            self.assertEqual(espontaneo.pensar(estado, [], respostas()), ('', []))
+
+    def test_propensao_zero_nao_escreve_fala(self):
+        self.assertEqual(espontaneo.pensar(ESTADO, [], respostas(decisao(['olhar'])), lambda: 0), ('', ['olhar']))
+
     def test_sequencia_e_fala_sao_do_modelo(self):
         r = espontaneo.pensar(ESTADO, [], respostas(decisao(['ir_outra_tela', 'pular'], 5), 'Outra tela.'), lambda: 0)
         self.assertEqual(r, ('Outra tela.', ['ir_outra_tela', 'pular']))

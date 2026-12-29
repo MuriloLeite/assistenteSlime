@@ -7,7 +7,7 @@
 function Update-SlimeWorkshop {
     # em casa (escondido da tela) ele segue trabalhando
     $atHome=$homeView -and -not $night.Running -and (Test-SlimeHomeWorking $q ([datetime]::Now.Hour)) -and
-        (-not $q.workshop.Ready -or $homeView.worked -ge 25 -or (Test-SlimeHomeSkip $q.workshop $q.amb))   # a planta só muda depois de ele chegar e fazer o serviço
+        (-not $q.workshop.Ready -or ($homeView.what -eq 'trabalhar' -and $homeView.stationMs -ge 2500) -or (Test-SlimeHomeSkip $q.workshop $q.amb))   # a planta só muda depois de ele chegar e fazer o serviço
     $action=$q.workshop.Tick([bool]$atHome)   # longe de casa a horta espera por ele
     if (-not $action) { return }
     $q.nextSave=[datetime]::Now

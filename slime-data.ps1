@@ -91,7 +91,8 @@ function Restore-SlimeCopy([string]$path, [string]$folder, [scriptblock]$parser)
 function Remove-SlimeOldMoments([string]$folder, [datetime]$now=[datetime]::Now) {
     if (-not [IO.Directory]::Exists($folder)) { return }
     $oldest=$now.AddYears(-1).ToString('yyyy-MM-dd')
-    foreach ($file in [IO.Directory]::GetFiles($folder,'*.bin')) {
+    foreach ($file in [IO.Directory]::GetFiles($folder)) {
+        if ([IO.Path]::GetExtension($file) -notin '.bin','.dec','.sum') { continue }
         $day=[IO.Path]::GetFileNameWithoutExtension($file)
         if ($day -match '^\d{4}-\d{2}-\d{2}$' -and $day -lt $oldest) { [IO.File]::Delete($file) }
     }

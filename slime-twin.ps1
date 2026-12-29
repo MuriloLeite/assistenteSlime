@@ -162,6 +162,7 @@ function Get-TwinBed {
     if (-not $q.refuge -or $q.refuge.Current -lt 0 -or $q.fixed -or $q.reducedMotion -or
         $q.quiet -or $mind.Focus -or $mind.Concentrated -or
         $q.toy -or $q.blenderOpen -or $perch.On) { return -1 }
+    if ($twin -and $twin.mode -ne 'nap') { return $q.refuge.ChooseTwinBed() }
     return $q.refuge.TwinBed
 }
 
@@ -300,7 +301,13 @@ function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
                 'tug'    { Set-TwinMode 'tug' 220 }
                 'race'   { Set-TwinMode 'race' 130; $tw.raceDir = if (($q.x + $tw.x)/2 -lt $sw/2) { -1 } else { 1 } }
                 'tag'    { Set-TwinMode 'tag' 260; $tw.hugged = $false; Twin-Say (Pick-TwinLine 'near') 50 }
-                'fruit'  { Set-TwinMode 'fruit' 300 }
+                'fruit'  {
+                    $tw.foodChoice=-1
+                    if ($q.routine -and $mind.Child -and $q.fruitColor -lt 4) {
+                        $tw.foodChoice=$q.routine.ChooseTwinFood($mind.Child.Fatigue)
+                    }
+                    Set-TwinMode 'fruit' 300
+                }
                 'leap'   { Start-TwinMove 'leap' }
                 'stack'  { Start-TwinMove 'stack' }
                 'watch'  { Set-TwinMode 'watch' 60 }
@@ -399,6 +406,7 @@ function Update-Twin([double]$mx, [double]$my, [bool]$down, [bool]$click) {
                            $fd = $q.fx - $tw.x; $fs = [math]::Sign($fd); if ($fs -eq 0) { $fs = 1 }
                            if ([math]::Abs($fd) -lt 16*$S -and $q.h -lt 5 -and $q.st -ne 'eat' -and -not $q.fdrag) {
                                $tw.hugged = $true; $tw.modeAt = $fr; $tw.share = ($rnd.Next(4) -ne 0)
+                               if ($q.routine -and $mind.Child) { $q.routine.TwinBite($mind,[int]$q.fruitColor,[bool]$tw.share) }
                                if ($tw.share) { $q.twinBite = $true; Set-SlimeFruitBite 1 } else { $q.fruit = $false; $q.fdrag = $false }
                                Poof $q.fx $q.fy @('#FFD84A','#FFFFFF') 8
                            } elseif ($ground -and ($age % 22) -eq 2) { $tw.dir = $fs; $tw.vh = 6*[math]::Sqrt([math]::Max($ou,.4)); $tw.vx = $fs*(3.5*$ou + 1.6); $tw.syT = 1.3 } }

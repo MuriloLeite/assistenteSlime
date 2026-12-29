@@ -161,6 +161,7 @@ function Save-State {
     if ($q.routine) { $q.world.routine=$q.routine.Save() }
     if ($q.refuge) {
         $q.world.goals=$q.refuge.Goals.Save()
+        if ($q.quarto) { $q.world.quarto=$q.quarto.Save() }
         $q.world.stories=$q.refuge.Goals.Stories.Save()
     }
     $lines = @('version=1', ('xp=' + $q.xp.ToString([Globalization.CultureInfo]::InvariantCulture)), ('fed=' + $q.fedAt.Ticks), ('sleepy=' + [int]$q.sleepy), ('lerTela=' + [int]$q.lerTela),
@@ -212,6 +213,7 @@ $q.refuge.Goals.Stories.Load($q.world.stories,$q.refuge.Goals.Now)
 $q.routine = [SlimeRoutine]::Load($q.refuge,$q.world.routine)
 $q.refuge.Goals.Load($q.world.goals)
 $q.refuge.Goals.Enabled=$q.world.investigate -eq $true
+if ($q.world.quarto) { $null=Get-SlimeQuarto }
 $q.hunger = $q.routine.Hunger(([datetime]::Now-$q.fedAt).TotalMinutes)
 $q.nestSite = -1
 $q.gelIntensity=if ($sv.gelIntensity -in '0','1','2') { [int]$sv.gelIntensity } else {1}
@@ -265,18 +267,23 @@ function Update-DownloadWatcher {
     }
     return $changed
 }
-function Say($text, $frames, $priority = 0, $delivery = $null, [switch]$movement, [switch]$generated) {
+function Say($text, $frames, $priority = 0, $delivery = $null, [switch]$movement, [switch]$generated, [switch]$invitation) {
     if ($q.commandSpeech) { $priority = 3 }
     # conversa à toa só sai se o modelo escreveu; frase pronta fica para comando e aviso
     if (-not (Test-SlimeSpeakable $priority ($generated -or $movement -or $mindFree))) { return }
     if ($cv.Visibility -eq 'Collapsed' -or [string]::IsNullOrWhiteSpace([string]$text)) { return }
     if ($q.quiet -and -not $q.commandSpeech) { return }
+    if ($priority -eq 0 -and ($q.dormindo -or $q.ctx -in 'meet','video' -or $q.st -eq 'focus' -or $q.keySeen)) { return }
     if ($q.fr -le $q.sayUntil -and $priority -lt $q.speechPriority) { return }
     $mode='other'
     if ($movement) {
         if (-not $mind.MaySpeak()) { return }
         $mode='spontaneous'
     } elseif (-not (Test-SlimeSpeech $text $priority ([ref]$mode))) { return }
+    if ($invitation) {
+        if (-not $mind -or -not $mind.CanContact([SlimeMind+Contact]::Invitation)) { return }
+        $mode='invitation'
+    }
     if (-not $delivery) { $delivery=[guid]::NewGuid().ToString('N') }
     $joke=-1
     $sample = $priority -eq 0 -and $mode -eq 'spontaneous' -and $brain.experiment -and -not $q.dormindo -and -not $q.quiet
@@ -848,7 +855,7 @@ function Run-Cmd($t) {
   elseif ($env:MASCOTE_TEST -and $t -eq 'juntar') { Join-Slime }
   elseif ($t -eq 'prensa') {
     $kind='press'
-    if ($q.toy -and $q.toy.kind -eq $kind) { Toggle-SlimeToy $kind } else { Invoke-SlimeSuggestion $kind { Toggle-SlimeToy $kind } }
+    Invoke-SlimeSuggestion $kind { Toggle-SlimeToy $kind } -control
   }
   elseif ($t -eq 'guardar brinquedo') { Close-SlimeToy }
   elseif ($t -match '^intensidade\s+(suave|padr[aã]o|ca[oó]tico)$') {

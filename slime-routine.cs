@@ -156,6 +156,7 @@ public sealed class SlimeRoutine {
     // A mente já decide quando pular. O custo depende do que o corpo de fato percorreu.
     public bool Land(SlimeMind mind, double x, double height, double hunger, double screen) {
         if (Site<0 || !(x>=0 && x<=screen && screen>0 && height>0 && height<30 && hunger>=0 && hunger<=100)) {
+            if (Site>=0 && mind.ObservingEffect && mind.LastAct==0) mind.FailEffect();
             Cancel(); return false;
         }
         double distance=Math.Abs(x-startX)/span;
@@ -173,6 +174,7 @@ public sealed class SlimeRoutine {
         if (Math.Abs(x-Destination)>Math.Max(3,span*.012)) {
             if (Hops<=0 || mind.Energy<.16) {
                 string name=home.Name(Site);
+                if (mind.ObservingEffect && mind.LastAct==0) mind.FailEffect();
                 Cancel();
                 RouteReason="Parei antes de chegar a " + name + ". O cansaço subiu " + Points(spent) + " pontos.";
             }
@@ -184,6 +186,7 @@ public sealed class SlimeRoutine {
         mind.X[4]=curiosity*(1-discovery);
         mind.X[3]*=1-.45*discovery;
         double restGain=curiosity-mind.X[4];
+        mind.Arrived(restGain);
         bool comparable=curiosity>=.04 && travel>.01;
         if (comparable) {
             Result previous=places[Site];
@@ -275,9 +278,42 @@ public sealed class SlimeRoutine {
     }
     FamilyMeal tradition, trial;
     bool familyOffer;
+    readonly SlimeRefuge.PairEvidence mealPair=new SlimeRefuge.PairEvidence(4);
+    int twinOffer=-1;
+    int twinBite=-1;
+    double twinGain;
+    public int SharedFruit { get { return home.ChildGeneration>0 && home.ChildGeneration!=mealPair.Generation ? -1 : mealPair.Shared; } }
+    public int TwinTastes(int fruit) { return (int)mealPair.Count[fruit]; }
+    public int ChooseTwinFood(double fatigue) {
+        if (home.ChildGeneration==0 || home.Goals.Paused) return -1;
+        mealPair.Start(home.ChildGeneration);
+        int best=0;
+        double score=double.MinValue;
+        for (int i=0;i<4;i++) {
+            // A primeira escolha usa o valor esperado da porção. Depois
+            // predominam as próprias refeições, nunca a média do outro.
+            double estimate=(Fullness[i]+Unit(fatigue)*Relief[i])*.5;
+            double value=mealPair.Count[i]>0 ? mealPair.Gain[i] : estimate;
+            if (value>score) { score=value; best=i; }
+        }
+        return twinOffer=best;
+    }
+    public void TwinBite(SlimeMind mind,int fruit,bool shared) {
+        if (mind.Child==null || home.ChildGeneration==0 || fruit<0 || fruit>=4 || twinBite==fruit) return;
+        mealPair.Start(home.ChildGeneration);
+        double portion=shared ? .5 : 1;
+        double hunger=mind.Child.Hunger, fatigue=mind.Child.Fatigue;
+        mind.Child.Hunger=hunger*(1-Fullness[fruit]*portion);
+        mind.Child.Fatigue=fatigue*(1-Relief[fruit]*portion*(.5+.5*hunger));
+        twinGain=hunger>=.1 ? (hunger-mind.Child.Hunger)/hunger+(fatigue-mind.Child.Fatigue) : 0;
+        if (hunger>=.1 && !home.Goals.Paused)
+            mealPair.Observe(fruit,Math.Min(1,twinGain),-1,false);
+        twinBite=shared && hunger>=.1 ? fruit : -1;
+    }
     public string FoodTradition {
         get {
             string history=tradition==null ? "" : tradition.Describe();
+            if (SharedFruit>=0) history+=(history=="" ? "" : "\n")+"A dupla escolheu "+Fruit[SharedFruit]+" de forma independente em duas refeições.";
             if (trial!=null && trial.Generation==home.ChildGeneration)
                 return trial.Describe()+(history=="" ? "" : "\n"+history);
             if (history!="") return history;
@@ -286,7 +322,7 @@ public sealed class SlimeRoutine {
         }
     }
     public void MergeMeals() {
-        if (trial!=null && trial.Generation==home.ChildGeneration && trial.Samples==4) {
+        if (home.UseFamilyCommunication && trial!=null && trial.Generation==home.ChildGeneration && trial.Samples==4) {
             trial.Merged=true;
             tradition=trial;
         }
@@ -295,8 +331,11 @@ public sealed class SlimeRoutine {
     public void DiscardTrial() {
         trial=null;
         familyOffer=false;
+        twinOffer=-1;
+        twinBite=-1;
     }
     int FamilyChoice(double fatigue,SlimeGoals.Need need) {
+        if (!home.UseFamilyCommunication) return -1;
         int generation=home.ChildGeneration;
         if (trial!=null && trial.Generation!=generation) trial=null;
         if (!home.Goals.CanCompare(need)) return -1;
@@ -326,6 +365,9 @@ public sealed class SlimeRoutine {
         return trial.NextFruit;
     }
     public int ChooseFood(double fatigue) {
+        if (home.ChildGeneration>0) mealPair.Start(home.ChildGeneration);
+        twinOffer=-1;
+        twinBite=-1;
         familyOffer=false;
         mealChange="";
         offered=SelectFood(fatigue);
@@ -365,13 +407,20 @@ public sealed class SlimeRoutine {
     public double Eat(SlimeMind mind, int fruit, double hunger, bool shared) {
         if (fruit<0 || fruit>=4 || !(hunger>=0 && hunger<=100)) throw new ArgumentOutOfRangeException();
         double portion=shared ? .5 : 1;
+        mind.BeginMeal(hunger/100);
         double tired=mind.X[1];
         double remaining=hunger*(1-Fullness[fruit]*portion);
         mind.X[0]=remaining/100;
         mind.X[1]=tired*(1-Relief[fruit]*portion*(.5+.5*hunger/100));
         Exertion=0;
+        mind.EndMeal();
         bool validOffer=familyOffer && offered==fruit && hunger>=10 && home.Goals.Enabled &&
             !home.Goals.Paused && foodRevision==home.Goals.Revision;
+        if (shared && hunger>=10 && twinBite==fruit && home.ChildGeneration==mealPair.Generation &&
+            twinOffer>=0 && !home.Goals.Paused && offered==fruit && !familyOffer && foodRevision==home.Goals.Revision)
+            mealPair.Confirm(fruit,twinGain,twinOffer);
+        twinOffer=-1;
+        twinBite=-1;
         if (!shared && hunger>=10) {
             double relief=tired>0 ? (tired-mind.X[1])/tired : foods[fruit].Cost;
             double gain=(hunger-remaining)/hunger;
@@ -432,6 +481,9 @@ public sealed class SlimeRoutine {
         return string.Join("\n",lines.ToArray());
     }
     public void ForgetFood() {
+        mealPair.Start(0);
+        twinOffer=-1;
+        twinBite=-1;
         tradition=trial=null;
         familyOffer=false;
         offered=-1;
@@ -453,8 +505,9 @@ public sealed class SlimeRoutine {
         foreach (Result r in places) fields.Add(r.Save());
         foreach (Result r in foods) fields.Add(r.Save());
         string data=string.Join("|",fields.ToArray());
-        if (tradition==null && trial==null) return data;
-        return data+"~"+(tradition==null ? "" : tradition.Save())+"~"+(trial==null ? "" : trial.Save());
+        if (tradition==null && trial==null && mealPair.Generation==0) return data;
+        return data+"~"+(tradition==null ? "" : tradition.Save())+"~"+(trial==null ? "" : trial.Save())+
+            (mealPair.Generation>0 ? "~"+mealPair.Save() : "");
     }
     static double Read(string value,double max) {
         double n=double.Parse(value,Inv);
@@ -472,7 +525,8 @@ public sealed class SlimeRoutine {
         catch (OverflowException) { return routine; }
         routine.Trips=Restore(fields,2,routine.places);
         routine.Meals=Restore(fields,5,routine.foods);
-        if (family.Length==3 && !Array.Exists(routine.foods,x=>x.Trials<2)) {
+        if (family.Length==4) routine.mealPair.Load(family[3],home.ChildGeneration>0 ? home.ChildGeneration : home.ParentGeneration);
+        if ((family.Length==3 || family.Length==4) && !Array.Exists(routine.foods,x=>x.Trials<2)) {
             try {
                 FamilyMeal history=FamilyMeal.Load(family[1]);
                 FamilyMeal current=FamilyMeal.Load(family[2]);

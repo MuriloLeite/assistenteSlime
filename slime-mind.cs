@@ -10,8 +10,12 @@ public static class SlimeIdle {
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII info);
   // Segundos sem teclado nem mouse (so o tempo; nada do que foi digitado).
   public static double Seconds() {
+    double seconds=Sample();
+    return double.IsNaN(seconds) ? 0 : seconds;
+  }
+  public static double Sample() {
     LII i = new LII(); i.cb = 8;
-    if (!GetLastInputInfo(ref i)) return 0;
+    if (!GetLastInputInfo(ref i)) return double.NaN;
     return unchecked((uint)Environment.TickCount - i.time) / 1000.0;
   }
 }
@@ -56,6 +60,7 @@ public sealed class SlimeGenome {
 
 public sealed class SlimeChild {
   public SlimeGenome G;
+  public double Hunger, Fatigue;
   public double[] L, Q, Wt;
   public double Mood;
   public string Phrase = "";
@@ -135,12 +140,136 @@ public sealed partial class SlimeMind {
   public int LastRewardAct = -1;
   public Func<int, double> Hint;
   internal Action<int, double> OnAct = null;
+
+  // A entrada pertence à observação que gerou a previsão, anterior a Begin.
+  public sealed class Decision {
+    public long Id, Revision;
+    public int Act, InputIndex = -1;
+    public DateTime InputUtc, SelectedUtc;
+    public double At, Forecast = double.NaN, Baseline;
+    public double[] Input;
+    public Guid Session;
+    internal Decision Copy() { return (Decision)MemberwiseClone(); }
+    internal Action<Decision> LinkToInput = null;
+    public bool Started, Credited;
+    public string Status = "selected";
+    public double Result = double.NaN, Seconds;
+    public DateTime EndUtc;
+    public bool Eligible { get { return Started && (Status=="running" || Status=="completed" || Status=="interrupted"); } }
+  }
+  public Decision CurrentDecision { get; private set; }
+  private long sequence;
+  readonly Guid session=Guid.NewGuid();
+  private readonly Queue<Decision> events = new Queue<Decision>();
+  public bool TrackDecisions;
+  public bool RequireDispatch;
+  public Decision[] DrainDecisions() {
+    var result=events.ToArray();
+    events.Clear();
+    return result;
+  }
+  private void RecordDecision(Decision d) {
+    if (!TrackDecisions) return;
+    if (events.Count==128) events.Dequeue();
+    var copy=d.Copy();
+    copy.LinkToInput=null;
+    copy.Input=null;
+    events.Enqueue(copy);
+    if (d.LinkToInput!=null) d.LinkToInput(copy);
+  }
+  public bool DispatchDecision(long id,bool started) {
+    var d=CurrentDecision;
+    if (d==null || id!=d.Id || d.Status!="selected") return false;
+    if (!started) observing=-1;
+    d.Started=started;
+    d.Status=started ? "running" : "blocked";
+    if (!started) d.EndUtc=DateTime.UtcNow;
+    RecordDecision(d);
+    return true;
+  }
+
+  private void CloseDecision(string status) {
+    var d=CurrentDecision;
+    if (d==null || (d.Status!="running" && d.Status!="selected")) return;
+    if (d.Status=="selected") status="blocked";
+    d.Status=status;
+    d.EndUtc=DateTime.UtcNow;
+    d.Seconds=Math.Max(0,T-d.At);
+    RecordDecision(d);
+  }
+
+  public void CutExperience() {
+    CancelEffect();
+    CurrentDecision=null;
+    ForgetInput();
+  }
+  internal void ForgetInput() {
+    sample=null;
+    LabelInput=null;
+    sampleIndex=-1;
+  }
+  private DateTime sampleUtc;
+  private int sampleIndex = -1;
+  private double[] sample;
+  internal Action<Decision> LabelInput = null;
+  public void RememberInput(DateTime utc, int index, double[] state) {
+    sampleUtc = utc;
+    sampleIndex = index;
+    sample = (double[])state.Clone();
+    LabelInput=null;
+  }
+
+  private void SelectDecision(int slot) {
+    CloseDecision("unknown");
+    var d = new Decision { Session=session, Id=++sequence, Act=slot, At=T, SelectedUtc=DateTime.UtcNow,
+      Revision=slot<ActionSlots ? MovementSince[slot] : 0, Baseline=Value(slot) };
+    if (sample!=null && sampleIndex>=0 && sampleUtc.Date==d.SelectedUtc.Date &&
+        d.SelectedUtc>=sampleUtc && (d.SelectedUtc-sampleUtc).TotalSeconds<=60) {
+      d.InputIndex=sampleIndex;
+      d.InputUtc=sampleUtc;
+      d.Input=sample;
+      d.LinkToInput=LabelInput;
+    }
+    CurrentDecision=d;
+    if (OnAct!=null) OnAct(slot,d.Baseline);
+    if (!RequireDispatch) DispatchDecision(d.Id,true);
+  }
+  internal Action<string,bool,bool> DecisionObserved = null;
+  internal Action<int,int,double> EffectObserved=null;
+  private bool evaluatedForecast, changedChoice, forcedPause;
   internal Action<double> OnReward = null, OnSpeech = null;
   public int PredictedSituation = -1;
   public int Explored, Guided;
   public int Hesitations;
   public readonly double[] Character = {50,50,50,50};
   private readonly double[] monthStart = {50,50,50,50};
+  public bool UseIdentity=true;
+  public enum Domain { Motion, Social, Recovery, Exploration }
+  readonly double[] trials=new double[4], successes=new double[4];
+  bool requestedMovement;
+  public double Confidence(Domain domain) {
+    int i=(int)domain;
+    return (successes[i]+2)/(trials[i]+4);
+  }
+  static Domain DomainOf(SlimeAct action) {
+    if (action.Bid) return Domain.Social;
+    if (action.Name=="casa" || action.G[FAT]>0) return Domain.Recovery;
+    if (action.G[CUR]>0 || action.Name=="explorar") return Domain.Exploration;
+    return Domain.Motion;
+  }
+  void ObserveAttempt(int slot,bool success) {
+    if (requestedMovement || Choices[slot]==null) return;
+    int i=(int)DomainOf(Choices[slot]);
+    if (trials[i]>=32) { trials[i]*=.75; successes[i]*=.75; }
+    trials[i]++;
+    if (success) successes[i]++;
+  }
+  public double DomainAdjustment(int slot) {
+    if (!UseIdentity || Choices[slot]==null) return 0;
+    Domain domain=DomainOf(Choices[slot]);
+    if (trials[(int)domain]<4) return 0;
+    return .04*(Confidence(domain)-.5);
+  }
   private readonly double[] jokes = new double[4];
   private int characterMonth;
   public int LastJoke = -1;
@@ -159,11 +288,16 @@ public sealed partial class SlimeMind {
   public void CharacterDay(DateTime date) {
     int month=date.Year*12+date.Month;
     if (month<=characterMonth) return;
+    if (characterMonth>0) {
+      double retained=Math.Pow(.8,month-characterMonth);
+      for (int i=0;i<trials.Length;i++) { trials[i]*=retained; successes[i]*=retained; }
+    }
     characterMonth=month;
     Array.Copy(Character,monthStart,4);
   }
   private void DriftTrait(int index,double amount) {
     if (characterMonth==0) return;
+    if (UseIdentity && trials[index]>=4) amount*=.5+Confidence((Domain)index);
     Character[index]=Clamp(Character[index]+amount,Math.Max(0,monthStart[index]-5),Math.Min(100,monthStart[index]+5));
   }
   public bool CanJoke(int id) { return id>=0 && id<jokes.Length && jokes[id]<2; }
@@ -189,10 +323,13 @@ public sealed partial class SlimeMind {
   public string Day = "", Why = "", Personality = "curioso";
   Random rg;
 
-  public SlimeMind(int seed) {
+  public SlimeMind(int seed) : this(seed, null) {}
+
+  internal SlimeMind(int seed, int? policySeed) {
     Array.Copy(Acts, Choices, Acts.Length);
     Array.Copy(Gestures, 0, Choices, ActionSlots, Gestures.Length);
     Seed = seed; rg = new Random(seed); Genome = SlimeGenome.Founder(rg);
+    if (policySeed.HasValue) rg = new Random(policySeed.Value);
     Array.Copy(Genome.B, FounderLook, SlimeGenome.VIS);
     for (int i = 0; i < Last.Length; i++) Last[i] = -1e9;
     Mood = Temperament;
@@ -219,7 +356,10 @@ public sealed partial class SlimeMind {
 
   public void ResetMovement(int slot) {
     if (slot < FirstMovement || slot >= ActionSlots) throw new ArgumentOutOfRangeException("slot");
-    if (observing==slot) CancelEffect();
+    habits.RemoveAll(h=>h.Uses(slot));
+    if (prior==slot || earlier==slot) BreakHabit();
+    if (CurrentDecision!=null && CurrentDecision.Act==slot) CutExperience();
+    else if (observing==slot) CancelEffect();
     if (LastEffectAct==slot) ClearLastEffect();
     for (int context=0;context<EffectContexts;context++) effects[slot,context]=null;
     Choices[slot] = null;
@@ -237,6 +377,7 @@ public sealed partial class SlimeMind {
     if (slot < FirstMovement || slot >= ActionSlots || Choices[slot] == null || Focus || Sleeping || Concentrated) return false;
     Why = "você pediu";
     Begin(slot);
+    requestedMovement=true;
     return true;
   }
 
@@ -253,21 +394,21 @@ public sealed partial class SlimeMind {
   }
   public void Step(double dt, double hour, bool away, bool asleep, double hunger, double sleepRate) {
     if (dt <= 0) return;
-    if (dt>120 || asleep) CancelEffect();
+    if (dt>60 || asleep) CutExperience();
     T += dt;
     X[HUN] = Clamp(hunger, 0, 1);
-    X[FAT] *= Math.Exp(-dt / (90 / Two(Genome.U(15))));
-    X[FEA] *= Math.Exp(-dt / 90);
-    double up = 12600 / Math.Pow(2, 0.6 * (2 * Genome.U(10) - 1));
-    if (asleep) { S *= Math.Exp(-dt * Clamp(sleepRate,.4,1.6) / 1500); X[BOR] *= Math.Exp(-dt / 600); }
-    else {
-      double slow = away ? 2.5 : 1;
-      S += (1 - S) * Fade(dt, up);
-      X[BOR] += (1 - X[BOR]) * Fade(dt, slow * 50 / Two(Genome.U(8)));
-      X[CUR] += (1 - X[CUR]) * Fade(dt, slow * 200 / Two(Genome.U(9)));
-      X[AFF] += (1 - X[AFF]) * Fade(dt, 10800);
+    X[SLP]=S;
+    if (asleep) {
+      Recover(X,dt);
+      S *= Math.Exp(-dt * Clamp(sleepRate,.4,1.6) / 1500);
+      X[BOR] *= Math.Exp(-dt / 600);
+      X[SLP]=S;
+      CensorReturn();
+    } else {
+      AdvanceAwake(X,dt,away);
+      S=X[SLP];
+      AdvanceRest(dt,away);
     }
-    X[SLP] = S;
     // sono de dois processos: pressao (S) contra o relogio
     double bias = 0.25 * Circ(hour) - (away ? 0.25 : 0);
     if (!Sleeping && away && !Expecting && S > 0.67 + bias) Sleeping = true;
@@ -282,42 +423,146 @@ public sealed partial class SlimeMind {
     Grow(dt, asleep);
   }
 
+  void Recover(double[] state,double dt) {
+    state[FAT]*=Math.Exp(-dt/(90/Two(Genome.U(15))));
+    state[FEA]*=Math.Exp(-dt/90);
+  }
+  void AdvanceAwake(double[] state,double dt,bool away) {
+    Recover(state,dt);
+    double slow=away ? 2.5 : 1;
+    double up=12600/Math.Pow(2,0.6*(2*Genome.U(10)-1));
+    state[SLP]+=(1-state[SLP])*Fade(dt,up);
+    state[BOR]+=(1-state[BOR])*Fade(dt,slow*50/Two(Genome.U(8)));
+    state[CUR]+=(1-state[CUR])*Fade(dt,slow*200/Two(Genome.U(9)));
+    state[AFF]+=(1-state[AFF])*Fade(dt,10800);
+  }
+
   public void MoodDelta(double d) { Mood = Clamp(Mood + d / 50.0, -1, 1); }
 
   void Mark(int c, double d) {
     for (int k = c - 1; k <= c + 1; k++) if (k >= 0 && k < 16) L[k] = Clamp(L[k] + (k == c ? d : 0.4 * d) * (1 - Math.Abs(L[k])), -1, 1);
   }
-  // Credita o ultimo ato escolhido, com peso menor quanto mais antigo.
+  public sealed class Return {
+    public long DecisionId;
+    public double Seconds, Expected, Observed, Relief, Effort, Information;
+    public double Social=double.NaN, Sustained=double.NaN;
+    public bool Censored;
+    public double Net { get { return Expected-Observed; } }
+  }
+  public Return LastReturn { get; private set; }
+  public Return LastMeal { get; private set; }
+  public Return LastTrip { get; private set; }
+  public bool UseConsequences=true;
+  private double[] resting;
+  private Return pendingReturn;
+  private double returnStart;
+  private bool mealReturn;
+
+  void CensorReturn() {
+    if (pendingReturn!=null) pendingReturn.Censored=true;
+    pendingReturn=null;
+    resting=null;
+  }
+  void StartReturn(bool meal) {
+    CensorReturn();
+    resting=(double[])X.Clone();
+    mealReturn=meal;
+    returnStart=T;
+  }
+  void AdvanceRest(double dt,bool away) {
+    if (resting==null) return;
+    if (T-returnStart>60) { CensorReturn(); return; }
+    resting[HUN]=mealReturn ? Math.Min(1,resting[HUN]+dt/18000) : X[HUN];
+    AdvanceAwake(resting,dt,away);
+    if (pendingReturn!=null && T-returnStart>=60) {
+      pendingReturn.Sustained=Difference(resting,X);
+      pendingReturn=null;
+      resting=null;
+    }
+  }
+  static double Difference(double[] expected,double[] actual) {
+    double value=0;
+    for (int k=0;k<7;k++) value+=W[k]*(expected[k]*expected[k]-actual[k]*actual[k]);
+    return value;
+  }
+  Return MeasureReturn() {
+    if (resting==null) return null;
+    var result=new Return { Seconds=T-returnStart,
+      DecisionId=mealReturn || CurrentDecision==null ? 0 : CurrentDecision.Id };
+    for (int k=0;k<7;k++) {
+      double expected=W[k]*resting[k]*resting[k], actual=W[k]*X[k]*X[k];
+      result.Expected+=expected;
+      result.Observed+=actual;
+      result.Relief+=Math.Max(0,expected-actual);
+      result.Effort+=Math.Max(0,actual-expected);
+    }
+    pendingReturn=result;
+    return result;
+  }
+  public void BeginMeal(double hunger) {
+    if (observing>=0) FinishEffect(true);
+    StartReturn(true);
+    resting[HUN]=hunger;
+  }
+  public void EndMeal() { LastMeal=MeasureReturn(); }
+  public void Arrived(double information) {
+    if (observing!=0 || resting==null) return;
+    LastTrip=MeasureReturn();
+    LastTrip.Information=information;
+  }
+
+  // Credita o ato identificado, com peso menor quanto mais antigo.
   public void Reward(double r) {
-    if (LastAct < 0) return;
-    double age = T - LastActT;
-    if (age > 60) return;
+    if (CurrentDecision!=null) RewardFor(CurrentDecision.Id,r);
+  }
+
+  public bool RewardFor(long id,double r) {
+    var d=CurrentDecision;
+    if (d==null || d.Id!=id || d.Act!=LastAct || !d.Eligible || d.Credited ||
+        double.IsNaN(r) || double.IsInfinity(r)) return false;
+    double age=T-d.At;
+    if (age<0 || age>60 || (LastAct<ActionSlots && d.Revision!=MovementSince[LastAct])) return false;
+    if (TrackDecisions && DateTime.UtcNow.Date!=d.SelectedUtc.Date) return false;
+    d.Seconds=age;
+    d.Result=r;
+    d.Credited=true;
+    if (LastReturn!=null && LastReturn.DecisionId==id && d.Status=="completed") LastReturn.Social=r;
+    RecordDecision(d);
     Teach(LastAct, r, Math.Exp(-age / 30));
     LastReward = r; LastRewardAt = T; LastRewardAct = LastAct;
     if (OnReward != null) OnReward(r);
+    return true;
   }
   public void Event(string kind, int cell) {
+    EventFor(CurrentDecision==null ? -1 : CurrentDecision.Id,kind,cell);
+  }
+  public void EventFor(long id,string kind, int cell) {
+    if (kind=="pet" || kind=="gentle" || kind=="throw" || kind=="fruit" ||
+        kind=="flinch" || kind=="startle" || kind=="poke" || kind=="interrupt") CensorReturn();
     if (kind=="interrupt" || kind=="throw" || kind=="flinch" || kind=="startle" || kind=="fruit")
-      FinishEffect(true);
+      FinishEffectFor(id,true);
     if (kind=="pet" || kind=="fruit") { DriftTrait(0,.12); DriftTrait(1,.1); }
     if (kind=="throw" || kind=="dismiss") { DriftTrait(1,-.25); }
     if (kind=="throw" || kind=="flinch") { DriftTrait(0,-.2); DriftTrait(2,.1); }
     if (kind=="gentle") DriftTrait(2,-.1);
     cell = cell < 0 ? 0 : (cell > 15 ? 15 : cell);
     if (kind == "pet") {
-      LastPet = T; Pets++; Reward(1); Resp += 0.5 * (1 - Resp); X[AFF] = Math.Max(0, X[AFF] - 0.2); X[FEA] *= 0.6; Mark(cell, 0.15);
+      LastPet = T; Pets++; RewardFor(id,1); Resp += 0.5 * (1 - Resp); X[AFF] = Math.Max(0, X[AFF] - 0.2); X[FEA] *= 0.6; Mark(cell, 0.15);
       Outcome(OPET);
-    } else if (kind == "gentle") { Reward(0.6); Mark(cell, 0.1); }
-    else if (kind == "fruit") { Reward(0.8); Outcome(OFRUIT); }
+    } else if (kind == "gentle") { RewardFor(id,0.6); Mark(cell, 0.1); }
+    else if (kind == "fruit") {
+      if (!UseConsequences) RewardFor(id,0.8);
+      Outcome(OFRUIT);
+    }
     else if (kind == "throw") {
-      Throws++; Reward(-1); Mark(cell, -0.3);
+      Throws++; RewardFor(id,-1); Mark(cell, -0.3);
       // maus-tratos seguidos pesam mais
       Scare(0.35 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 1;
       Outcome(OTHROW); Antecedent(ATHROW);
     }
-    else if (kind == "flinch") { Reward(-0.5); Scare(0.10 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 0.5; }
+    else if (kind == "flinch") { RewardFor(id,-0.5); Scare(0.10 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 0.5; }
     else if (kind == "startle") { Scare(0.30 / (1 + 0.08 * Hab)); Hab += 1; }   // o quinquagésimo pesa menos
-    else if (kind == "interrupt") { Reward(-0.4); }
+    else if (kind == "interrupt" && !UseConsequences) { RewardFor(id,-0.4); }
     else if (kind == "poke") { Scare(0.08); }
     else if (kind == "split") Split();
     else if (kind == "join") Join();
@@ -325,7 +570,7 @@ public sealed partial class SlimeMind {
   public void Split() {
     if (Child != null) return;
     Child = new SlimeChild { G=Genome.Mutate(rg), L=(double[])L.Clone(), Q=(double[])Q.Clone(),
-                            Wt=(double[])Wt.Clone(), Mood=Mood };
+                            Wt=(double[])Wt.Clone(), Mood=Mood, Hunger=X[HUN], Fatigue=X[FAT] };
   }
   public void RecordPhrase(string text, int score) {
     if (Child == null || String.IsNullOrWhiteSpace(text) || text.Length > 150 || score <= Child.PhraseScore) return;
@@ -382,7 +627,11 @@ public sealed partial class SlimeMind {
   // Médias locais por ato e situação. O resultado observado não modifica o corpo de novo.
   const int EffectContexts=3;
   public sealed class Effect {
-    public int Completed, Interrupted;
+    public int Completed, Interrupted, Failed;
+    public double Completion { get { return (Completed+1.0)/(Completed+Interrupted+Failed+2.0); } }
+    public int Measured;
+    public double Net;
+    public int Changes;
     public double Seconds;
     public readonly double[] Relief=new double[7];
   }
@@ -401,11 +650,22 @@ public sealed partial class SlimeMind {
     LastEffectAct=-1; LastEffectContext=0; LastEffectInterrupted=false;
     Array.Clear(BeforeEffect,0,7); Array.Clear(AfterEffect,0,7);
   }
-  public void CancelEffect() { observing=-1; }
-  public void FinishEffect(bool interrupted) {
+  public void CancelEffect() {
+    if (observing>=0) { CensorReturn(); BreakHabit(); }
+    observing=-1;
+    CloseDecision("unknown");
+  }
+  public void FinishEffectFor(long id,bool interrupted) {
+    if (CurrentDecision!=null && id==CurrentDecision.Id) FinishEffect(interrupted);
+  }
+  public void FailEffect() { FinishEffect(true,true); }
+  public void FinishEffect(bool interrupted) { FinishEffect(interrupted,false); }
+  void FinishEffect(bool interrupted,bool failed) {
     if (observing<0) return;
+    if (CurrentDecision!=null && !CurrentDecision.Started) { CancelEffect(); return; }
     int slot=observing, context=observedContext;
-    CancelEffect();
+    observing=-1;
+    CloseDecision(interrupted ? "interrupted" : "completed");
     double elapsed=T-LastActT;
     if (elapsed<0 || elapsed>60) return;
     LastEffectAct=slot; LastEffectContext=context; LastEffectInterrupted=interrupted;
@@ -413,9 +673,34 @@ public sealed partial class SlimeMind {
     Array.Copy(X,AfterEffect,7);
     Effect e=effects[slot,context];
     if (e==null) effects[slot,context]=e=new Effect();
-    if (interrupted) { e.Interrupted++; return; }
+    if (interrupted) {
+      if (failed) UpdateHabit(slot,context,0);
+      BreakHabit();
+      if (failed) { e.Failed++; ObserveAttempt(slot,false); }
+      else e.Interrupted++;
+      CensorReturn();
+      return;
+    }
+    LastReturn=slot==0 && pendingReturn!=null && pendingReturn==LastTrip ? LastTrip : MeasureReturn();
+    if (LastReturn!=null && CurrentDecision!=null && CurrentDecision.Credited)
+      LastReturn.Social=CurrentDecision.Result;
+    double rate=1.0/Math.Min(12,e.Completed+1);
+    if (LastReturn!=null) {
+      if (EffectObserved!=null && !requestedMovement) EffectObserved(slot,context,LastReturn.Net);
+      ObserveAttempt(slot,LastReturn.Net>0);
+      UpdateHabit(slot,context,LastReturn.Net);
+      // Movimentos personalizados podem mudar de efeito. Exigir duas
+      // medições divergentes antes de encurtar a janela da média.
+      if (slot>=FirstMovement && slot<ActionSlots && e.Measured>=4) {
+        double error=LastReturn.Net-e.Net;
+        int sign=Math.Abs(error)>.08 ? Math.Sign(error) : 0;
+        e.Changes=sign==0 ? 0 : Math.Sign(e.Changes)==sign ? 2*sign : sign;
+        if (UseChange && Math.Abs(e.Changes)>=2) rate=.35;
+      }
+      e.Measured++;
+      e.Net+=(LastReturn.Net-e.Net)*Math.Max(rate,1.0/Math.Min(12,e.Measured));
+    }
     e.Completed++;
-    double rate=1.0/Math.Min(12,e.Completed);
     e.Seconds+=(Math.Max(.2,elapsed)-e.Seconds)*rate;
     for(int k=0;k<7;k++) {
       double relief=Clamp(BeforeEffect[k]-AfterEffect[k],-1,1);
@@ -427,8 +712,9 @@ public sealed partial class SlimeMind {
   // ganha peso frente à estimativa inata, limitado a 80% mesmo com muita prática.
   public double EffectAdjustment(int slot) {
     Effect e=effects[slot,EffectContext];
-    if (e==null || e.Completed+e.Interrupted<4) return 0;
-    double penalty=.45*e.Interrupted/(e.Completed+e.Interrupted+4.0);
+    if (e==null || e.Completed+e.Interrupted+e.Failed<4) return 0;
+    double penalty=UseConsequences ? .45*e.Failed/(e.Completed+e.Failed+4.0)
+                                 : .45*e.Interrupted/(e.Completed+e.Interrupted+4.0);
     if (e.Completed<4) return -penalty;
     double confidence=Math.Min(.8,(e.Completed-3.0)/(e.Completed+5.0));
     double gain=0;
@@ -443,6 +729,8 @@ public sealed partial class SlimeMind {
       double urgency=Clamp((x-.50)/.30,0,1);
       gain+=measured-Drive(a,k)+urgency*measured*8/Math.Max(1,e.Seconds);
     }
+    if (UseConsequences && e.Measured>=4)
+      gain+=.12*Clamp(e.Net,-.5,.5);
     return Clamp(confidence*gain,-.85,.85)-penalty;
   }
 
@@ -467,6 +755,7 @@ public sealed partial class SlimeMind {
   }
 
   static readonly double[] MoodAxis = { 1.0, 0.3, 0.2 };
+  public double RoomOpportunity;
   private int[] Rank(bool guided, out double[] v, out double mean) {
     int n = Choices.Length, available = 0; v = new double[n]; mean = 0;
     double total = 0;
@@ -488,12 +777,20 @@ public sealed partial class SlimeMind {
       double u = Liking(a.Name);
       for (int k = 0; k < 7; k++) u += Drive(a, k);
       u+=EffectAdjustment(i);
+      u+=DomainAdjustment(i);
+      u+=HabitAdjustment(i);
+      Effect history=effects[i,EffectContext];
+      if (UseConsequences && history!=null && history.Interrupted>0 && EffectContext==1)
+        u-=.45*history.Interrupted/(history.Completed+history.Interrupted+4.0);
       u += 0.60 * (values[i] - mean) * (0.5 + 0.5 * X[AFF]);
       u += 0.50 * Mood * (a.M[0] * MoodAxis[0] + a.M[1] * MoodAxis[1] + a.M[2] * MoodAxis[2]);
       u -= (0.30 * X[FAT] + 0.25 * X[HUN] + 0.40 * X[FEA] + (Uneasy ? .16 : 0)) * a.Cost;
       u -= (0.22-.002*(Character[2]-50)) * Math.Exp(-(T - Last[i]) / a.Tau);
       if (a.Name=="hop" || a.Name=="dance") u+=.002*(Character[0]-50);
       if (a.Name == "hop") u += 0.10 * L[Target];
+      if (a.Name=="casa" && Present && !Sleeping && !Typing && !Focus && !Concentrated &&
+          Ctx!="meet" && Ctx!="video" && X[HUN]<.5 && S<.6)
+        u+=.15*Clamp(RoomOpportunity,0,1);
       if (T - Last[i] < a.Min) u = -99;
       if (total > 6 && Count[i] / total > 0.26) u = -99;   // nenhum ato domina
       v[i] = u;
@@ -537,6 +834,15 @@ public sealed partial class SlimeMind {
     int[] ix=Rank(guided,out v,out mean);
     if (guided) {
       Guided++;
+      // Mantém alvo, restrições e turno de exploração. Só substitui as estimativas.
+      if (DecisionObserved != null) {
+        double[] local;
+        double average;
+        int[] order = Rank(false, out local, out average);
+        int fallback = Guided % 20 == 0 && local[order[1]] > -50 ? order[1] : order[0];
+        evaluatedForecast = true;
+        changedChoice = fallback != (Guided % 20 == 0 && v[ix[1]] > -50 ? ix[1] : ix[0]);
+      }
       int choice = ix[0];
       if (Guided % 20 == 0 && v[ix[1]] > -50) {
         choice = ix[1];
@@ -547,6 +853,8 @@ public sealed partial class SlimeMind {
           if (ix[i]!=alternatives[i] || v[ix[i]]<=-50) valid=false;
         if (valid) {
           Why="comparei duas ações em sequência e estimei o melhor resultado";
+          // O plano tem outra origem. Uma troca aqui não é atribuível só à cabeça de atos.
+          evaluatedForecast = changedChoice = false;
           return Begin(planned);
         }
       }
@@ -576,9 +884,12 @@ public sealed partial class SlimeMind {
   public bool PhysicalHops;
   string Begin(int c) {
     SlimeAct a = Choices[c];
+    requestedMovement=false;
+    if (observing>=0) CancelEffect();
     observing=c; observedContext=EffectContext;
     Array.Copy(X,initialNeeds,7);
-    if (OnAct != null) OnAct(c, Value(c));
+    StartReturn(false);
+    SelectDecision(c);
     Array.Copy(Now, ActNow, K);
     LastAct = c; LastActT = T; Last[c] = T; Count[c] += 1;
     if (!PhysicalHops || a.Name!="hop") {
@@ -591,6 +902,95 @@ public sealed partial class SlimeMind {
     return a.Name;
   }
 
+  // Sequências curtas observadas no mesmo contexto. Apenas o retorno medido
+  // entra na comparação. Um gesto solicitado ou uma interrupção quebra a cadeia.
+  sealed class Habit {
+    public int Context, First, Second, Third, Days;
+    public double Day, Gain;
+    public bool Uses(int slot) { return First==slot || Second==slot || Third==slot; }
+  }
+  readonly List<Habit> habits=new List<Habit>();
+  readonly double[] saturation=new double[4];
+  int prior=-1, earlier=-1, priorContext;
+  double priorAt, priorGain, earlierGain;
+  public bool UseHabits=true;
+  public int HabitCount { get { return habits.FindAll(h=>h.Days>=2 && h.Gain>0).Count; } }
+  void BreakHabit() { prior=earlier=-1; }
+  double Alternative(int slot,int context) {
+    double best=0;
+    for (int i=0;i<Places;i++) {
+      Effect other=effects[i,context];
+      if (i!=slot && other!=null && other.Measured>=4 && DomainOf(Choices[i])==DomainOf(Choices[slot]))
+        best=Math.Max(best,other.Net);
+    }
+    return best;
+  }
+  void LearnHabit(int context,int first,int second,int third,double gain) {
+    Habit h=habits.Find(x=>x.Context==context && x.First==first && x.Second==second && x.Third==third);
+    if (gain<=0) {
+      if (h!=null) habits.Remove(h);
+      return;
+    }
+    double day=Math.Floor(T/86400);
+    if (h==null) {
+      if (habits.Count==64) habits.RemoveAt(0);
+      habits.Add(new Habit { Context=context, First=first, Second=second, Third=third, Day=day, Days=1, Gain=gain });
+    } else if (day>h.Day) {
+      h.Day=day;
+      h.Days=Math.Min(32,h.Days+1);
+      h.Gain+=.35*(gain-h.Gain);
+      habits.Remove(h);
+      habits.Add(h);
+    }
+  }
+  void UpdateHabit(int slot,int context,double net) {
+    if (requestedMovement || Choices[slot]==null) { BreakHabit(); return; }
+    double gain=net-Alternative(slot,context);
+    if (priorContext!=context || T-priorAt>60) BreakHabit();
+    if (prior>=0) {
+      LearnHabit(context,prior,slot,-1,Math.Min(gain,priorGain));
+      if (earlier>=0) LearnHabit(context,earlier,prior,slot,Math.Min(gain,Math.Min(earlierGain,priorGain)));
+    }
+    if (gain<=0) { BreakHabit(); return; }
+    int domain=(int)DomainOf(Choices[slot]);
+    saturation[domain]=Math.Min(1,saturation[domain]+.25);
+    earlier=prior;
+    earlierGain=priorGain;
+    prior=slot;
+    priorGain=gain;
+    priorContext=context;
+    priorAt=T;
+  }
+  public double HabitAdjustment(int slot) {
+    if (!UseHabits || prior<0 || T-priorAt>60 || EffectContext!=priorContext || Choices[slot]==null) return 0;
+    double best=0;
+    foreach (Habit h in habits) {
+      if (h.Days<2 || h.Context!=priorContext) continue;
+      bool next=h.Third<0 ? h.First==prior && h.Second==slot :
+        h.First==earlier && h.Second==prior && h.Third==slot;
+      if (next) best=Math.Max(best,Math.Min(.035,h.Gain*.12));
+    }
+    return best*(1-saturation[(int)DomainOf(Choices[slot])]);
+  }
+  void SaveHabits(StringBuilder sb) {
+    for (int i=0;i<habits.Count;i++) {
+      Habit h=habits[i];
+      Put(sb,"habit."+i,Join(new double[]{h.Context,h.First,h.Second,h.Third,h.Days,h.Day,h.Gain}));
+    }
+  }
+  void LoadHabits(Dictionary<string,string> data) {
+    for (int i=0;i<64;i++) {
+      string value;
+      if (!data.TryGetValue("habit."+i,out value)) continue;
+      double[] f=new double[7];
+      Fill(value,f);
+      if (f[0]<0 || f[0]>=EffectContexts || f[1]<0 || f[1]>=Places || f[2]<0 || f[2]>=Places ||
+          f[3]<-1 || f[3]>=Places || f[4]<1 || f[4]>32 || f[5]<0 || f[5]>T/86400 || f[6]<=0 || f[6]>7) continue;
+      int a=(int)f[1], b=(int)f[2], c=(int)f[3];
+      if (Choices[a]==null || Choices[b]==null || (c>=0 && Choices[c]==null)) continue;
+      habits.Add(new Habit { Context=(int)f[0], First=a, Second=b, Third=c, Days=(int)f[4], Day=f[5], Gain=f[6] });
+    }
+  }
   double RestFraction(double usual) {
     double pressure=0, failures=0, attempts=0;
     for (int i=0;i<Places;i++) {
@@ -608,19 +1008,32 @@ public sealed partial class SlimeMind {
     if (attempts<4 || Focus || Concentrated || Typing || Now[5]>0 || Now[8]>0) return usual;
     // Reserva mais tempo de pausa se os atos costumam ser interrompidos.
     double caution=Math.Min(.10,failures/(attempts+20)*6);
+    if (UseHabits && prior>=0 && priorContext==EffectContext && T-priorAt<=60) {
+      double fatigue=saturation[(int)DomainOf(Choices[prior])];
+      if (habits.Exists(h=>h.Days>=2 && h.Context==priorContext && h.Uses(prior)))
+        caution+=.025*fatigue;
+    }
     return Clamp(usual+caution*(1-pressure)-.20*pressure,.60,.80);
   }
 
   // Devolve o nome do proximo ato ou "rest" (RestSeconds diz por quanto tempo).
   public double RestSeconds;
   public string Decide() {
+    // No simulador a próxima escolha marca o fim da cena anterior.
+    if (!RequireDispatch) CloseDecision("completed");
     CancelEffect();
-    try { return DecideOnce(); }
+    evaluatedForecast = changedChoice = forcedPause = false;
+    try {
+      string result = DecideOnce();
+      if (DecisionObserved != null) DecisionObserved(forcedPause ? "blocked" : result, evaluatedForecast, changedChoice);
+      return result;
+    }
     finally { ClearSequence(); }
   }
   private string DecideOnce() {
     RestSeconds = 0;
     if (!double.IsNaN(Prediction(0)) && (Focus || Ctx == "meet" || Ctx == "video" || Now[8] > 0)) {
+      forcedPause = true;
       RestSeconds = 6;
       return "rest";
     }
@@ -653,6 +1066,12 @@ public sealed partial class SlimeMind {
       if (a == null || T - Last[i] < a.Min) continue;
       double u = Liking(a.Name) + 0.6 * Value(i) - 0.22 * Math.Exp(-(T - Last[i]) / a.Tau);
       for (int k = 0; k < 7; k++) u += Drive(a, k);
+      Effect evidence=effects[i,EffectContext];
+      // A chance de terminar o gesto depende do contexto, sem alterar a preferência.
+      if (UseConsequences && evidence!=null)
+        u-=.15*evidence.Interrupted/(evidence.Completed+evidence.Interrupted+4.0);
+      if (UseConsequences && X[BOR]>.55 && evidence!=null && evidence.Measured>=4)
+        u+=.35*Clamp((X[BOR]-.55)/.25,0,1)*Clamp(evidence.Relief[BOR]/.12,0,1);
       w[j] = Math.Exp(u / 0.15); total += w[j];
     }
     if (total <= 0) return null;
@@ -666,7 +1085,21 @@ public sealed partial class SlimeMind {
     return name;
   }
   string Rest() {
-    if (RestLeft > 6 && rg.NextDouble() < 0.2) { string gesture = PauseGesture(); if (gesture != null) return gesture; }
+    // Antecipar o tédio no fim do próximo intervalo de pausa.
+    double risk=X[BOR]+(1-X[BOR])*Fade(8,50/Two(Genome.U(8)));
+    double chance=.2;
+    if (UseConsequences && Present && risk>.68) {
+      for (int i=ActionSlots;i<ActionSlots+PauseGestures;i++) {
+        Effect evidence=effects[i,EffectContext];
+        if (evidence==null || evidence.Measured<4 || evidence.Relief[BOR]<=.04 || evidence.Net<=0) continue;
+        chance=.2+.12*Clamp((risk-.68)/.12,0,1);
+        break;
+      }
+    }
+    if (RestLeft > 6 && rg.NextDouble() < chance) {
+      string gesture = PauseGesture();
+      if (gesture != null) return gesture;
+    }
     RestSeconds = Math.Min(RestLeft, 6 + 4 * rg.NextDouble());
     RestLeft -= RestSeconds; return "rest";
   }
@@ -686,6 +1119,7 @@ public sealed partial class SlimeMind {
     Put(sb, "day", Day);
     if (Child != null) {
       Put(sb,"child",Hex(Child.G.B));
+      Put(sb,"childNeeds",Join(new[]{Child.Hunger,Child.Fatigue}));
       Put(sb,"childq",Join(Head(Child.Q,1))); Put(sb,"childw",Join(Head(Child.Wt,K))); Put(sb,"childl",Join(Child.L));
       Put(sb,"childmood",N(Child.Mood));
       Put(sb,"childphrase",Convert.ToBase64String(Encoding.UTF8.GetBytes(Child.Phrase)));
@@ -717,7 +1151,16 @@ public sealed partial class SlimeMind {
       Effect e=effects[i,j];
       if (e!=null) Put(sb,"effect"+i+"."+j,e.Completed+","+e.Interrupted+","+N(e.Seconds)+","+Join(e.Relief));
     }
+    for (int i=0;i<Places;i++) for (int j=0;j<EffectContexts;j++) {
+      Effect e=effects[i,j];
+      if (e!=null && (e.Measured>0 || e.Failed>0))
+        Put(sb,"return."+EffectKey(i)+"."+j,e.Measured+","+N(e.Net)+","+e.Failed);
+      if (e!=null && e.Changes!=0) Put(sb,"change."+EffectKey(i)+"."+j,e.Changes.ToString(CultureInfo.InvariantCulture));
+    }
     return sb.ToString();
+  }
+  string EffectKey(int slot) {
+    return slot<ActionSlots ? slot.ToString(CultureInfo.InvariantCulture) : Choices[slot].Name;
   }
   static double[] Head(double[] all, int per) { var head=new double[ActionSlots*per]; Array.Copy(all,head,head.Length); return head; }
   static void Put(StringBuilder sb, string k, string v) { sb.Append(k).Append('=').Append(v).Append("\r\n"); }
@@ -803,6 +1246,10 @@ public sealed partial class SlimeMind {
       }
       if (d.ContainsKey("child")) {
         m.Split();
+        double[] needs={m.Child.Hunger,m.Child.Fatigue};
+        Maybe(d,"childNeeds",needs);
+        m.Child.Hunger=Clamp(needs[0],0,1);
+        m.Child.Fatigue=Clamp(needs[1],0,1);
         Unhex(d["child"],m.Child.G.B);
         Fill(d["childq"],m.Child.Q); Fill(d["childw"],m.Child.Wt); Fill(d["childl"],m.Child.L);
         m.Child.Mood=Num(d["childmood"]);
@@ -811,6 +1258,17 @@ public sealed partial class SlimeMind {
       }
       // depois do filho: a linha do gesto também guarda o que o filho aprendeu
       foreach (var pair in d) if (pair.Key.StartsWith("act.",StringComparison.Ordinal) || pair.Key.StartsWith("act-effect.",StringComparison.Ordinal)) m.LoadGesture(pair.Key,pair.Value);
+      for (int i=0;i<Places;i++) for (int j=0;j<EffectContexts;j++) {
+        Effect e=m.effects[i,j];
+        string data;
+        if (e==null || !d.TryGetValue("return."+m.EffectKey(i)+"."+j,out data)) continue;
+        double[] fields=new double[3];
+        Fill(data,fields);
+        e.Measured=(int)Clamp(fields[0],0,e.Completed);
+        e.Net=Clamp(fields[1],-7,7);
+        e.Failed=(int)Clamp(fields[2],0,100000000);
+        if (d.TryGetValue("change."+m.EffectKey(i)+"."+j,out data)) e.Changes=(int)Clamp(Num(data),-2,2);
+      }
       for (int i=0; i<32 && d.ContainsKey("branch"+i); i++) {
         string[] p=d["branch"+i].Split(',');
         if ((p.Length!=5 && p.Length!=6) || (p[2]!="Pai" && p[2]!="Filho")) throw new FormatException();
@@ -844,6 +1302,12 @@ public sealed partial class SlimeMind {
   public double[] Now = new double[K], ActNow = new double[K];
   public double[] Here = new double[SLOTS], Busy = new double[SLOTS], Seen = new double[SLOTS];
   public double SlotTime, SlotHere, SlotBusy; public int Slot = -1;
+  public bool UseChange=true;
+  readonly double[] fastError=new double[SLOTS], slowError=new double[SLOTS], shifts=new double[SLOTS];
+  readonly double[] busyFast=new double[SLOTS], busySlow=new double[SLOTS], busyShifts=new double[SLOTS], busySeen=new double[SLOTS];
+  double busyTime;
+  bool presenceKnown=true, typingKnown=true;
+  public bool ChangedSlot(int key) { return Math.Abs(shifts[key])>=2; }
   public double[] Assoc = new double[NA * NY], AssocN = new double[NA], Open = { -1, -1, -1, -1 };
   public int[] Hits = new int[NA];
   public double Talk = 0.5, Tokens = 1, TokensAt, SpokeAt = -1e9, Waiting = -1;
@@ -868,13 +1332,24 @@ public sealed partial class SlimeMind {
 
   void Grow(double dt, bool asleep) {
     double forget = Math.Exp(-dt / 2592000);
+    if (Child!=null) {
+      Child.Hunger=Clamp(Child.Hunger+dt/18000,0,1);
+      Child.Fatigue*=Math.Exp(-dt/(90/Two(Child.G.U(15))));
+    }
+    double recovery=Math.Exp(-dt/90);
+    for (int i=0;i<saturation.Length;i++) saturation[i]*=recovery;
+    if (asleep || T-priorAt>60) BreakHabit();
+    if (dt>=120) for (int i=0;i<trials.Length;i++) { trials[i]*=forget; successes[i]*=forget; }
     for (int i = 0; i < Wt.Length; i++) Wt[i] *= forget;
     if (Pending >= 0 && T - PendingAt >= 120) Pending = -1;   // a hora de agir passou
     Hab *= Math.Exp(-dt / 259200); Rough *= Math.Exp(-dt / 600);
     if (dt <= 120) Lived += dt;                            // tempo fechado ou suspenso não conta
     Drift += (Clamp(0.6 * (Mood - BaseTemper), -0.25, 0.25) - Drift) * Fade(dt, 1209600);
     for (int a = 0; a < NA; a++) if (Open[a] >= 0 && T - Open[a] >= 600) Close(a, T - Open[a] < 1200);
-    if (Waiting >= 0 && (T - Waiting > 60 || asleep)) EndSpeech();
+    if (Waiting>=0 && (T-Waiting>60 || asleep)) {
+      if (!asleep && dt<=60) RecordContact(Response.NoResponse);
+      EndSpeech();
+    }
     int learned = Learned;
     int stage = 0;
     if (Lived >= 6 * 3600 && learned >= 1) stage = 1;
@@ -903,24 +1378,34 @@ public sealed partial class SlimeMind {
 
   // ---- contexto e rotina: só categoria, presença e horas
   public void Sense(double dt, double hour, bool weekend, bool typing, bool idle, bool away, string ctx, bool quiet, bool focus) {
+    Sense(dt,hour,weekend,typing,idle,away,ctx,quiet,focus,true,true);
+  }
+  public void Sense(double dt, double hour, bool weekend, bool typing, bool idle, bool away, string ctx, bool quiet, bool focus,
+                    bool hasPresence,bool hasTyping) {
     if (ctx == null) ctx = "";
-    bool present = !away;
+    bool present = hasPresence ? !away : Present;
+    if (!hasTyping) typing=false;
     bool wasMeet = Ctx == "meet" || Ctx == "video", meet = ctx == "meet" || ctx == "video";
     if (wasMeet && !meet) Antecedent(0);
-    if (present && !Present) { Antecedent(2); Feel(3); }
-    if (!present && Present) Outcome(OAWAY);
-    if (typing && !Typing) Outcome(OTYPING);
+    if (hasPresence && presenceKnown && present && !Present) { Antecedent(2); Feel(3); }
+    if (hasPresence && presenceKnown && !present && Present) Outcome(OAWAY);
+    if (hasTyping && typingKnown && typing && !Typing) Outcome(OTYPING);
+    presenceKnown=hasPresence;
+    typingKnown=hasTyping;
     if (Focus && !focus) Antecedent(3);
     Present = present; Typing = typing; Focus = focus; Ctx = ctx;
 
     double a = 2 * Math.PI * hour / 24;
-    Now[0] = Math.Sin(a); Now[1] = -Math.Cos(a); Now[2] = typing ? 1 : 0; Now[3] = idle && !away ? 1 : 0; Now[4] = away ? 1 : 0;
+    Now[0] = Math.Sin(a); Now[1] = -Math.Cos(a); Now[2] = typing ? 1 : 0; Now[3] = hasPresence && idle && !away ? 1 : 0; Now[4] = hasPresence && away ? 1 : 0;
     Now[5] = meet ? 1 : 0; Now[6] = ctx == "code" || ctx == "doc" || ctx == "sheet" ? 1 : 0; Now[7] = ctx == "chat" ? 1 : 0;
     Now[8] = quiet || focus ? 1 : 0; Now[9] = Mood;
 
     int half = (int)(hour * 2) % 48, key = half + (weekend ? 48 : 0);
     if (key != Slot) { CloseSlot(); Slot = key; }
-    if (dt > 0 && dt <= 120) { SlotTime += dt; if (present) SlotHere += dt; if (typing) SlotBusy += dt; }
+    if (dt > 0 && dt <= 120) {
+      if (hasPresence) { SlotTime += dt; if (present) SlotHere += dt; }
+      if (hasTyping) { busyTime+=dt; if (typing) SlotBusy+=dt; }
+    }
 
     int next = (half + 1) % 48 + (weekend ? 48 : 0);
     double into = hour * 2 - Math.Floor(hour * 2);
@@ -933,20 +1418,30 @@ public sealed partial class SlimeMind {
     }
     double change = Prediction(away ? 38 : 37);
     if (!double.IsNaN(change)) expecting = away ? change >= 0.5 : change < 0.5;
-    Concentrated = Seen[key] >= 3 && Busy[key] >= 0.4;
+    Concentrated = hasTyping && busySeen[key] >= 3 && Busy[key] >= 0.4;
+    if (!hasPresence) expecting=false;
     // acorda antes de você chegar
     if (expecting && away && Sleeping) { Sleeping = false; Waking = true; }
     Expecting = expecting;
   }
   public bool Usual(int slot) { return Seen[slot] >= 3 && Here[slot] >= 0.6; }
-  void CloseSlot() {
-    if (Slot >= 0 && SlotTime >= 300) {
-      double a = Math.Max(0.2, 1 / (Seen[Slot] + 1));
-      Here[Slot] += a * (SlotHere / SlotTime - Here[Slot]);
-      Busy[Slot] += a * (SlotBusy / SlotTime - Busy[Slot]);
-      Seen[Slot] += 1;
+  void UpdateSlot(double sample,double[] values,double[] counts,double[] fast,double[] slow,double[] changes) {
+    double error=sample-values[Slot];
+    double pace=Math.Max(.2,1/(counts[Slot]+1));
+    if (counts[Slot]>=3) {
+      fast[Slot]+=.55*(error-fast[Slot]);
+      slow[Slot]+=.08*(error-slow[Slot]);
+      double sign=Math.Abs(error)>.35 ? Math.Sign(error) : 0;
+      changes[Slot]=sign==0 ? 0 : sign==Math.Sign(changes[Slot]) ? changes[Slot]+sign : sign;
+      if (UseChange && Math.Abs(changes[Slot])>=2 && Math.Abs(fast[Slot]-slow[Slot])>.2) pace=.7;
     }
-    SlotTime = SlotHere = SlotBusy = 0;
+    values[Slot]+=pace*error;
+    counts[Slot]++;
+  }
+  void CloseSlot() {
+    if (Slot>=0 && SlotTime>=300) UpdateSlot(SlotHere/SlotTime,Here,Seen,fastError,slowError,shifts);
+    if (Slot>=0 && busyTime>=300) UpdateSlot(SlotBusy/busyTime,Busy,busySeen,busyFast,busySlow,busyShifts);
+    SlotTime = SlotHere = SlotBusy = busyTime = 0;
   }
 
   // ---- antecipação: depois de X costuma vir Y
@@ -978,9 +1473,7 @@ public sealed partial class SlimeMind {
   // ---- quando falar: conversa espontânea (avisos e comandos não passam por aqui)
   public bool MaySpeak() {
     Tokens = Math.Min(2, Tokens + Math.Max(0, T - TokensAt) * Talk / 300); TokensAt = T;
-    double gap = 360 * Math.Max(1, 0.5 / Math.Max(0.05, Talk));
-    gap *= 1-(Character[1]-50)*.005;
-    if (Concentrated || Tokens < 1 || T - SpokeAt < gap) return false;
+    if (!SpeechEligible()) return false;
     double risk = Prediction(24);
     if (!double.IsNaN(risk) && risk > .5 && lastRisk <= .5 && Hesitations < 3 &&
         !Focus && Ctx != "meet" && Ctx != "video" && Now[8] == 0) {
@@ -989,35 +1482,86 @@ public sealed partial class SlimeMind {
     }
     lastRisk = risk;
     if (!double.IsNaN(risk) && (Focus || Ctx == "meet" || Ctx == "video" || Now[8] > 0 || risk > 0.5)) return false;
-    if (PredictedSituation == 2 || PredictedSituation == 3) return false;
-    return true;
+    return PredictedSituation!=2 && PredictedSituation!=3;
+  }
+  internal bool SpeechEligible() {
+    double gap=360*Math.Max(1,.5/Math.Max(.05,Talk))*(1-(Character[1]-50)*.005);
+    return Tokens>=1 && T-SpokeAt>=gap && ContactAllowed(Contact.Speech);
   }
 
-  public string SpeechId { get; private set; }
+  public enum Contact { Speech, Gesture, Invitation }
+  public enum Response { Delivered, Accepted, Refused, NoResponse }
+  readonly double[] contactHistory=new double[12];
+  readonly Queue<string> deliveredIds=new Queue<string>();
+  public bool UseSocial=true;
+  public string ContactId { get; private set; }
+  public Contact LastContact { get; private set; }
+  public string SpeechId { get { return LastContact==Contact.Speech ? ContactId : null; } }
+  public int ContactCount(Contact mode,Response result) {
+    return (int)contactHistory[4*(int)mode+(int)result];
+  }
+  void RecordContact(Response result) {
+    int index=(int)LastContact*4+(int)result;
+    contactHistory[index]=Math.Min(1000000,contactHistory[index]+1);
+  }
+  public bool CanContact(Contact mode) {
+    if (!ContactAllowed(mode)) return false;
+    double risk=Prediction(24);
+    return (double.IsNaN(risk) || risk<=.5) && PredictedSituation!=2 && PredictedSituation!=3;
+  }
+  internal bool ContactAllowed(Contact mode) {
+    if (!Present || Sleeping || Focus || Concentrated || Typing || Now[8]>0 || Ctx=="meet" || Ctx=="video") return false;
+    if (Waiting>=0 || T<refusedUntil) return false;
+    if (mode!=Contact.Gesture && Talk<=0) return false;
+    return true;
+  }
+  double refusedUntil;
   public void EndSpeech() {
-    SpeechId=null; Waiting=-1; LastJoke=-1;
+    ContactId=null; Waiting=-1; LastJoke=-1;
+  }
+  public bool DeliverContact(string id,Contact mode) {
+    if (String.IsNullOrWhiteSpace(id) || deliveredIds.Contains(id)) return false;
+    EndSpeech();
+    if (deliveredIds.Count==32) deliveredIds.Dequeue();
+    deliveredIds.Enqueue(id);
+    LastContact=mode;
+    ContactId=id;
+    Waiting=T;
+    RecordContact(Response.Delivered);
+    return true;
   }
   public void DeliveredSpeech(string id, bool spontaneous, int joke) {
-    EndSpeech();
-    if (!spontaneous || String.IsNullOrEmpty(id)) return;
+    if (!spontaneous) { EndSpeech(); return; }
+    if (!DeliverContact(id,Contact.Speech)) return;
     if (OnSpeech != null) OnSpeech(1-Talk);
-    Tokens=Math.Max(0,Tokens-1); SpokeAt=T; Waiting=T; SpeechId=id;
+    Tokens=Math.Max(0,Tokens-1); SpokeAt=T;
     TellJoke(joke);
   }
-  public bool ReactToSpeech(string id, string kind) {
-    if (Waiting<0 || T-Waiting>60 || String.IsNullOrEmpty(id) || SpeechId!=id) return false;
-    bool negative=kind=="dismiss" || kind=="throw";
-    if (!negative && kind!="pet" && kind!="gentle" && kind!="poke") return false;
-    double rate=kind=="poke" ? .1 : .3;
-    Talk+=rate*((negative ? 0 : 1)-Talk);
-    ReactJoke(negative);
+  public bool ReactToContact(string id,Contact mode,string kind) {
+    if (Waiting<0 || T-Waiting>60 || String.IsNullOrEmpty(id) || ContactId!=id || LastContact!=mode) return false;
+    bool negative=kind=="dismiss" || kind=="throw" || kind=="refuse";
+    if (!negative && kind!="pet" && kind!="gentle" && kind!="poke" && kind!="accept") return false;
+    RecordContact(negative ? Response.Refused : Response.Accepted);
+    if (negative) refusedUntil=T+60;
+    if (mode==Contact.Speech && UseSocial) {
+      double rate=kind=="poke" ? .1 : .3;
+      Talk+=rate*((negative ? 0 : 1)-Talk);
+      ReactJoke(negative);
+    }
     EndSpeech();
     return true;
+  }
+  public bool ReactToSpeech(string id,string kind) {
+    return ReactToContact(id,Contact.Speech,kind);
   }
 
   public void Unlearn() {
     CancelEffect(); ClearLastEffect();
+    CensorReturn();
+    LastMeal=LastTrip=LastReturn=null;
     Array.Clear(effects,0,effects.Length);
+    Array.Clear(trials,0,trials.Length); Array.Clear(successes,0,successes.Length);
+    habits.Clear(); BreakHabit(); Array.Clear(saturation,0,saturation.Length);
     Array.Clear(Q, 0, Q.Length); Array.Clear(Wt, 0, Wt.Length); Array.Clear(L, 0, L.Length);
     if (Child != null) {
       Array.Clear(Child.Q,0,Child.Q.Length);
@@ -1025,21 +1569,34 @@ public sealed partial class SlimeMind {
       Array.Clear(Child.L,0,Child.L.Length);
     }
     Array.Clear(Here, 0, SLOTS); Array.Clear(Busy, 0, SLOTS); Array.Clear(Seen, 0, SLOTS);
+    foreach (double[] history in new[]{fastError,slowError,shifts,busyFast,busySlow,busyShifts,busySeen})
+      Array.Clear(history,0,SLOTS);
+    busyTime=0;
     Array.Clear(Assoc, 0, Assoc.Length); Array.Clear(AssocN, 0, NA);
     for (int a = 0; a < NA; a++) { Open[a] = -1; Hits[a] = 0; }
     EndSpeech();
+    Array.Clear(contactHistory,0,contactHistory.Length);
+    deliveredIds.Clear();
+    refusedUntil=0;
     Talk = 0.5; Hab = 0; Rough = 0; Pending = -1; SlotTime = SlotHere = SlotBusy = 0; Concentrated = Expecting = false;
   }
 
   void SaveLearned(StringBuilder sb) {
     Put(sb, "w", Join(Head(Wt,K)));   // os gestos vão nas linhas act. Put(sb, "now", Join(Now)); Put(sb, "actnow", Join(ActNow));
     Put(sb, "here", Join(Here)); Put(sb, "busy", Join(Busy)); Put(sb, "seen", Join(Seen));
+    Put(sb,"fastError",Join(fastError)); Put(sb,"slowError",Join(slowError)); Put(sb,"shifts",Join(shifts));
+    Put(sb,"busyFast",Join(busyFast)); Put(sb,"busySlow",Join(busySlow)); Put(sb,"busyShifts",Join(busyShifts));
+    Put(sb,"busySeen",Join(busySeen)); Put(sb,"busyTime",N(busyTime));
     Put(sb, "slot", Join(new double[] { Slot, SlotTime, SlotHere, SlotBusy }));
     Put(sb, "assoc", Join(Assoc)); Put(sb, "assocn", Join(AssocN));
     Put(sb, "talk", Join(new double[] { Talk, Tokens, TokensAt, SpokeAt }));
+    Put(sb,"contacts",Join(contactHistory));
+    Put(sb,"refusedUntil",N(refusedUntil));
     Put(sb, "grow", Join(new double[] { Hab, Rough, Drift, Lived, Stage }));
     Put(sb, "hesitations", Hesitations.ToString(CultureInfo.InvariantCulture));
     Put(sb,"character",Join(Character)); Put(sb,"monthstart",Join(monthStart));
+    Put(sb,"domainTrials",Join(trials)); Put(sb,"domainSuccess",Join(successes));
+    SaveHabits(sb);
     Put(sb,"month",characterMonth.ToString(CultureInfo.InvariantCulture));
     Put(sb,"jokes",Join(jokes));
   }
@@ -1048,6 +1605,12 @@ public sealed partial class SlimeMind {
   void LoadLearned(Dictionary<string, string> d) {
     if (d.ContainsKey("hesitations")) Hesitations = (int)Clamp(Num(d["hesitations"]),0,3);
     Maybe(d,"character",Character); Maybe(d,"monthstart",monthStart); Maybe(d,"jokes",jokes);
+    Maybe(d,"domainTrials",trials); Maybe(d,"domainSuccess",successes);
+    LoadHabits(d);
+    for (int i=0;i<trials.Length;i++) {
+      trials[i]=Clamp(trials[i],0,32);
+      successes[i]=Clamp(successes[i],0,trials[i]);
+    }
     if (d.ContainsKey("month")) characterMonth=int.Parse(d["month"],CultureInfo.InvariantCulture);
     for (int i=0;i<4;i++) {
       monthStart[i]=Clamp(monthStart[i],0,100);
@@ -1056,10 +1619,18 @@ public sealed partial class SlimeMind {
     }
     Maybe(d, "w", Wt); Maybe(d, "now", Now); Maybe(d, "actnow", ActNow);
     Maybe(d, "here", Here); Maybe(d, "busy", Busy); Maybe(d, "seen", Seen);
+    Maybe(d,"fastError",fastError); Maybe(d,"slowError",slowError); Maybe(d,"shifts",shifts);
+    Maybe(d,"busyFast",busyFast); Maybe(d,"busySlow",busySlow); Maybe(d,"busyShifts",busyShifts);
+    if (d.ContainsKey("busySeen")) Maybe(d,"busySeen",busySeen);
+    else Array.Copy(Seen,busySeen,SLOTS);
     Maybe(d, "assoc", Assoc); Maybe(d, "assocn", AssocN);
     double[] s = { Slot, SlotTime, SlotHere, SlotBusy }; Maybe(d, "slot", s);
     Slot = (int)Clamp(s[0], -1, SLOTS - 1); SlotTime = s[1]; SlotHere = s[2]; SlotBusy = s[3];
+    busyTime=d.ContainsKey("busyTime") ? Num(d["busyTime"]) : SlotTime;
     double[] t = { Talk, Tokens, TokensAt, SpokeAt }; Maybe(d, "talk", t); Talk = t[0]; Tokens = t[1]; TokensAt = t[2]; SpokeAt = t[3];
+    Maybe(d,"contacts",contactHistory);
+    for (int i=0;i<contactHistory.Length;i++) contactHistory[i]=Clamp(contactHistory[i],0,1000000);
+    if (d.ContainsKey("refusedUntil")) refusedUntil=Clamp(Num(d["refusedUntil"]),0,T+60);
     double[] g = { Hab, Rough, Drift, Lived, Stage }; Maybe(d, "grow", g); Hab = g[0]; Rough = g[1]; Drift = g[2]; Lived = g[3]; Stage = (int)Clamp(g[4], 0, 3);
   }
 }

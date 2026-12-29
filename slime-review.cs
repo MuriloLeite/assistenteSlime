@@ -12,6 +12,8 @@ public sealed class SlimeReview {
     internal readonly double[] Gains = new double[SlimeGate.Heads];
     internal int Applied;
     internal double AppliedGain;
+    internal int Aborted, Cycles, Question;
+    internal readonly int[] Errors=new int[SlimeGate.Heads];
   }
   private readonly Day[] days = new Day[43];
   private readonly DateTime start;
@@ -22,6 +24,84 @@ public sealed class SlimeReview {
 
   public SlimeReview(DateTime utc) {
     start = utc.Date;
+  }
+
+  // Contadores da sessão, independentes do histórico de perdas e da trava.
+  public long Opportunities, Choices, Executions, Blocked, Pauses, Compared, Decisive;
+
+  public void Watch(SlimeMind mind) {
+    mind.DecisionObserved = CountDecision;
+    mind.EffectObserved = ObserveEffect;
+  }
+
+  private int previousSlot=-1, previousContext=-1, repeated, previousDay=-1;
+  public void ObserveEffect(int slot,int context,double net) {
+    if (latest<0 || double.IsNaN(net) || double.IsInfinity(net)) return;
+    if (net>0 || slot!=previousSlot || context!=previousContext || previousDay!=latest) repeated=0;
+    previousDay=latest;
+    previousSlot=slot;
+    previousContext=context;
+    if (net<=0 && ++repeated==3) {
+      days[latest].Cycles++;
+      repeated=0;
+      Dirty=true;
+    }
+  }
+  public void GoalAborted() {
+    if (latest<0) return;
+    days[latest].Aborted++;
+    Dirty=true;
+  }
+  static readonly string[] Questions={
+    "", "O que interrompe meus projetos antes da conclusão?",
+    "Uma pausa traria mais alívio que repetir o mesmo ato?",
+    "Em quais situações erro ao prever o efeito dos atos?",
+    "Em quais situações erro ao prever a reação à fala?",
+    "Que mudança de contexto explica meus erros de situação?",
+    "Que mudança de horário explica meus erros de presença?"
+  };
+  public string ReviewIdle(DateTime utc) {
+    int index=(utc.Date-start).Days;
+    if (index<0 || index>42 || index<latest) return "";
+    Observe(utc,false);
+    if (index!=latest) return "";
+    Day today=days[index];
+    if (today.Question!=0) return Questions[today.Question];
+    int aborted=0, cycles=0;
+    int[] errors=new int[SlimeGate.Heads];
+    for (int i=Math.Max(0,index-6);i<=index;i++) {
+      Day d=days[i];
+      if (d==null) continue;
+      aborted+=d.Aborted;
+      cycles+=d.Cycles;
+      for (int h=0;h<errors.Length;h++) errors[h]+=d.Errors[h];
+    }
+    if (aborted>=2) today.Question=1;
+    else if (cycles>0) today.Question=2;
+    else {
+      int worst=2;
+      for (int h=0;h<errors.Length;h++) if (errors[h]>worst) {
+        worst=errors[h];
+        today.Question=3+h;
+      }
+    }
+    if (today.Question!=0) Dirty=true;
+    return Questions[today.Question];
+  }
+
+  private void CountDecision(string action, bool compared, bool decisive) {
+    Opportunities++;
+    if (compared) Compared++;
+    if (decisive) Decisive++;
+    if (action == "blocked") Blocked++;
+    else if (action == "rest") Pauses++;
+    else Choices++;
+  }
+
+  public void Block() { Opportunities++; Blocked++; }
+  public void Dispatch(bool started) {
+    if (started) Executions++;
+    else Blocked++;
   }
 
   public void Attach(SlimeGate gate) {
@@ -55,6 +135,7 @@ public sealed class SlimeReview {
     Day day = days[index];
     day.Counts[head]++;
     day.Gains[head] += gain;
+    if (gain<0) day.Errors[head]++;
     if (applied) {
       earned = true;
       day.Applied++;
@@ -73,6 +154,8 @@ public sealed class SlimeReview {
       text.AppendFormat(Invariant, "\n{0}|{1}|{2}|{3:R}", i, day.HasNetwork ? 1 : 0, day.Applied, day.AppliedGain);
       for (int h = 0; h < SlimeGate.Heads; h++)
         text.AppendFormat(Invariant, "|{0}|{1:R}", day.Counts[h], day.Gains[h]);
+      text.AppendFormat(Invariant,"|{0}|{1}|{2}",day.Aborted,day.Cycles,day.Question);
+      foreach (int errors in day.Errors) text.Append('|').Append(errors);
     }
     return text.ToString();
   }
@@ -87,7 +170,7 @@ public sealed class SlimeReview {
     try {
       for (int i = 1; i < lines.Length; i++) {
         string[] p = lines[i].Split('|');
-        if (p.Length != 12 || (p[1] != "0" && p[1] != "1")) return null;
+        if ((p.Length!=12 && p.Length!=19) || (p[1] != "0" && p[1] != "1")) return null;
         int index = int.Parse(p[0], Invariant);
         if (index <= review.latest || index >= review.days.Length) return null;
         var day = new Day { HasNetwork = p[1] == "1", Applied = int.Parse(p[2],Invariant),
@@ -101,6 +184,16 @@ public sealed class SlimeReview {
         }
         if (day.Applied < 0 || day.Applied > count || double.IsNaN(day.AppliedGain) ||
             double.IsInfinity(day.AppliedGain) || (!day.HasNetwork && count != 0)) return null;
+        if (p.Length==19) {
+          day.Aborted=int.Parse(p[12],Invariant);
+          day.Cycles=int.Parse(p[13],Invariant);
+          day.Question=int.Parse(p[14],Invariant);
+          if (day.Aborted<0 || day.Cycles<0 || day.Question<0 || day.Question>=Questions.Length) return null;
+          for (int h=0;h<SlimeGate.Heads;h++) {
+            day.Errors[h]=int.Parse(p[15+h],Invariant);
+            if (day.Errors[h]<0 || day.Errors[h]>day.Counts[h]) return null;
+          }
+        }
         review.earned |= day.Applied > 0;
         review.days[index] = day;
         review.latest = index;
@@ -133,6 +226,11 @@ public sealed class SlimeReview {
         rows.Append(" | ").Append(Cell(day.Applied,day.AppliedGain)).Append(" |");
       }
       rows.Append('\n');
+    }
+    for (int i=latest;i>=0;i--) if (days[i]!=null && days[i].Question!=0) {
+      rows.Append("\nÚltima pergunta da revisão ociosa (").Append(start.AddDays(i).ToString("dd/MM/yyyy",Invariant))
+          .Append(") · ").Append(Questions[days[i].Question]);
+      break;
     }
     return String.Format(Local, "Período UTC de {0:dd/MM/yyyy} a {1:dd/MM/yyyy}. Dias com registro: {2} de 21. " +
         "Dias com comparação: {3}. Dias com decisões do Instinto avaliadas: {4}. Dias com perda no comando: {5}.\n\n" +

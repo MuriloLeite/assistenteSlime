@@ -19,6 +19,9 @@ try {
     [IO.File]::WriteAllText("$folder\config.json",'Configuração local')
     $m=[SlimeMoment]::new(); $m.Time=[datetime]::UtcNow; $m.Act=2
     [SlimeMoments]::Append("$folder\momentos",$m)
+    $m.Time=$m.Time.AddDays(-200)
+    [SlimeMoments]::Append("$folder\momentos",$m)
+    [SlimeMoments]::Thin("$folder\momentos",[datetime]::UtcNow)
     [void][IO.Directory]::CreateDirectory("$folder\redes")
     [IO.File]::WriteAllBytes("$folder\redes\atual.bin",([SlimeNet]::new(4)).Save())
     $night=[SlimeNight]::new("$folder\momentos","$folder\redes",4)
@@ -54,6 +57,9 @@ b.fechar()
     $future=$data.Clone(); $future[9]=50
     Reject 'versão futura' $future (Password)
     $stage=[SlimeSoul]::Prepare($work,$archive,$python,(Password))
+    $source=(Get-ChildItem "$stage\cerebro\dados\momentos" -Filter '*.sum').FullName
+    $source=[IO.Path]::ChangeExtension($source,'.bin')
+    Check 'resumo acompanha as fontes' ([SlimeMoments]::CheckedSummary($source,[SlimeMoments]::Read($source)).Length -gt 0)
     Check 'exportação preserva o placar da linhagem' ((Get-FileHash "$stage\cerebro\dados\redes\filho.bin").Hash -eq
         (Get-FileHash "$folder\redes\filho.bin").Hash)
     $settings=[IO.File]::ReadAllText("$stage\estado.txt")

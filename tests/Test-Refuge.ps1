@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path "$root\slime-refuge.cs")) { $root=$PSScriptRoot }
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Xaml
-$files=@('slime-refuge.cs','slime-routine.cs','slime-goals.cs','slime-stories.cs','slime-mind.cs','slime-core.cs') | ForEach-Object { Join-Path $root $_ }
+$files=@('slime-refuge.cs','slime-routine.cs','slime-goals.cs','slime-stories.cs','slime-mind.cs','slime-core.cs','slime-quarto.cs') | ForEach-Object { Join-Path $root $_ }
 Add-Type -Path $files -ReferencedAssemblies PresentationFramework,PresentationCore,WindowsBase,System.Xaml
 . "$root\slime-world.ps1"
 . "$root\slime-play.ps1"
@@ -173,6 +173,22 @@ Check 'interrupção não confirma a herança' ($family.SharedTests -eq 0)
 $family.Begin(1,.8); $family.Tick(60); $family.TickTwin(35,$true); $family.TickTwin(20,$false)
 [void]$family.Finish(.76)
 Check 'interromper o gêmeo cancela a observação' ($family.SharedTests -eq 0)
+Check 'herança isolada não é tradição compartilhada' ($family.SharedTraditionSite -eq -1)
+$pair=[SlimeRefuge]::Load($oldHouse,$epoch)
+$pair.SplitFamily(1)
+foreach ($i in 1..2) {
+    $site=$pair.Choose()
+    $pair.Begin($site,.8)
+    Check 'escolha independente do gêmeo' ($pair.ChooseTwinBed() -eq $site)
+    $pair.Tick(60); $pair.TickTwin(60,$true)
+    [void]$pair.Finish(.8*[math]::Exp(-60*$pair.RecoveryRate/1500))
+    $pair=[SlimeRefuge]::Load($pair.Save(),$epoch)
+    Check 'só duas escolhas independentes confirmam' ($pair.TwinVisits($site) -eq $i -and $pair.SharedTraditionSite -eq $(if ($i -eq 1) {-1} else {$site}))
+}
+$pair.JoinFamily()
+Check 'fusão preserva a evidência sem somar visitas' ($pair.SharedTraditionSite -eq $site -and $pair.Episodes -eq 7)
+$pair.SplitFamily(2)
+Check 'nova dupla não herda a concordância' ($pair.SharedTraditionSite -eq -1 -and $pair.TwinVisits($site) -eq 0)
 foreach ($gen in 1..20) {
     $family.SplitFamily($gen)
     $family=[SlimeRefuge]::Load($family.Save(),$epoch)
@@ -331,6 +347,8 @@ $goals.Load($savedGoals)
 Check 'recarga mantém a pesquisa, autorização continua sendo da sessão' ($goals.Attempts($sleep) -eq 1 -and -not $goals.Enabled -and $goals.Suggest($sleep) -eq -1)
 $goals.Enabled=$true
 Check 'confirmação usa o candidato de antes de reabrir' ((Goal-Rest $house 1.32) -eq $target -and $goals.Preference($sleep) -eq $target)
+$credit=$goals.ConfirmationCredit($sleep)
+Check 'três passos dividem uma única melhora' ($credit.Count -eq 3 -and [math]::Abs(($credit | Measure-Object -Sum).Sum-.68) -lt 1e-8 -and $goals.ConfirmationCredit($hunger).Count -eq 0)
 Check 'preferência após confirmação' ($house.Choose() -eq $target)
 Check 'conclusão explica a nova escolha' ($goals.Report() -match '1[.,]35' -and $goals.Report() -match '1[.,]32' -and $house.Reason -match 'confirmei')
 Check 'revisita atrasada volta depois do primeiro uso' ((Goal-Rest $house 1.3) -eq $target -and $house.Choose() -ne $target)
@@ -524,6 +542,20 @@ foreach ($i in 1..30) { [void]$routineTest.Eat($body,1,60,$true) }
 Check 'limite independente de 24 refeições' (($journal.Report('Meal',$homeTest) -split 'Refeição   ·').Count -eq 25 -and $journal.Recall($trip) -ceq $walkText)
 $routineTest.Forget()
 Check 'limpeza da rotina apaga as histórias associadas' ($journal.Count -eq 0)
+$history=[SlimeStories]::new()
+$rows=@('1')
+$text=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('registro'))
+foreach ($i in 1..550) {
+    $ticks=$epoch.AddDays($i).Ticks
+    $rows+="1,$ticks,0,$text,0,0,0.5,0.5,$text"
+}
+$history.Load(($rows -join '|'),$epoch.AddDays(551))
+$summary=$history.Summarize($meal,0,0)
+Check '512 episódios e 64 marcos' ($history.Count -eq 512 -and $history.MarkCount -eq 64 -and $summary.Days -eq 512 -and $summary.Neutral -eq 512)
+$history.Load($history.Save(),$epoch.AddDays(551))
+Check 'limites persistem' ($history.Count -eq 512 -and $history.MarkCount -eq 64)
+$history.Load('',$epoch)
+Check 'expurgo invalida agregados' (-not $history.Summarize($meal,0,0) -and $history.MarkCount -eq 0)
 
 $room=[SlimeRefuge]::new($epoch)
 foreach ($rate in 1.5,1.19,.70) { [void](Goal-Rest $room $rate) }
@@ -737,5 +769,43 @@ foreach ($i in 1..4) { [void](Share-Fruit $menu .1) }
 $menu.MergeMeals()
 $den.JoinFamily()
 Check 'fruta inferior mantém a maçã para a fome' ($menu.FoodTradition -match 'Mantivemos maçã' -and $menu.ChooseFood(.1) -eq 0)
+$benefit=@()
+foreach ($communication in $true,$false) {
+    $den=[SlimeRefuge]::new($epoch)
+    $menu=New-FamilyMenu $den
+    $den.UseFamilyCommunication=$communication
+    foreach ($i in 1..4) { [void](Share-Fruit $menu .3) }
+    Check 'proposta ou consumo compartilhado não comprovam concordância' ($menu.SharedFruit -eq -1)
+    $menu.MergeMeals()
+    $den.JoinFamily()
+    $body.X[1]=.3
+    $fruit=$menu.ChooseFood(.3)
+    [void]$menu.Eat($body,$fruit,80,$false)
+    $benefit+=.3-$body.X[1]
+    Check 'resultado pessoal registrado uma vez' ($menu.Meals -eq 9 -and $menu.SharedFruit -eq -1)
+}
+Check 'comparação com controle sem comunicação' ($benefit[0] -gt $benefit[1])
+"Alívio com e sem comunicação: $benefit"
+$den=[SlimeRefuge]::new($epoch)
+$menu=New-FamilyMenu $den
+$den.UseFamilyCommunication=$false
+$body.Split()
+foreach ($i in 1..2) {
+    $body.X[1]=.1
+    $body.Child.Hunger=.6
+    $body.Child.Fatigue=.1
+    $choice=$menu.ChooseFood(.1)
+    Check 'ambos escolhem a fruta autonomamente' ($choice -eq $menu.ChooseTwinFood($body.Child.Fatigue))
+    $menu.TwinBite($body,$choice,$true)
+    Check 'a metade altera primeiro o corpo do gêmeo' ($body.Child.Hunger -lt .6 -and $body.X[1] -eq .1)
+    [void]$menu.Eat($body,$choice,80,$true)
+    $menu=[SlimeRoutine]::Load($den,$menu.Save())
+    Check 'consumo vivido pelo gêmeo, sem duplicar médias' ($menu.TwinTastes($choice) -eq $i -and $menu.Meals -eq 8)
+}
+$menu.MergeMeals()
+$den.JoinFamily()
+Check 'concordância temporária sobrevive à fusão' ($menu.SharedFruit -eq $choice -and $menu.FoodTradition -match 'independente')
+$den.SplitFamily(2)
+Check 'troca de dupla elimina a preferência conjunta' ($menu.SharedFruit -eq -1)
 $corrupt=[SlimeRoutine]::Load($den,($familyData -replace '~[^~]+$','~1,0,2,4,1,0,0,0.1;NaN;0.1;0.4'))
 Check 'arquivo de família inválido preserva as médias e não cria lições' ($corrupt.Meals -eq 8 -and $corrupt.FoodTradition -notmatch 'Geração')

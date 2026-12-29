@@ -102,6 +102,21 @@ try {
     $q.quiet = $true; Receive-SlimeIntention ([pscustomobject]@{ id=3; quer='comentar'; texto='no foco'; validade=600; porque='teste' })
     Update-SlimeIntentions ([DateTime]::Now)
     Check 'não fala em silêncio ou foco' ($said.Count -eq 1 -and $brain.thought -match 'silêncio'); $q.quiet = $false; $brain.intentions.Clear()
+    foreach ($mode in 'comentar','convidar','gesto') {
+        $q.ctx='video'
+        Receive-SlimeIntention ([pscustomobject]@{ id=$mode; quer=$mode; texto='convite'; gesto='acenar'; validade=600; porque='teste' })
+        Update-SlimeIntentions $t0
+        Check "vídeo bloqueia $mode" ($said.Count -eq 1 -and $brain.intentions.Count -eq 1 -and -not $brain.intentions[0].delivery)
+        $brain.intentions.Clear()
+    }
+    $q.ctx=''
+    $mind=[pscustomobject]@{allowed=$false}
+    $mind | Add-Member ScriptMethod MaySpeak { $this.allowed }
+    Receive-SlimeIntention ([pscustomobject]@{id='blocked';quer='comentar';texto='não entregar';validade=600;porque='teste'})
+    Update-SlimeIntentions $t0
+    Check 'fila revalida a propensão antes da entrega' ($said.Count -eq 1 -and $brain.intentions[0].held -eq 'contato indisponível')
+    $brain.intentions.Clear()
+    $mind=$null
 
     # fase 2: chaves, conversa, balão, lembrete pedido pelo cérebro e energia
     $sent = New-Object Collections.ArrayList

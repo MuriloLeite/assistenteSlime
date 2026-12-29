@@ -95,8 +95,8 @@ $context.hiddenAt=[datetime]::Now.AddMinutes(-50); $cv.Visibility='Visible'; $se
 Check 'ao voltar para a tela, pensa no que fez em casa' ($sent.estado.fato -match 'na minha casa' -and $sent.estado.em_casa -eq 'colheu 2 frutas; dormiu')
 Check 'só vão ao modelo os campos previstos' (-not (@($sent.estado.Keys) | Where-Object { $_ -notin 'fato','luz','humor_de_0_a_100','fome_de_0_a_100','minutos_sem_pausa','atividade_da_pessoa','posicao','outras_telas','brinquedo_aberto','memoria','em_casa','na_tela' }))
 Check 'não sabe o relógio; vê a claridade' ($sent.estado.luz -in 'manhã','tarde','noite','madrugada' -and $sent.estado.atividade_da_pessoa -eq 'programando')
-Reset-Body; $sees=$false; $context.next=[datetime]::Now.AddMinutes(-1); Update-SlimeContext
-Check 'pessoa em outra tela: não sabe o que ela faz' (-not $sent.estado.atividade_da_pessoa -and -not $sent.estado.minutos_sem_pausa)
+Reset-Body; $sees=$false; $context.next=[datetime]::Now.AddMinutes(-1); $sent=$null; Update-SlimeContext
+Check 'sem assunto, não chama o modelo' (-not $sent -and $context.silence -eq 'sem assunto novo')
 Reset-Body; $context.asked=$null; Receive-SlimeImpulse ([pscustomobject]@{fala='x';passos=@('pular')})
 Check 'resposta que ninguém pediu é ignorada' (-not $context.plan.Count)
 Reset-Body; Send-Impulse @('voar','rm -rf','pular'); Step-Now
@@ -164,6 +164,13 @@ Reset-Body; $q.pomo=''; $context.plan=@(); $mind=@{ S=0.1 }; $context.lastHome=[
 Check 'com mente, nenhuma regra manda para casa' (-not $context.plan.Count)
 Set-SlimeWillPlan 'casa' ([datetime]::Now)
 Check 'a escolha da mente vira o caminho de casa' ($context.plan[0] -eq 'ir_para_casa')
+$context.asked=[datetime]::Now
+Receive-SlimeImpulse ([pscustomobject]@{passos=@('pular')})
+Check 'resposta atrasada preserva o plano' ($context.plan[0] -eq 'ir_para_casa' -and $context.proposal.steps[0] -eq 'pular')
+Request-SlimeHide
+Check 'controle explícito vence e cancela a proposta' ($context.origin -eq 'control' -and -not $context.proposal)
+$context.going=$null
+Stop-SlimePlan
 $context.plan=@(); $mind=$null
 # o que o modelo sugere passa pelo que ele aprendeu
 $mind=[pscustomobject]@{ Choices=@([pscustomobject]@{Name='wave'},[pscustomobject]@{Name='boing'}) }
@@ -181,6 +188,13 @@ $was=$q.st; $q.st='toy'; $state=''; $script:state=''; foreach ($i in 1..40) { $a
 Check 'recusar não interrompe o que ele está fazendo' ($state -eq '')
 $q.st=$was
 Check 'insistir aumenta a chance' ((Get-SlimeWillingness $true) -gt (Get-SlimeWillingness $false))
+$q.quarto=@{CurrentStudy=@{State='Em execução'};StudyChoice=13}
+$done=0
+Invoke-SlimeSuggestion 'prensa' { $script:done++ }
+Check 'teste em curso impede abandono por convite' ($done -eq 0 -and (Get-SlimeWillingness $true) -eq 0)
+Invoke-SlimeSuggestion 'prensa' { $script:done++ } -control
+Check 'comando explícito tem precedência' ($done -eq 1)
+$q.quarto=$null
 $q.sleepy=10; $q.hunger=10
 Check 'com fome vai plantar mesmo sem comida' ((Get-Will -hunger 60 -home_ 6) -eq 'casa')
 Check 'com sono vai para a cama' ((Get-SlimeWill @{ hour=15; sleepy=70; hunger=0; stock=0; sinceHome=0; sinceExplore=0; sees=$true; sides=1 }) -eq 'casa' -and
@@ -190,8 +204,10 @@ Check 'o que lê é cortado e sem dados sensíveis' ((Limit-SlimeScreenText "ola
     (Limit-SlimeScreenText ('a ' * 900)).Length -le 600)
 Reset-Body; $context.lastHome=$context.lastExplore=[datetime]::Now; $context.next=[datetime]::Now.AddMinutes(-1); $sees=$true; $q.pomo=''; $q.lerTela=$true; Update-SlimeContext
 Check 'lê a tela para opinar' ($sent.estado.na_tela -eq 'planilha de vendas')
-Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$false; Update-SlimeContext
-Check 'desligado, não lê' (-not $sent.estado.na_tela)
+Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$true; $sent=$null; Update-SlimeContext
+Check 'tela repetida não gera nova chamada' (-not $sent)
+Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$false; $sent=$null; Update-SlimeContext
+Check 'desligado, não lê' (-not $sent)
 
 # ---- proteger a leitura
 $terms=Get-SlimeBlockedTerms 'arquivo-que-nao-existe'

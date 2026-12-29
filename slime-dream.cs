@@ -216,6 +216,9 @@ public sealed class SlimeWorldModel {
       for (int i = 0; i < day.Length && remaining > 0; i++) {
         stop.ThrowIfCancellationRequested();
         var start = day[i];
+        if (!start.Direct) {
+          if (i+1>=day.Length || !SlimeMoment.Transition(day[i],day[i+1],out start)) continue;
+        }
         if (start.Act >= 24 || (start.Flags & 2) != 0) continue;
         var current = start;
         foreach (var prediction in teacher.Imagine(start.State, start.Act, remaining*5)) {
@@ -246,8 +249,7 @@ public sealed class SlimeWorldModel {
         stop.ThrowIfCancellationRequested();
         var before = day[i-1];
         var next = day[i];
-        long gap = next.Time.Ticks-before.Time.Ticks;
-        if (before.Act >= 24 || gap < 0 || gap > TimeSpan.TicksPerMinute || (next.Flags & 2) != 0) continue;
+        if (!SlimeMoment.Transition(day[i-1],next,out before)) continue;
         Predict(before.State,before.Act);
         candidate.Predict(before.State,before.Act);
         double actual = Surprise(next.State), imagined = candidate.Surprise(next.State);
@@ -266,7 +268,8 @@ public sealed class SlimeWorldModel {
     Forward(w,current.State,current.Act,hidden,result);
     Array.Clear(back,0,Hidden);
     for (int i = 0; i < Outputs; i++) {
-      double target = i == 48 ? next.Reward : next.State[i];
+      // O retorno identificado pertence à decisão da entrada. O simulador entrega o retorno no passo seguinte.
+      double target = i == 48 ? (current.UsesLinks ? current.Reward : next.Reward) : next.State[i];
       if (double.IsNaN(target)) continue;
       double delta = (result[i]-target)*(1-result[i]*result[i]);
       int pos = Offset+i*(Hidden+1);
@@ -300,8 +303,7 @@ public sealed class SlimeWorldModel {
           for (int i = 1; i < day.Length; i++) {
             stop.ThrowIfCancellationRequested();
             SlimeMoment before = day[i-1], after = day[i];
-            long gap = after.Time.Ticks-before.Time.Ticks;
-            if (before.Act >= 24 || gap < 0 || gap > TimeSpan.TicksPerMinute || (after.Flags & 2) != 0) continue;
+            if (!SlimeMoment.Transition(day[i-1],after,out before)) continue;
             Learn(weights[m],before,after,hidden,result,back);
             transitions++;
           }

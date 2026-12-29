@@ -159,7 +159,10 @@ function Receive-SlimeMessage($m) {
 }
 # O cérebro só manda intenções; quem decide a hora é o corpo, e toda decisão vira uma linha com o motivo.
 function Receive-SlimeIntention($m) {
-    if (-not $m.texto -or $m.quer -notin 'responder','comentar','avisar') { return }
+    if ($m.quer -notin 'responder','comentar','avisar','convidar','gesto') { return }
+    if ($m.quer -eq 'gesto') {
+        if ($m.gesto -ne 'acenar') { return }
+    } elseif (-not $m.texto) { return }
     $item = @{ id=$m.id; quer=$m.quer; text=[string]$m.texto; why=[string]$m.porque; until=[DateTime]::Now.AddSeconds([double]$m.validade); held=''
         origin=[string]$m.origem; ref=[string]$m.referencia; pedido=[string]$m.pedido }
     if ($m.vozes.Count -eq 4) { $item.voices=@($m.vozes) }
@@ -176,7 +179,7 @@ function Split-SlimeReply([string]$text) {
 function Write-SlimeThought($i, [string]$how, [string]$reason) {
     $brain.thoughtAt = [DateTime]::Now
     $brain.thought = switch ($how) {
-        'entregue' { 'Falei porque ' + $i.why + '.' }
+        'entregue' { $(if ($i.modality -eq 'gesture') { 'Acenei porque ' } elseif ($i.modality -eq 'invitation') { 'Convidei porque ' } else { 'Falei porque ' }) + $i.why + '.' }
         'vencida'  { "Quis falar ($($i.why)), mas a hora passou: venceu." }
         default    { "Quis falar ($($i.why)) e calei: $reason." }
     }
@@ -230,6 +233,16 @@ function Update-SlimeIntentions([DateTime]$now) {
         }
         $reason = 'estou escondido'
     } else {
+        if ($i.modality -eq 'gesture') {
+            if (-not $mind -or $q.st -ne 'idle' -or $q.drag -or $q.fixed -or $q.keySeen -or
+                -not $mind.CanContact([SlimeMind+Contact]::Gesture)) { return }
+            Set-State 'wave'
+            if ($q.st -ne 'wave') { return }
+            $i.delivery=[guid]::NewGuid().ToString('N')
+            Confirm-SlimeGesture $i.delivery
+            Complete-SlimeIntention $i $now
+            return
+        }
         if ($i.voices -and $twin -and -not $q.quiet -and -not $q.dormindo) {
             $brain.council=@{voices=$i.voices;index=0;next=0;main=''}
             $brain.more=''
@@ -244,8 +257,12 @@ function Update-SlimeIntentions([DateTime]$now) {
         if ($i.quer -eq 'responder') { $q.commandSpeech = $true; if (-not $i.split) { $i.text = Split-SlimeReply $i.text; $i.split = $true } }
         $delivery=[guid]::NewGuid().ToString('N')
         if ($group.Count -eq 1) { $speech=$i.text }
-        try { Say $speech $(if ($i.quer -eq 'responder') { 600 } else { 300 }) $(if ($i.quer -eq 'avisar') { 1 } else { 0 }) $delivery -generated } finally { $q.commandSpeech = $false }
+        try {
+            if ($i.modality -eq 'invitation') { Say $speech 300 0 $delivery -generated -invitation }
+            else { Say $speech $(if ($i.quer -eq 'responder') { 600 } else { 300 }) $(if ($i.quer -eq 'avisar') { 1 } else { 0 }) $delivery -generated }
+        } finally { $q.commandSpeech = $false }
         if ($q.speechDelivery -ceq $delivery) {
+            $i.delivery=$delivery
             foreach ($item in $group) { Complete-SlimeIntention $item $now }
             return
         }
@@ -268,32 +285,50 @@ function Set-SlimeBrainSleep([bool]$asleep) {
     $brain.askedAt = [DateTime]::Now
     Send-Brain @{ tipo='ajuste'; chave='dormindo'; valor=$asleep }
 }
-function Update-SlimeCuriosity($model,$moment,[bool]$available,[bool]$typingAllowed) {
+function Update-SlimeCuriosity($model,$moment,[bool]$available,[bool]$typingAllowed,$observed=$moment,[bool]$presenceKnown=$true) {
     $last=$brain.localForecast
     $brain.localForecast=$null
     $wasAway=$brain.wasAway
-    $away=$moment.State[28] -ge .5
+    $away=$observed.State[28] -ge .5
     $enabled=$brain.curiosityStudy -and $brain.ready -and -not $q.quiet -and -not ($moment.Flags -band 2)
-    $brain.wasAway=$enabled -and $typingAllowed -and $away
-    $allowed=$enabled -and $available -and -not $away
+    $brain.wasAway=$enabled -and $typingAllowed -and $presenceKnown -and $away
+    $allowed=$enabled -and $available -and $presenceKnown -and -not $away
     if ($allowed -and $last -and [object]::ReferenceEquals($model,$last.model) -and
         ($last.topic -ne 'retorno' -or $typingAllowed)) {
         $elapsed=($moment.Time-$last.time).TotalSeconds
         if ($elapsed -gt 0 -and $elapsed -le 60) {
+            if (-not $brain.forecastErrors) { $brain.forecastErrors=@{} }
+            $slot=2*$last.time.Hour+[int]($last.time.Minute -ge 30)
+            $key="$($last.topic).$slot"
+            $trend=$brain.forecastErrors[$key]
+            if (-not $trend) {
+                $trend=@{fast=0.0;slow=0.0;samples=0;changed=$false}
+                $brain.forecastErrors[$key]=$trend
+            }
+            $errorSize=[math]::Abs([double]$observed.State[$last.index]-$last.expected)
+            $trend.fast+=.55*($errorSize-$trend.fast)
+            $trend.slow+=.08*($errorSize-$trend.slow)
+            $trend.samples++
+            $trend.changed=$trend.samples -ge 3 -and ($trend.fast-$trend.slow) -gt .2
             Send-Brain @{tipo='curiosidade_local';alvo=$last.topic;previsto=$last.expected
-                observado=[double]$moment.State[$last.index];discordancia=$last.spread}
+                observado=[double]$observed.State[$last.index];discordancia=$last.spread}
         }
     }
-    if (-not $model -or $moment.Act -ge 24 -or ($moment.Flags -band 2) -or $q.quiet) { return }
+    if (-not $presenceKnown -or -not $model -or $moment.Act -ge 24 -or ($moment.Flags -band 2) -or $q.quiet) { return }
     $target=-1
     if ($allowed -and $model.RealTransitions -gt 0) {
         if ($wasAway -and $typingAllowed) { $target=21; $topic='retorno' }
         elseif ($moment.Act -in 0,5,6) { $target=5; $topic='salto' }
     }
     $estimate=$model.Forecast($moment.State,$moment.Act,$target)
-    $mind.NoticeNovelty($estimate.Novelty)
+    $novelty=$estimate.Novelty
+    if ($target -ge 0 -and $brain.forecastErrors) {
+        $slot=2*$moment.Time.Hour+[int]($moment.Time.Minute -ge 30)
+        if ($brain.forecastErrors["$topic.$slot"].changed) { $novelty=[math]::Min(.1,$novelty+.02) }
+    }
+    $mind.NoticeNovelty($novelty)
     if ($available) {
-        $brain.novelty=[math]::Min(.1,$estimate.Novelty)
+        $brain.novelty=[math]::Min(.1,$novelty)
         $brain.noveltyAt=[DateTime]::Now
     }
     # Durante a verificação também precisamos dos casos com baixa discordância.

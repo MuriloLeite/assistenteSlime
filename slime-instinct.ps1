@@ -71,6 +71,11 @@ function Initialize-SlimeInstinct {
     elseif ([IO.File]::Exists((Join-Path $instinctFolder 'filho.bin'))) { $night.ClearFamily() }
     if ([IO.File]::Exists($reviewFile)) { $script:review = [SlimeReview]::Parse([IO.File]::ReadAllText($reviewFile)) }
     if (-not $review) { $script:review = [SlimeReview]::new([DateTime]::UtcNow) }
+    $review.Watch($mind)
+    $night.Review=$review
+    if ($q.refuge) {
+        $q.refuge.Goals.GoalAborted=[Delegate]::CreateDelegate([Action],$review,'GoalAborted')
+    }
     $review.Attach($gate)
     $script:reviewDay = [DateTime]::MinValue
     if ($review.Stalled) { Stop-SlimeInstinctReview }
@@ -130,6 +135,8 @@ function Get-SlimeBrainText {
               elseif ($night.LastDay -eq [datetime]::UtcNow.Date) { 'Avaliação de hoje concluída.' }
               else { 'O treino começa após dez minutos de ausência, com o computador na tomada.' }
     $lines = @("Energia do Slime: $energy% · $supply")
+    $lines += "Desde a inicialização da revisão: $($review.Opportunities) oportunidades, $($review.Choices) escolhas, $($review.Executions) inícios, $($review.Blocked) bloqueios e $($review.Pauses) pausas."
+    $lines += "Estimativas que mudaram o ato com a mesma regra de escolha: $($review.Decisive) de $($review.Compared) comparações."
     if ($q.claude -and $null -ne $q.fuel) { $lines += "Energia para conversar: $([int][math]::Round(100*$q.fuel))%" }
     $lines += @($status, '', 'Última noite', $night.Summary, '', (Get-SlimeInstinctText))
     $lines -join [Environment]::NewLine

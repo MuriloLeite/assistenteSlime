@@ -8,8 +8,9 @@ $slimeCropValue = @{ 4=.35; 5=.45; 6=.55; 7=.5; 8=1.0; 9=.5; 10=1.0; 11=1.0; 12=
 
 # Nas horas livres ninguém manda: cada objeto oferece algo, ele escolhe, vê no que deu e aprende. Repetir cansa.
 $slimeHomeActs = 'descansar','computador','bancada','horta','cama','brincar'
-function Select-SlimeHomeActivity($taste, [string]$last, [double]$roll) {
+function Select-SlimeHomeActivity($taste, [string]$last, [double]$roll, [double]$study=0) {
     $w = @(foreach ($a in $slimeHomeActs) { [math]::Exp(2.5*[double]$taste[$a]) * $(if ($a -eq $last) { .2 } else { 1 }) })
+    if ($study -gt 0) { $w[-1]+=(($w | Measure-Object -Sum).Sum * [math]::Min(.8,$study)) }
     $at = $roll * ($w | Measure-Object -Sum).Sum
     for ($i=0; $i -lt $w.Count; $i++) { $at -= $w[$i]; if ($at -lt 0) { return $slimeHomeActs[$i] } }
     $slimeHomeActs[-1]
@@ -25,15 +26,36 @@ function Read-SlimeHomeTaste([string]$text) {
     $taste
 }
 # quanto a escolha que acabou de fazer lhe rendeu
-function Get-SlimeHomeRelief([string]$name, $view) {
-    switch ($name) {
-        'computador' { [double][bool]$view.found }
-        'cama' { [math]::Min(1.0, $q.sleepy/60.0) }
-        'horta' { if (@(0..2 | Where-Object { $q.workshop.Plot($_) -ge 2 }).Count) { .6 } else { .1 } }
-        'bancada' { if ($q.workshop.LabStage) { .5 } else { .1 } }
-        'brincar' { if ($view.surprised) { 1.0 } else { .2 } }
+function Complete-SlimeHomeLeisure($view) {
+    if ($q.quarto -and $view.studyId) { $q.quarto.SuspendStudy(); $view.studyId=0 }
+    $visit=$view.visit
+    $view.visit=$null
+    if (-not $visit -or -not $q.world -or $visit.ticks -lt 10) { return }
+    $gain=switch ($visit.name) {
+        'computador' { if (-not $view.asked) { return }; [double][bool]$view.found }
+        'brincar' { if (-not $visit.tried) { return }; if ($visit.discovered) { 1.0 } else { .2 } }
+        'cama' { [math]::Min(1.0,[math]::Max(0.0,($visit.sleepy-$q.sleepy)/60.0)) }
+        'horta' { if ($q.workshop.Plot($visit.plot) -gt $visit.stage) { .6 } else { .1 } }
+        'bancada' { if ($q.workshop.LabStage -ne $visit.stage) { .5 } else { .1 } }
         default { .3 }
     }
+    if ($null -eq $gain) { return }
+    $taste=Read-SlimeHomeTaste ([string]$q.world.homeTaste)
+    Step-SlimeHomeTaste $taste $visit.name $gain
+    $q.world.homeTaste=Format-SlimeHomeTaste $taste
+}
+
+function Start-SlimeHomeLeisure($view,[string]$name) {
+    $view.found=$false
+    $view.asked=$false
+    $view.surprised=$false
+    $visit=@{name=$name; ticks=0; sleepy=$q.sleepy; tried=$false; discovered=$false}
+    if ($name -eq 'horta') {
+        $visit.plot=[int]$view.spot.Substring(8)
+        $visit.stage=$q.workshop.Plot($visit.plot)
+    }
+    if ($name -eq 'bancada') { $visit.stage=$q.workshop.LabStage }
+    $view.visit=$visit
 }
 
 # No computador ele pesquisa uma vez por visita; o cérebro decide o assunto e o que pode sair.
@@ -113,12 +135,12 @@ function Get-SlimeHomePlan($facts) {
     }
     if ($facts.rain -and $facts.free -in $null,'','horta','descansar') { return @{ what='descansar'; spot='mesa' } }
     switch ($facts.free) {
-        'computador' { return @{ what='computador'; spot='computador' } }
-        'brincar' { return @{ what='brincar'; spot='mesa' } }
-        'cama' { return @{ what='dormir'; spot='porta' } }
-        'bancada' { return @{ what='descansar'; spot='bancada' } }
-        'horta' { return @{ what='descansar'; spot="canteiro$([int][math]::Floor($facts.minute/3) % 3)" } }
-        'descansar' { return @{ what='descansar'; spot='mesa' } }
+        'computador' { return @{ leisure=$facts.free; what='computador'; spot='computador' } }
+        'brincar' { return @{ leisure=$facts.free; what='brincar'; spot='mesa'; study=$facts.study } }
+        'cama' { return @{ leisure=$facts.free; what='dormir'; spot='porta' } }
+        'bancada' { return @{ leisure=$facts.free; what='descansar'; spot='bancada' } }
+        'horta' { return @{ leisure=$facts.free; what='descansar'; spot="canteiro$([int][math]::Floor($facts.minute/3) % 3)" } }
+        'descansar' { return @{ leisure=$facts.free; what='descansar'; spot='mesa' } }
     }
     if ($facts.minute % 30 -ge 25) { return @{ what='dormir'; spot='porta' } }
     $walk = @('mesa','canteiro0','mesa','canteiro1','mesa','canteiro2')   # descansa na cadeira e de vez em quando olha a horta
@@ -227,6 +249,7 @@ function New-SlimeHome {
     foreach ($el in @($view.back) + $view.plants + $image + $sky + $view.fx) { $el.IsHitTestVisible=$false; [void]$scene.Children.Add($el) }
     $view.timer=[Windows.Threading.DispatcherTimer]::new()
     $view.timer.Interval=[TimeSpan]::FromMilliseconds(100)
+    $view.clock=[Diagnostics.Stopwatch]::StartNew()
     $view.timer.Add_Tick({ try { Update-SlimeHome } catch { Log-Err 'Update-SlimeHome' $_ } })
     $view
 }
@@ -479,45 +502,96 @@ function New-SlimeHomePanel($ui) {
     $panel
 }
 
-function Update-SlimeHome([datetime]$now=[datetime]::Now) {
-    $view=$homeView; if (-not $view) { return }
+# A simulação usa passos de 100 ms de tempo ativo. Só o último estado é desenhado.
+function Invoke-SlimeHomeStep($view,[datetime]$now) {
     $work=$q.workshop
     $view.frame++
-    Sync-SlimeHomePanel
     $view.light=Get-SlimeHomeLight $now.Hour; $view.weather=[string]$q.amb
     $stock=@(foreach ($i in 0..13) { $work.Stock($i) })
     $due=$work.Due -and (Test-SlimeHomeWorking $q $now.Hour) -and -not (Test-SlimeHomeSkip $work $view.weather)
     if (-not $view.freeUntil -or $now -ge $view.freeUntil) {
+        $view.windowRestart=[bool]$view.visit
+        Complete-SlimeHomeLeisure $view
         $taste=Read-SlimeHomeTaste ([string]$q.world.homeTaste)
-        if ($view.free) { Step-SlimeHomeTaste $taste $view.free (Get-SlimeHomeRelief $view.free $view); if ($q.world) { $q.world.homeTaste=Format-SlimeHomeTaste $taste } }
-        $view.free=Select-SlimeHomeActivity $taste $view.free ((Get-Random -Maximum 1000)/1000.0)
-        $view.freeUntil=$now.AddSeconds(90); $view.found=$false; $view.asked=$false; $view.surprised=$false
+        $study=0
+        if ($q.quarto -and -not $due -and $view.carry -lt 0 -and $q.hunger -lt 50 -and $q.sleepy -lt 60 -and (Test-SlimeHomeWorking $q $now.Hour)) {
+            $study=$q.quarto.Opportunity()
+        }
+        $view.free=Select-SlimeHomeActivity $taste $view.free ((Get-Random -Maximum 1000)/1000.0) $study
+        $view.freeUntil=$now.AddSeconds(90)
     }
     if ($view.free -eq 'brincar' -and -not (Get-SlimeQuarto)) { $view.free='descansar' }
-    $plan=Get-SlimeHomePlan @{ hour=$now.Hour; minute=$now.Minute; hunger=$q.hunger; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; sleepy=$q.sleepy; rain=$view.weather -eq 'rain'; free=$view.free }
+    $plan=Get-SlimeHomePlan @{ hour=$now.Hour; minute=$now.Minute; hunger=$q.hunger; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; sleepy=$q.sleepy; rain=$view.weather -eq 'rain'; free=$view.free; study=($q.quarto -and $q.quarto.StudyChoice -ge 0) }
     if ($view.carry -ge 0) { $plan=@{ what='guardar'; spot='despensa' } }
-    if ($view.what -ne $plan.what -or $view.spot -ne $plan.spot) { $view.what=$plan.what; $view.spot=$plan.spot; $view.worked=0; $view.eating=0; $view.storing=0; $view.play=0 }
+    $changed=$view.what -ne $plan.what -or $view.spot -ne $plan.spot
+    if ($view.visit -and ($changed -or $view.visit.name -ne $plan.leisure)) { Complete-SlimeHomeLeisure $view }
+    if ($changed -or ($view.windowRestart -and $plan.leisure)) {
+        $view.windowRestart=$false
+        $view.what=$plan.what; $view.spot=$plan.spot
+        $view.worked=0; $view.eating=0; $view.storing=0; $view.play=0
+        $view.stationMs=0; $view.playMs=0
+    }
     $dx=(Get-SlimeHomeX $plan.spot) - $view.x
     $step=3; if ($q.reducedMotion) { $step=396 }
     $view.x+=[math]::Sign($dx)*[math]::Min([math]::Abs($dx),$step)
     $moving=[math]::Abs($dx) -gt 1
     if (-not $moving) {
-        if ($plan.what -in 'trabalhar','computador') { $view.worked++ }
+        if ($plan.leisure) {
+            if (-not $view.visit) { Start-SlimeHomeLeisure $view $plan.leisure }
+            $view.visit.ticks++
+        }
+        $view.stationMs+=100
+        if ($plan.what -in 'trabalhar','computador') { $view.worked=$view.stationMs/100 }
         Ask-SlimeHomeComputer $view
-        if ($plan.what -eq 'brincar') { Step-SlimeQuarto $view }
-        if ($plan.what -eq 'comer' -and ++$view.eating -ge 45) { $view.eating=0; Complete-SlimeHomeMeal (Get-SlimeFood) }
-        if ($plan.what -eq 'guardar' -and ++$view.storing -gt 10) { $view.carry=-1; $view.storing=0 }
+        if ($plan.what -eq 'brincar') { Step-SlimeQuarto $view 100 }
+        if ($plan.what -eq 'comer') {
+            $view.eating=$view.stationMs/100
+            if ($view.stationMs -ge 4500) {
+                $view.stationMs=0; $view.eating=0
+                Complete-SlimeHomeMeal (Get-SlimeFood)
+            }
+        }
+        if ($plan.what -eq 'guardar') {
+            $view.storing=$view.stationMs/100
+            if ($view.stationMs -ge 1100) { $view.carry=-1; $view.storing=0; $view.stationMs=0 }
+        }
     }
+    $view.inside=$plan.what -eq 'dormir' -and -not $moving
+    $view.walking=$moving
+    $view.direction=[math]::Sign($dx)
+}
+
+function Update-SlimeHome([datetime]$now=[datetime]::Now) {
+    $view=$homeView; if (-not $view) { return }
+    # Nos testes o instante explícito substitui o cronômetro monotônico da janela.
+    $stamp=if ($PSBoundParameters.ContainsKey('now')) { [long]($now.Ticks/10000) }
+           else { $view.clock.ElapsedMilliseconds }
+    $elapsed=if ($null -eq $view.stamp) { 0L } else { $stamp-$view.stamp }
+    $view.stamp=$stamp
+    if ($elapsed -lt 0 -or $elapsed -gt 2000) {
+        if ($q.quarto -and $view.studyId) { $q.quarto.SuspendStudy(); $view.studyId=0 }
+        $view.visit=$null; $view.remainder=0; $view.what=''; $view.worked=0
+        $view.play=0; $view.playMs=0; $view.stationMs=0
+        return
+    }
+    $view.remainder+=$elapsed
+    while ($view.remainder -ge 100) {
+        $view.remainder-=100
+        Invoke-SlimeHomeStep $view ($now.AddMilliseconds(-$view.remainder))
+    }
+    if (-not $view.what) { return }
+    Sync-SlimeHomePanel
+    $work=$q.workshop
+    $moving=$view.walking
     # a fruta que ele ainda carrega não está na prateleira
     $shelf=@(foreach ($i in 0..13) { $work.Stock($i) - [int]($view.carry -eq $i) })
-    # dormindo, ele entra: some da grama e a janela acende
-    $view.inside=$plan.what -eq 'dormir' -and -not $moving
+    # A cadência do desenho pode mudar sem alterar o relógio da casa.
     # sem ninguém olhando ele vive do mesmo jeito, só não se desenha
     if (-not $env:MASCOTE_TEST -and -not $view.scene.IsVisible) { $view.timer.Interval=[TimeSpan]::FromMilliseconds(250); return }
     $key="$($view.inside)|$($work.Plot(0))$($work.Plot(1))$($work.Plot(2))|$($work.Crop(0)),$($work.Crop(1)),$($work.Crop(2))|$($work.LabStage)|$shelf|$($view.light.name)|$($view.weather)|$($q.world.builds)|$($q.proposal.nome)"
     if ($view.key -ne $key) { $view.key=$key; Draw-SlimeHomeScene $view $shelf }
     $view.timer.Interval=[TimeSpan]::FromMilliseconds($(if ($view.inside) { 250 } else { 100 }))   # dormindo, quase nada muda
-    Draw-SlimeHomeBody $view $moving ([math]::Sign($dx))
+    Draw-SlimeHomeBody $view $moving $view.direction
     $view.fx.Children.Clear()
     if ($view.what -ne 'guardar' -or $view.carry -ge 0) { Draw-SlimeHomeAction $view $moving }
     Draw-SlimeHomeAir $view $moving
@@ -528,6 +602,7 @@ function Show-SlimeHome {
     Close-SlimeHome
     $script:homeView=New-SlimeHome
     $script:homeLog=@{ work=$q.workshop; harvest=[int[]]::new(14); meals=[int[]]::new(14); dishes=[int[]]::new(14); ruined=0; successes=0; accidents=0 }
+    Invoke-SlimeHomeStep $homeView ([datetime]::Now)
     Update-SlimeHome
     $homeView.timer.Start()
 }
@@ -536,5 +611,6 @@ function Close-SlimeHome {
     if (-not $homeView) { return }
     $view=$homeView; $script:homeView=$null
     $view.timer.Stop()
+    Complete-SlimeHomeLeisure $view
     Sync-SlimeHomePanel
 }

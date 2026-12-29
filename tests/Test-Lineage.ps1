@@ -2,7 +2,7 @@
 $root=Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path (Join-Path $root 'slime-lineage.cs'))) { $root=$PSScriptRoot }
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Xaml
-$files=@('slime-core.cs','slime-mind.cs','slime-senses.cs','slime-instinct.cs','slime-gate.cs','slime-trainer.cs','slime-night.cs','slime-lineage.cs','slime-dream.cs') | ForEach-Object { Join-Path $root $_ }
+$files=@('slime-core.cs','slime-mind.cs','slime-senses.cs','slime-instinct.cs','slime-gate.cs','slime-trainer.cs','slime-night.cs','slime-lineage.cs','slime-dream.cs','slime-review.cs') | ForEach-Object { Join-Path $root $_ }
 Add-Type -Path $files -ReferencedAssemblies PresentationFramework,PresentationCore,WindowsBase,System.Xaml
 . "$root\slime-world.ps1"
 function Brush($hex) { [Windows.Media.BrushConverter]::new().ConvertFromString($hex) }

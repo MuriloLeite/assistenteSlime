@@ -65,3 +65,13 @@ Example 520 10 $true $false
 Example 530 10
 Example 540 10
 Check 'não infere a volta depois de uma pausa com a permissão desligada' ($sent.Count -eq 2)
+foreach ($i in 1..3) {
+    Example (600+$i*90) 0
+    Example (610+$i*90) 10
+}
+Check 'erro recorrente fica na faixa horária observada' ($brain.forecastErrors['salto.20'].changed -and -not $brain.forecastErrors['salto.21'])
+$before=$brain.forecastErrors['salto.20'].samples
+Example 1000 0
+$sample=@{Time=$epoch.AddSeconds(1010);Act=10;State=[double[]]::new(48);Flags=0}
+Update-SlimeCuriosity $model $sample $true $true $sample $false
+Check 'sensor indisponível descarta o par sem alterar o histórico' ($brain.forecastErrors['salto.20'].samples -eq $before -and -not $brain.localForecast)

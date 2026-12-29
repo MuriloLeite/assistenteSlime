@@ -18,15 +18,14 @@ public sealed class TrainReport {
 }
 
 public static class SlimeTrainer {
-  internal const int Length = 32, BatchSize = 16;
+  internal const int Length = SlimeMoment.ContextLength, BatchSize = 16;
   internal sealed class Window {
     internal SlimeMoment[] Day;
     internal int Start, Count, End;
   }
 
   private static bool Break(SlimeMoment previous, SlimeMoment current) {
-    long gap = current.Time.Ticks - previous.Time.Ticks;
-    return (current.Flags & 2) != 0 || gap < 0 || gap > TimeSpan.TicksPerMinute;
+    return !previous.Consecutive(current);
   }
 
   internal static void Split(SlimeMoment[][] days, DateTime today, List<Window> recent, List<Window> old,
@@ -162,14 +161,21 @@ public sealed partial class SlimeNet {
       Array.Clear(error, 0, Outputs);
       SlimeMoment m = window.Day[index];
       double loss = 0.0;
-      if (m.Act < Disturb && !double.IsNaN(m.Reward)) {
+      if (m.Decisions!=null) {
+        foreach (var d in m.Decisions) {
+          if (!d.Eligible || !d.Credited || d.Act>=Disturb) continue;
+          double delta=output[d.Act]-d.Result;
+          error[d.Act]+=2*delta;
+          loss+=delta*delta;
+        }
+      } else if (m.Direct && m.Act < Disturb && !double.IsNaN(m.Reward)) {
         double delta = output[m.Act] - m.Reward;
         error[m.Act] = 2.0 * delta;
         loss += delta * delta;
       }
       int reaction = SlimeTrainer.Reaction(window, index);
       if (reaction >= 0) loss += Binary(output, error, Disturb, reaction, 1.0);
-      if (index+1 < window.End) {
+      if (index+1 < window.End && m.Consecutive(window.Day[index+1])) {
         int situation = window.Day[index+1].Situation;
         if (situation < 12) {
           for (int i = Next; i < Leave; i++) error[i] = 0.5 * output[i];

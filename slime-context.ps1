@@ -89,7 +89,13 @@ $slimeDid = @{ pular='pulou'; acenar='acenou'; olhar='olhou em volta'; dancar='d
     ir_outra_tela='foi para a outra tela'; usar_brinquedo='brincou no brinquedo' }
 
 function Test-SlimeBusy { $q.quiet -or $q.dormindo -or $q.drag -or $cv.Visibility -eq 'Collapsed' }
-function Stop-SlimePlan { $context.plan = @(); $context.asked = $null }
+function Stop-SlimePlan {
+    $context.plan=@()
+    $context.asked=$null
+    $context.origin=$null
+    $context.studyId=0
+    $context.proposal=$null
+}
 
 # Vai pulando até $to. Falso se já está perto.
 function Start-SlimeWalk([double]$to) {
@@ -105,7 +111,11 @@ function Start-SlimeWalk([double]$to) {
 # Verdadeiro quando o passo terminou de ser iniciado; falso quando ainda precisa chegar perto e tentar de novo.
 function Invoke-SlimeStep([string]$step, [datetime]$now) {
     if ($step -eq 'esperar') { $context.wait = $now.AddSeconds(4) }
-    elseif ($slimeSteps[$step]) { Set-State $slimeSteps[$step] }
+    elseif ($slimeSteps[$step]) {
+        if ($step -eq 'acenar' -and $mind -and -not $mind.CanContact([SlimeMind+Contact]::Gesture)) { return $true }
+        Set-State $slimeSteps[$step]
+        if ($step -eq 'acenar' -and $mind -and $q.st -eq 'wave') { Confirm-SlimeGesture ([guid]::NewGuid().ToString('N')) }
+    }
     elseif ($step -eq 'ir_outra_tela') {
         $side = Get-SlimeSides | Sort-Object { [math]::Abs($q.x - $(if ($_ -lt 0) { $minX } else { $maxX })) } | Select-Object -First 1
         if (-not $side -or $perch.On) { return $true }
@@ -145,6 +155,11 @@ function Step-SlimePlan([datetime]$now) {
     }
     if (-not $context.plan.Count) { return }
     if ((Test-SlimeBusy) -or $q.fixed -or $now -gt $context.planUntil) { Stop-SlimePlan; return }
+    if ($context.origin -eq 'study' -and (-not $q.quarto -or $q.quarto.CurrentStudy.Id -ne $context.studyId -or
+        $q.quarto.StudyChoice -lt 0 -or $q.hunger -ge 50 -or $q.sleepy -ge 60 -or $q.ctx -in 'meet','video')) {
+        Stop-SlimePlan
+        return
+    }
     if ($now -lt $context.wait -or $q.st -ne 'idle' -or $q.h -ge 2) { return }
     $step = $context.plan[0]
     if (Invoke-SlimeStep $step $now) {
@@ -175,6 +190,22 @@ function Start-SlimeWill([datetime]$now) {
 function Set-SlimeWillPlan([string]$will, [datetime]$now) {
     # ensaio, brinquedo, foco ou silêncio: a vontade fica para depois
     if ($forceMode -or $simMode -or (Test-SlimeBusy) -or $q.toy -or $q.fixed -or $perch.On) { return }
+    if ($context.plan.Count -and $now -le $context.planUntil) { return }
+    $context.origin='will'
+    $context.studyId=0
+    if ($will -eq 'casa' -and $q.quarto -and $q.quarto.RecallGain() -gt 0 -and $q.hunger -lt 50 -and $q.sleepy -lt 60) {
+        $context.origin='study'
+        $context.studyId=$q.quarto.CurrentStudy.Id
+    }
+    $proposal=$context.proposal
+    $context.proposal=$null
+    if ($proposal -and $now -le $proposal.until -and $will -ne 'casa' -and $rnd.Next(2) -eq 0) {
+        $context.plan=@($proposal.steps)
+        $context.origin='language'
+        $context.planUntil=$proposal.until
+        $context.wait=[datetime]::MinValue
+        return
+    }
     if ($will -eq 'casa') { $context.plan = @('ir_para_casa') }
     else {
         $context.lastExplore = $now
@@ -188,8 +219,10 @@ function Set-SlimeWillPlan([string]$will, [datetime]$now) {
 # Mandado esconder, ele vai andando para casa. Sem como andar, ou pedindo de novo, some na hora.
 function Request-SlimeHide {
     if ($cv.Visibility -eq 'Collapsed') { return }
+    Stop-SlimePlan
     if ($context.going -or $forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.st -in 'blend','toy') { Hide-Slime; return }
     $context.going = $true; $context.goingUntil = [datetime]::Now.AddSeconds(15)
+    $context.origin='control'
     $context.plan = @('ir_para_casa'); $context.planUntil = $context.goingUntil; $context.wait = [datetime]::MinValue
     if ($q.h -lt 2) { Set-State 'idle' }
 }
@@ -296,14 +329,20 @@ $asked = @{ kind=''; at=[datetime]::MinValue }
 function Get-SlimeWillingness([bool]$insisting) {
     $p = 1.0 - [math]::Max(0, $q.sleepy - 40)/80.0 - [math]::Max(0, $q.hunger - 60)/80.0
     if ($q.mood -lt 30) { $p -= .3 }
+    if ($q.quarto -and $q.quarto.CurrentStudy -and $q.quarto.StudyChoice -ge 0) {
+        if ($q.quarto.CurrentStudy.State -eq 'Em execução') { return 0.0 }
+        $p-=.65
+    }
     if ($insisting) { $p += .35 }
     [math]::Max(.1, [math]::Min(1.0, $p))
 }
-function Invoke-SlimeSuggestion([string]$kind, [scriptblock]$do) {
+function Invoke-SlimeSuggestion([string]$kind, [scriptblock]$do, [switch]$control) {
+    if ($control -or $forceMode -or $simMode) { & $do; return }
+    if ((Test-SlimeBusy) -or $q.ctx -in 'meet','video' -or $q.st -eq 'focus') { return }
     $now = [datetime]::Now
     $insisting = $asked.kind -eq $kind -and ($now - $asked.at).TotalSeconds -lt 30
     $asked.kind = $kind; $asked.at = $now
-    if ($forceMode -or $simMode -or $rnd.NextDouble() -lt (Get-SlimeWillingness $insisting)) { & $do; return }
+    if ($rnd.NextDouble() -lt (Get-SlimeWillingness $insisting)) { & $do; return }
     # recusa que se lê no corpo: boceja de sono, ou desvia o olhar
     if ($q.st -in 'idle','hop','wave','stretch','look','kiss','dance') { Set-State $(if ($q.sleepy -ge 60) { 'yawn' } else { 'look' }) }
     Emo '…' '#C9C3D6' 90
@@ -362,17 +401,32 @@ function Update-SlimeContext {
     $sees = Test-SlimeSees
     $work = 0; if ($sees) { $work = ($now - $context.since).TotalMinutes }
     $remark = Get-SlimeRemark @{ home=$(if ($context.home) { $context.home.minutes }); away=$context.away; work=$work; sees=$sees } $context.said $now
-    # sem motivo novo, de tempos em tempos ele pensa por conta própria
+    # Uma oportunidade sem assunto termina localmente.
     if (-not $remark -and $now -lt $context.next) { return }
+    if ($q.ctx -in 'meet','video' -or $q.st -in 'focus','type' -or $q.keySeen -or $q.thinking -or
+        $q.actionWindow -or ($mind -and -not $mind.MaySpeak())) {
+        $context.silence='bloqueado'
+        return
+    }
     $screen = ''
     if ($sees -and $q.lerTela -and $q.ctx -notin 'meet','video') {
         $screen = Get-SlimeScreenText
         if ($null -eq $screen) { return }   # ainda lendo: pensa na próxima passada
-        if ($screen) { Emo '◉' '#9FF4FF' 90 }   # ele mostra que olhou
+        if ($screen -and $screen -ceq $context.lastScreenTopic) { $screen='' }
     }
+    if (-not $remark -and -not $screen) {
+        $context.silence='sem assunto novo'
+        $context.next=$now.AddMinutes(5)
+        return
+    }
+    if ($screen) {
+        $context.lastScreenTopic=$screen
+        Emo '◉' '#9FF4FF' 90
+    }
+    $context.silence=''
     # nada daqui sai do computador, e mesmo assim: sem títulos de janela, arquivos, notas ou lembretes
     $state = @{
-        fato=$(if ($remark) { $remark.fact } else { 'nada de novo; momento livre' })
+        fato=$(if ($remark) { $remark.fact } else { 'há uma novidade na tela' })
         luz=$(if ($now.Hour -lt 5) { 'madrugada' } elseif ($now.Hour -lt 12) { 'manhã' } elseif ($now.Hour -lt 18) { 'tarde' } else { 'noite' })
         humor_de_0_a_100=[int]$q.mood; fome_de_0_a_100=[int]$q.hunger; minutos_sem_pausa=[int]$work
         atividade_da_pessoa=$(if ($sees) { [string]@{ sheet='em uma planilha'; code='programando'; doc='escrevendo um documento'; chat='conversando' }[[string]$q.ctx] } else { '' })
@@ -420,12 +474,20 @@ function Select-SlimeSteps($passos) {
 function Receive-SlimeImpulse($m) {
     if (-not $context.asked -or ([datetime]::Now - $context.asked).TotalMinutes -gt 2) { return }
     $context.asked = $null
-    if (Test-SlimeBusy) { return }
-    if ($m.fala -and (Test-SlimeSpelling ([string]$m.fala))) {
+    if ((Test-SlimeBusy) -or $q.ctx -in 'meet','video' -or $q.st -in 'focus','type' -or $q.keySeen) { return }
+    if ($m.fala -and (-not $mind -or $mind.MaySpeak()) -and (Test-SlimeSpelling ([string]$m.fala))) {
         $before = $q.speechDelivery
         Say ([string]$m.fala) 320 0 -generated
         if ($q.speechDelivery -ne $before) { Add-SlimeMemory "disse `"$($m.fala)`"" ([string]$m.fala) }
     }
-    $context.plan = @(Select-SlimeSteps $m.passos | Where-Object { $slimeDid.ContainsKey($_) } | Select-Object -First 4)
-    $context.planUntil = [datetime]::Now.AddMinutes(2); $context.wait = [datetime]::MinValue
+    $steps=@(Select-SlimeSteps $m.passos | Where-Object { $slimeDid.ContainsKey($_) } | Select-Object -First 4)
+    if (-not $steps.Count -or $context.going) { return }
+    $until=[datetime]::Now.AddMinutes(2)
+    if ($context.plan.Count) {
+        $context.proposal=@{steps=$steps;until=$until}
+        return
+    }
+    $context.origin='language'
+    $context.plan=$steps
+    $context.planUntil=$until; $context.wait=[datetime]::MinValue
 }

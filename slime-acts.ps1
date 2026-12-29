@@ -150,6 +150,10 @@ function Start-SlimeMovement([int]$slot) {
     Set-State 'movement'
     $q.movement = @{ steps=$movementSteps[$slot]; clock=[Diagnostics.Stopwatch]::StartNew(); index=-1; spoke=$false }
     $script:mindAct = 'movement'
+    if ($mind -and $mind.CurrentDecision) {
+        $script:mindDecision=$mind.CurrentDecision.Id
+        [void]$mind.DispatchDecision($mindDecision,$true)
+    }
     return $true
 }
 

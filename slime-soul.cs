@@ -32,7 +32,7 @@ public static class SlimeSoul {
   }
   static bool Allowed(string name) {
     if (Array.IndexOf(Files,name)>=0 || name=="cerebro/dados/vida.db") return true;
-    if (Regex.IsMatch(name,@"^cerebro/dados/momentos/\d{4}-\d{2}-\d{2}\.bin\z")) return true;
+    if (Regex.IsMatch(name,@"^cerebro/dados/momentos/\d{4}-\d{2}-\d{2}\.(bin|dec|sum)\z")) return true;
     if (!name.StartsWith("cerebro/dados/redes/",StringComparison.Ordinal)) return false;
     string file=name.Substring("cerebro/dados/redes/".Length);
     return Array.IndexOf(Networks,file)>=0 || Regex.IsMatch(file,@"^anterior-\d{19}\.bin\z");
@@ -63,7 +63,12 @@ public static class SlimeSoul {
     if (name.EndsWith("/filho.bin",StringComparison.Ordinal)) {
       SlimeLineage.ValidateArchive(bytes);
     }
-    if (name.Contains("/momentos/")) {
+    if (name.Contains("/momentos/") && name.EndsWith(".dec",StringComparison.Ordinal)) {
+      if (bytes.Length%SlimeMoments.DecisionSize!=0) throw new InvalidDataException("Decisão cortada.");
+      for (int i=0;i<bytes.Length;i+=SlimeMoments.DecisionSize)
+        if (bytes[i]!=1) throw new InvalidDataException("Versão de decisão inválida.");
+    }
+    if (name.Contains("/momentos/") && name.EndsWith(".bin",StringComparison.Ordinal)) {
       if (bytes.Length%64!=0) throw new InvalidDataException("Momento cortado.");
       DateTime day=DateTime.ParseExact(Path.GetFileNameWithoutExtension(name),"yyyy-MM-dd",CultureInfo.InvariantCulture);
       for (int i=0;i<bytes.Length;i+=64) {
@@ -142,6 +147,11 @@ public static class SlimeSoul {
       }
       if (reader.BaseStream.Position!=reader.BaseStream.Length || !names.Contains("estado.txt") || !names.Contains("vida.txt"))
         throw new InvalidDataException("Alma incompleta.");
+      foreach (string name in names) if (name.EndsWith(".sum",StringComparison.Ordinal)) {
+        string source=Path.ChangeExtension(Path.Combine(stage,name),".bin");
+        if (!File.Exists(source) || SlimeMoments.CheckedSummary(source,SlimeMoments.Read(source))=="")
+          throw new InvalidDataException("Resumo sem momentos correspondentes.");
+      }
     }
   }
 

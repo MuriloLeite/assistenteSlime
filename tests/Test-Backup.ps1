@@ -18,6 +18,9 @@ try {
     Check 'volta da cópia mais nova que dá para ler' ($value -eq 'dia 9' -and (Get-Content $file) -eq 'dia 9')
     Check 'sem cópia boa, devolve nada' (-not (Restore-SlimeCopy $file $copies { $null }))
     Set-Content "$moments\2025-11-30.bin" 'a'; Set-Content "$moments\2026-06-01.bin" 'b'; Set-Content "$moments\anotacao.bin" 'c'
+    Set-Content "$moments\2025-11-30.dec" 'a'
+    Set-Content "$moments\2026-06-01.dec" 'b'
     Remove-SlimeOldMoments $moments ([datetime]'2026-12-28')
+    Check 'decisões seguem a retenção dos momentos' (-not (Test-Path "$moments\2025-11-30.dec") -and (Test-Path "$moments\2026-06-01.dec"))
     Check 'momentos com mais de um ano saem' (-not (Test-Path "$moments\2025-11-30.bin") -and (Test-Path "$moments\2026-06-01.bin") -and (Test-Path "$moments\anotacao.bin"))
 } finally { Remove-Item $dir -Recurse -Force }

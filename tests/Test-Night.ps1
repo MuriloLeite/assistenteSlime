@@ -20,18 +20,25 @@ function Write-Day([datetime]$date,[int]$count) {
         $m.Time=$date.AddSeconds($i*10)
         $m.State[0]=0.5
         $m.Situation=5
+        $m.Aligned=$true   # entrada sintética anterior ao ato
         $m.Act=1
         $m.Reward=0.9
         [SlimeMoments]::Append($mom,$m)
     }
 }
 try {
+    $night.Review=[SlimeReview]::new($today)
+    $night.Review.Observe($today,$false)
+    $night.Review.GoalAborted()
+    $night.Review.GoalAborted()
     $night.Tick($today,599,$true)
     $night.Tick($today,600,$false)
     Check 'só com dez minutos e na tomada' (-not $night.Running -and -not (Test-Path $folder))
+    Check 'sem revisão antes de ociosidade' ($night.Review.Markdown() -notmatch 'projetos')
     $night.Tick($today,600,$true)
     Wait-Night
     Check 'sem histórico suficiente não instala' (-not (Test-Path "$folder\atual.bin"))
+    Check 'revisão ociosa registra uma pergunta' ($night.Summary -match 'projetos' -and $night.Review.Markdown() -match 'projetos')
     foreach ($age in 1,2,3,6,7,8,9) { Write-Day $today.AddDays(-$age) 64 }
     $night.Tick($today.AddDays(1),600,$true)
     Wait-Night
@@ -61,6 +68,7 @@ try {
     $instinctFile=$model
     $gateFile=Join-Path $folder 'placar.txt'
     $reviewFile=Join-Path $folder 'revisao.txt'
+    $reviewReport=Join-Path $folder 'medidas.md'
     $mind=[SlimeMind]::new(10)
     $mind.SetMovement(12,'passo-a',1.0,$stamp)
     Initialize-SlimeInstinct
@@ -124,6 +132,9 @@ try {
     $night.Stop()
     Check 'fechar interrompe' (-not $night.Running -and $before -eq [Convert]::ToBase64String([IO.File]::ReadAllBytes($model)))
     $check=[SlimeNight].GetMethod('CheckCandidate',[Reflection.BindingFlags]'NonPublic,Instance')
+    Check 'ganho consistente supera a margem' ([SlimeNight]::ClearImprovement([double[]]@(1,1,1,1,1,1,1)))
+    Check 'ganho isolado não promove' (-not [SlimeNight]::ClearImprovement([double[]]@(0,0,0,0,0,0,1)))
+    Check 'dia sem evidência não promove' (-not [SlimeNight]::ClearImprovement([double[]]@(1,1,1,1,1,1,[double]::NaN)))
     function Compare-Night([int]$offset,[int]$seed,[double]$score) {
         $arguments=@($today.AddDays($offset),[SlimeNet]::new($seed),[double]1,$score,[Threading.CancellationToken]::None,'Teste.')
         [void]$check.Invoke($night,$arguments)
@@ -133,6 +144,8 @@ try {
     Check 'nova rede sem modelos elimina a versão anterior' (-not $night.World -and -not (Test-Path $worldFile))
     Check 'limita histórico a cinco versões' (@(Get-ChildItem $folder -Filter 'anterior-*.bin').Count -eq 5)
     $before=[Convert]::ToBase64String([IO.File]::ReadAllBytes($model))
+    Compare-Night 18 99 1
+    Check 'empate mantém o modelo e o histórico' ($before -eq [Convert]::ToBase64String([IO.File]::ReadAllBytes($model)) -and $night.Summary -match 'Empate')
     Compare-Night 18 100 1.2
     Check 'manhã arisca uma vez por noite ruim' ($night.TakeUneasy() -and -not $night.TakeUneasy())
     Compare-Night 19 101 1.1

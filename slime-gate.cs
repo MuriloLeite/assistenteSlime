@@ -10,9 +10,25 @@ public sealed class SlimeGate {
     internal int Streak, Examples, Pending;
     internal long Total;
     internal double Gain, Today;
+    internal bool Shadow;
+    internal int ShadowStreak, ShadowExamples;
+
+    // A regra candidata exige margem por exemplo e recua mais cedo.
+    // A regra vigente continua sendo a única fonte de autorização.
+    void CloseShadow() {
+      bool success=Shadow ? Today<0 : Today/Pending>.01;
+      if (!success) { ShadowStreak=ShadowExamples=0; return; }
+      ShadowStreak++;
+      ShadowExamples+=Pending;
+      if (Shadow ? ShadowStreak>=2 : ShadowStreak>=7 && ShadowExamples>=30) {
+        Shadow=!Shadow;
+        ShadowStreak=ShadowExamples=0;
+      }
+    }
 
     internal void Close() {
       if (Pending == 0) return;
+      CloseShadow();
       if (Active ? Today < 0 : Today > 0) {
         Streak++;
         Examples += Pending;
@@ -40,6 +56,7 @@ public sealed class SlimeGate {
   public DateTime Day { get; private set; }
   internal Action<DateTime,int,bool,double> Scored = null;
   public bool Rules(int head) { return heads[head].Active; }
+  public bool Candidate(int head) { return heads[head].Shadow; }
   public bool AnyActive {
     get {
       foreach (Head h in heads) if (h.Active) return true;
@@ -71,8 +88,9 @@ public sealed class SlimeGate {
   public string Save() {
     var text = new StringBuilder("1|").Append(Day.Ticks);
     foreach (Head h in heads) {
-      text.AppendFormat(Invariant, "\n{0}|{1}|{2}|{3}|{4}|{5:R}|{6:R}",
-          h.Active ? 1 : 0, h.Streak, h.Examples, h.Pending, h.Total, h.Gain, h.Today);
+      text.AppendFormat(Invariant, "\n{0}|{1}|{2}|{3}|{4}|{5:R}|{6:R}|{7}|{8}|{9}",
+          h.Active ? 1 : 0, h.Streak, h.Examples, h.Pending, h.Total, h.Gain, h.Today,
+          h.Shadow ? 1 : 0,h.ShadowStreak,h.ShadowExamples);
     }
     for (int i = 0; i < seen.Length; i++) {
       if (seen[i] == 0) continue;
@@ -92,7 +110,7 @@ public sealed class SlimeGate {
       if (gate.Day != gate.Day.Date) return null;
       for (int i = 0; i < Heads; i++) {
         string[] p = lines[i+1].Split('|');
-        if (p.Length != 7 || (p[0] != "0" && p[0] != "1")) return null;
+        if ((p.Length!=7 && p.Length!=10) || (p[0] != "0" && p[0] != "1")) return null;
         Head h = gate.heads[i];
         h.Active = p[0] == "1";
         h.Streak = int.Parse(p[1], Invariant);
@@ -101,6 +119,15 @@ public sealed class SlimeGate {
         h.Total = long.Parse(p[4], Invariant);
         h.Gain = double.Parse(p[5], Invariant);
         h.Today = double.Parse(p[6], Invariant);
+        if (p.Length==10) {
+          if (p[7]!="0" && p[7]!="1") return null;
+          h.Shadow=p[7]=="1";
+          h.ShadowStreak=int.Parse(p[8],Invariant);
+          h.ShadowExamples=int.Parse(p[9],Invariant);
+          if (h.ShadowStreak<0 || h.ShadowExamples<h.ShadowStreak || h.ShadowExamples>h.Total ||
+              (h.Shadow && h.ShadowStreak>=2) || (!h.Shadow && h.ShadowStreak>=7 && h.ShadowExamples>=30))
+            return null;
+        }
         if (h.Streak < 0 || h.Examples < h.Streak || h.Pending < 0 || h.Total < h.Examples ||
             (h.Active && h.Streak >= 3) || (!h.Active && h.Streak >= 7 && h.Examples >= 30) ||
             (h.Pending == 0 && h.Today != 0) || double.IsNaN(h.Gain+h.Today) || double.IsInfinity(h.Gain+h.Today))
@@ -135,7 +162,12 @@ public sealed class SlimeInstinct {
   private int situation, slot;
   private double here, oldRisk, risk, oldValue, value;
   private bool hasAct;
+  private long capturedId;
   public bool Ready { get { return output != null; } }
+  readonly long[] available=new long[SlimeGate.Heads], applied=new long[SlimeGate.Heads];
+  int usedHeads;
+  public long Available(int head) { return available[head]; }
+  public long Applied(int head) { return applied[head]; }
   public bool HasModel { get { return net != null; } }
   public SlimeNet CopyModel() { return net == null ? null : SlimeNet.Parse(net.Save()); }
   public void ClearMovement(int slot) {
@@ -147,6 +179,7 @@ public sealed class SlimeInstinct {
 
   public SlimeInstinct(SlimeMind mind, SlimeNet net, SlimeGate gate) {
     this.mind = mind;
+    mind.ForgetInput();
     this.net = net;
     Gate = gate;
     if (net == null) {
@@ -165,18 +198,28 @@ public sealed class SlimeInstinct {
   private double Hint(int index) {
     int head = index < SlimeNet.Disturb ? SlimeGate.Acts : index == SlimeNet.Disturb ? SlimeGate.Speech :
         index < SlimeNet.Leave ? SlimeGate.Situation : SlimeGate.Presence;
-    return Ready && Gate.Rules(head) ? output[index] : double.NaN;
+    if (!Ready || !Gate.Rules(head)) return double.NaN;
+    int bit=1<<head;
+    if ((usedHeads&bit)==0) {
+      usedHeads|=bit;
+      applied[head]++;
+    }
+    return output[index];
   }
 
   private void CaptureAct(int act, double old) {
     hasAct = Ready && act < SlimeMind.ActionSlots;   // a rede não conhece os gestos
     if (!hasAct) return;
+    capturedId = mind.CurrentDecision.Id;
     oldValue = old;
     value = output[act];
+    var decision = mind.CurrentDecision;
+    if (decision.InputIndex >= 0 && decision.InputUtc == prior) decision.Forecast = value;
+    else if (mind.TrackDecisions) hasAct=false;
   }
 
   private void Reward(double actual) {
-    if (!hasAct) return;
+    if (!hasAct || mind.CurrentDecision==null || mind.CurrentDecision.Id!=capturedId) return;
     double delta = value - actual, baseline = oldValue - actual;
     Gate.Score(SlimeGate.Acts, delta*delta, baseline*baseline);
     hasAct = false;
@@ -205,7 +248,7 @@ public sealed class SlimeInstinct {
     if (net == null || moment.Time.Date < Gate.Day || moment.Situation >= 12) return;
     if ((moment.Flags & SlimeMoment.SpeechBoundary) != 0) speech = DateTime.MinValue;
     Gate.Advance(moment.Time);
-    if (!Ready || (moment.Flags & 2) != 0 || moment.Time < prior || (moment.Time-prior).TotalSeconds > 60) {
+    if (!Ready || (moment.Flags & 2) != 0 || moment.Time.Date!=prior.Date || moment.Time < prior || (moment.Time-prior).TotalSeconds > 60) {
       net.Reset();
       speech = DateTime.MinValue;
       hasAct = false;
@@ -222,7 +265,10 @@ public sealed class SlimeInstinct {
     situation = moment.Situation;
     slot = Math.Max(0, mind.Slot);
     here = mind.Seen[slot] == 0 ? 0.5 : mind.Here[slot];
+    moment.Bind(mind);
     output = net.Step(moment.State);
+    usedHeads=0;
+    for (int h=0;h<SlimeGate.Heads;h++) available[h]++;
     mind.Hint = Gate.AnyActive ? (Func<int,double>)Hint : null;
   }
 }

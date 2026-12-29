@@ -114,21 +114,24 @@ Check 'os pesos antigos continuam com o tamanho antigo (o app anterior ainda lê
 $back=[SlimeMind]::Parse($text + "act.futuro=1,2,3`r`n")
 Check 'o que aprendeu do gesto volta, e linha que não conhece é mantida' ($back -and $back.Q[24] -eq 0.5 -and $back.Save() -match '(?m)^act\.futuro=1,2,3')
 
-# valor por situação: dançar é premiado sem janela especial e punido em reunião
+# A reunião limita a disponibilidade da dança, sem alterar o prêmio social.
 $m = [SlimeMind]::new(5)
 $dance = 4
 foreach ($i in 1..6000) {
     $meet = [math]::Floor($i/50) % 2 -eq 1
     Step-Mind $m 10 $false $false $(if ($meet) {'meet'} else {''})
-    if ($m.Decide() -eq 'dance') { $m.Event($(if ($meet) {'interrupt'} else {'pet'}), 4) }
+    if ($m.Decide() -eq 'dance') {
+        if (-not $meet) { $m.FinishEffect($false) }
+        $m.Event($(if ($meet) {'interrupt'} else {'pet'}), 4)
+    }
 }
 $picked = @{ livre=0; reuniao=0 }; $value = @{}
 foreach ($case in 'livre','reuniao') {
     $copy = Enable-TestInstinct ([SlimeMind]::Parse($m.Save())); $copy.Choices[36]=$null; $copy.Choices[37]=$null   # com a rede falsa a dança quase some; aqui só se mede o aprendido por situação
     foreach ($i in 1..600) { Step-Mind $copy 10 $false $false $(if ($case -eq 'reuniao') {'meet'} else {''}); if ($copy.Decide() -eq 'dance') { $picked[$case]++ } }
-    $value[$case] = $copy.Value($dance)
+    $value[$case] = $copy.Observed($dance,$copy.EffectContext).Completion
 }
-Check 'aprende o que funciona em cada situação' ($value.livre - $value.reuniao -gt 0.3 -and $picked.livre -gt 1.5*$picked.reuniao) ('dançar: valor {0:N2}/{1:N2}, escolhas {2}/{3}' -f $value.livre, $value.reuniao, $picked.livre, $picked.reuniao)
+Check 'aprende o que funciona em cada situação' ($value.livre - $value.reuniao -gt 0.3 -and $picked.livre -gt 1.5*$picked.reuniao) ('dançar: conclusão {0:N2}/{1:N2}, escolhas {2}/{3}' -f $value.livre, $value.reuniao, $picked.livre, $picked.reuniao)
 
 # rotina: duas semanas presente 9-12 e 14-18 nos dias úteis, digitando das 9 às 11
 $m = [SlimeMind]::new(6)
@@ -146,6 +149,24 @@ $m.Sleeping = $true; Step-Mind $m 8.8 $false $true ''
 Check 'acorda antes de você chegar' (-not $m.Sleeping -and $m.Waking)
 $m.Sleeping = $true; $m.Waking = $false; Step-Mind $m 8.8 $false $true '' $true
 Check 'no fim de semana continua dormindo' ($m.Sleeping -and -not $m.Waking)
+function Observe-Shift($agent,[bool]$away,[bool]$known=$true) {
+    foreach ($tick in 1..5) { $agent.Sense(60,9,$false,(-not $away),$false,$away,'',$false,$false,$known,$known) }
+    $agent.Sense(0,9.5,$false,$false,$false,$away,'',$false,$false,$known,$known)
+}
+$shift=[SlimeMind]::new(7)
+foreach ($i in 1..6) { Observe-Shift $shift $false }
+Observe-Shift $shift $true
+Check 'feriado isolado não muda o turno' ($shift.Usual(18) -and -not $shift.ChangedSlot(18))
+Observe-Shift $shift $false
+$before=$shift.Seen[18]
+foreach ($i in 1..7) { Observe-Shift $shift $true $false }
+Check 'sensor ausente não produz observações' ($shift.Seen[18] -eq $before -and $shift.Usual(18))
+Observe-Shift $shift $true
+$shift=[SlimeMind]::Parse($shift.Save())
+Observe-Shift $shift $true
+Check 'mudança persistente de turno' ($shift.ChangedSlot(18) -and -not $shift.Usual(18))
+foreach ($i in 1..3) { Observe-Shift $shift $false }
+Check 'retorno ao turno original' ($shift.Usual(18))
 
 # antecipação: depois de reunião vem carinho; depois deixa de vir
 $m = [SlimeMind]::new(8)
@@ -190,6 +211,27 @@ Check 'dispensa explícita só conta uma vez' ($m.ReactToSpeech('a','dismiss') -
 $m.DeliveredSpeech('b',$true,1)
 $m.DeliveredSpeech('c',$false,-1)
 Check 'aviso encerra a janela anterior' (-not $m.ReactToSpeech('b','pet') -and -not $m.ReactToSpeech('c','pet') -and $m.Waiting -lt 0 -and $m.LastJoke -lt 0)
+$social=[SlimeMind]::new(9)
+$gesture=[SlimeMind+Contact]::Gesture
+$invite=[SlimeMind+Contact]::Invitation
+$speech=[SlimeMind+Contact]::Speech
+Check 'gesto entregue uma única vez' ($social.DeliverContact('g',$gesture) -and -not $social.DeliverContact('g',$gesture))
+Check 'reação exige modalidade e ID' (-not $social.ReactToSpeech('g','pet') -and -not $social.ReactToContact('outro',$gesture,'pet') -and $social.ReactToContact('g',$gesture,'pet') -and $social.Talk -eq .5)
+Check 'convite recusado impede insistência' ($social.DeliverContact('i',$invite) -and $social.ReactToContact('i',$invite,'refuse') -and -not $social.MaySpeak() -and -not $social.CanContact($gesture))
+$social.Step(60,9,$false,$false,0)
+$social.DeliveredSpeech('s',$true,-1)
+$social.Step(60,9,$false,$false,0)
+$social.Step(1,9,$false,$false,0)
+Check 'sem resposta não altera preferência' ($social.Talk -eq .5 -and $social.ContactCount($speech,[SlimeMind+Response]::NoResponse) -eq 1 -and -not $social.ReactToSpeech('s','pet'))
+$social=[SlimeMind]::Parse($social.Save())
+Check 'histórico por modalidade persistente' ($social.ContactCount($gesture,[SlimeMind+Response]::Accepted) -eq 1 -and $social.ContactCount($invite,[SlimeMind+Response]::Refused) -eq 1)
+$social.Talk=0
+Check 'propensão zero bloqueia fala' (-not $social.MaySpeak())
+$social.Talk=.5
+foreach ($context in 'meet','video') {
+    $social.Sense(1,10,$false,$false,$false,$false,$context,$false,$false)
+    Check 'contato bloqueado em reunião ou vídeo' (-not $social.MaySpeak() -and -not $social.CanContact($gesture) -and -not $social.CanContact($invite))
+}
 
 $m = [SlimeMind]::new(10)
 $fear = @(foreach ($i in 1..50) { $m.X[6] = 0; $m.Event('startle', 4); $m.X[6] })
@@ -286,6 +328,11 @@ try {
     Send-SlimeMood -20; $q.mood -= 20; $before = $q.mood; Update-SlimeMind
     Check 'humor segue o que slime.ps1 altera' ([math]::Abs($q.mood - $before) -lt 1) "$before -> $($q.mood)"
 
+    # A rodada de movimentos pode ter entregado um gesto. A nova oportunidade
+    # começa com presença observada e sem contato pendente.
+    $mind.EndSpeech()
+    $mind.Sleeping=$false
+    $mind.Sense(1,10,$false,$false,$false,$false,'',$false,$false)
     $mode=''
     $allowed=Test-SlimeSpeech 'a' 0 ([ref]$mode)
     Confirm-SlimeSpeech 'a' $mode -1
@@ -319,7 +366,11 @@ try {
     $q.speechDelivery='uma'
     Confirm-SlimeSpeech $q.speechDelivery 'spontaneous' -1
     Write-SlimeMoment $false
-    $mind.LastAct=3; $mind.LastActT=$mind.T; $momentT=$mind.T-1
+    $mind.Step(1,10,$false,$false,0)
+    [void]$mind.Decide()
+    $chosenAct=$mind.LastAct
+    # A fala da primeira entrega precede o movimento. A reação física tem seu próprio ID.
+    $mindTalk.deliveryDecision=$mind.CurrentDecision.Id
     Send-SlimeEvent 'throw'
     $mind.LastAct=4
     Write-SlimeMoment $false
@@ -330,7 +381,9 @@ try {
     Send-SlimeEvent 'pet'
     Write-SlimeMoment $false
     $savedMoments=[SlimeMoments]::Read((Get-ChildItem $momentFolder -Filter '*.bin')[0].FullName)
-    Check 'recompensa segue o ato original' ($savedMoments[1].Act -eq 3 -and $savedMoments[1].Reward -eq -1)
+    $decision=$savedMoments[0].Decisions[0]
+    Check 'recompensa segue o ato original' ($decision.Act -eq $chosenAct -and $decision.Result -eq -1 -and
+        [double]::IsNaN($savedMoments[1].Reward) -and $savedMoments[1].Act -eq 255)
     Check 'reações persistem separadas' (($savedMoments[0].Flags -band 1) -and ($savedMoments[1].Flags -band 16) -and
         -not ($savedMoments[2].Flags -band 48) -and ($savedMoments[3].Flags -band 1) -and ($savedMoments[4].Flags -band 32))
     # Exercita o caminho real do balão sem abrir o aplicativo.

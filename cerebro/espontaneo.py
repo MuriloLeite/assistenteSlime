@@ -89,6 +89,9 @@ def escrever(estado, anteriores, modelo=modelo):
 
 def pensar(estado, anteriores, modelo=modelo, sorte=random.random):
     """Devolve (fala, passos). Primeiro ele decide; só quando quer falar é que escreve a frase."""
+    fato = str(estado.get('fato') or '').strip().casefold()
+    if fato in ('', 'nada de novo; momento livre') and not (estado.get('em_casa') or estado.get('na_tela')):
+        return '', []
     possiveis = acoes(estado)
     formato = {'type': 'object', 'required': ['vontade', 'passos', 'falar'], 'properties': {
         'vontade': {'type': 'string', 'maxLength': 80},
@@ -103,6 +106,5 @@ def pensar(estado, anteriores, modelo=modelo, sorte=random.random):
             passos = []
     except (TypeError, ValueError, KeyError):
         return '', []
-    # na prática ele dá 0 em momento livre e de 0 a 4 quando há novidade: 1 em 8 contra até 5 em 8
-    quer = type(falar) is int and sorte() * 8 < falar + 1
+    quer = type(falar) is int and 0 < falar <= 10 and sorte() * 10 < falar
     return escrever(estado, anteriores, modelo) if quer else '', passos

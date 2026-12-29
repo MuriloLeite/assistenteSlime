@@ -11,15 +11,31 @@ public static class SlimeEffects {
   // Agenda independente das decisões. Os dois grupos recebem os mesmos
   // horários de digitação, refeições, carinho e troca de contexto.
   public static string Run(int days,int firstSeed) {
+    return Run(days,firstSeed,3100+firstSeed,null,new DateTime(2026,1,5));
+  }
+
+  public static string Run(int days,int firstSeed,int environmentSeed,int? policySeed,DateTime start) {
+    return Run(days,firstSeed,environmentSeed,policySeed,start,6);
+  }
+
+  public static string Run(int days,int firstSeed,int environmentSeed,int? policySeed,DateTime start,int seedCount) {
     var report=new StringBuilder();
-    for(int seed=firstSeed;seed<firstSeed+6;seed++) {
+    for(int i=0;i<seedCount;i++) {
+      int seed=firstSeed+i;
+      // A mente de comparação pode oferecer apenas o construtor original.
       var mind=new SlimeMind(seed);
-      var routine=new SlimeRoutine(new SlimeRefuge(new DateTime(2026,1,1)));
+      if (policySeed.HasValue) {
+        var ctor=typeof(SlimeMind).GetConstructor(System.Reflection.BindingFlags.Instance |
+          System.Reflection.BindingFlags.NonPublic,null,new Type[]{typeof(int),typeof(int?)},null);
+        if (ctor==null) throw new NotSupportedException("Esta base aceita somente a semente original.");
+        mind=(SlimeMind)ctor.Invoke(new object[]{seed,policySeed.Value+i});
+      }
+      var routine=new SlimeRoutine(new SlimeRefuge(start.Date));
       mind.PhysicalHops=true;
       double x=800, high=0, rest=0;
       double[] above=new double[7];
       int interruptions=0, actions=0;
-      var schedule=new Random(3100+seed);
+      var schedule=new Random(environmentSeed+i);
       for(int day=0;day<days;day++) {
         double left=0, fed=0;
         bool active=false,trip=false;
@@ -31,14 +47,16 @@ public static class SlimeEffects {
           }
           if(second==petAt) { mind.Event("pet",8); petAt+=schedule.Next(480,901); }
           bool typing=second<typingEnd;
-          double hour=9+second/3600.0;
+          DateTime now=start.Date.AddDays(day).AddHours(9).AddSeconds(second);
+          double hour=now.TimeOfDay.TotalHours;
           if (second%10800==0) {
             mind.Event("fruit",8);
             double remaining=routine.Eat(mind,day%4,routine.Hunger((second-fed)/60),false);
             fed=second-180*remaining;
           }
           double hunger=routine.Hunger((second-fed)/60.0);
-          mind.Sense(1,hour,day%7>=5,typing,false,false,second%3600<1800 ? "code" : "chat",false,false);
+          bool weekend=now.DayOfWeek==DayOfWeek.Saturday || now.DayOfWeek==DayOfWeek.Sunday;
+          mind.Sense(1,hour,weekend,typing,false,false,second%3600<1800 ? "code" : "chat",false,false);
           mind.Step(1,hour,false,false,hunger/100);
           if(active && typing) {
             mind.Event("interrupt",8); Finish(mind,true); routine.Cancel();

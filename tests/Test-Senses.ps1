@@ -77,7 +77,11 @@ try {
     $old = $now.AddDays(-200); Remove-Item (Join-Path $dir '*')
     foreach ($i in 0..59) { $k = [SlimeMoment]::new(); $k.Time = $old.AddSeconds(10*$i); $k.State = $v; if ($i % 20 -eq 7) { $k.Reward = 1 }; [SlimeMoments]::Append($dir, $k) }
     [SlimeMoments]::Thin($dir, $now)
-    $left = [SlimeMoments]::Read((Get-ChildItem $dir)[0].FullName)
+    $path=(Get-ChildItem $dir -Filter '*.bin').FullName
+    $left = [SlimeMoments]::Read($path)
+    Check 'resumo verificável' ([SlimeMoments]::CheckedSummary($path,$left) -eq [SlimeMoments]::Summary($left))
+    [IO.File]::WriteAllText([IO.Path]::ChangeExtension($path,'.sum'),'inválido')
+    Check 'resumo adulterado é ignorado' (-not [SlimeMoments]::CheckedSummary($path,$left))
     Check 'limpeza reduz o antigo e guarda as recompensas' ($left.Length -lt 20 -and @($left | Where-Object { -not [double]::IsNaN($_.Reward) }).Count -eq 3) "$($left.Length)"
     $size = (Get-ChildItem $dir)[0].Length; [SlimeMoments]::Thin($dir, $now)
     Check 'limpar de novo não encolhe mais' ((Get-ChildItem $dir)[0].Length -eq $size)

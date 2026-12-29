@@ -6,7 +6,8 @@ using System.Text;
 // A escolha consulta medidas, nunca interpreta o texto do relato.
 public sealed class SlimeStories {
     public enum Kind { Trip, Meal, Study }
-    const int Limit=24;
+    const int Visible=24, Limit=512, MarkLimit=64;
+    public bool UseSummaries=true;
     static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
     static readonly string[] Titles={"Exploração","Refeição","Investigação"};
     sealed class Entry {
@@ -23,13 +24,12 @@ public sealed class SlimeStories {
         public string Recall;
     }
     internal void Observe(Kind kind,DateTime time,string text,int option,int context,double gain,double cost,string change) {
-        Add(kind,time,text);
+        Add(kind,time,text,0,change);
         Entry e=entries[entries.Count-1];
         e.Option=option;
         e.Context=context;
         e.Gain=gain;
         e.Cost=cost;
-        e.Change=change;
     }
     internal string PreviousTrips(int option,int context,DateTime since,bool effort,out double first,out double second) {
         first=second=0;
@@ -110,15 +110,44 @@ public sealed class SlimeStories {
     }
     readonly List<Entry> entries=new List<Entry>();
     public int Count { get { return entries.Count; } }
-    internal void Add(Kind kind, DateTime time, string text, int goal=0, string change="") {
-        int count=0, oldest=-1;
-        for (int i=0;i<entries.Count;i++) {
-            if (entries[i].Type!=kind) continue;
-            if (oldest<0) oldest=i;
-            count++;
+    public int MarkCount { get { return entries.FindAll(e=>!String.IsNullOrEmpty(e.Change)).Count; } }
+    void LimitMarks() {
+        int seen=0;
+        for (int i=entries.Count-1;i>=0;i--) {
+            if (String.IsNullOrEmpty(entries[i].Change)) continue;
+            if (++seen>MarkLimit) entries[i].Change=null;
         }
-        if (count==Limit) entries.RemoveAt(oldest);
+    }
+    public sealed class Summary {
+        public int Samples, Days, Exceptions, Neutral;
+        public DateTime First, Last;
+        public double Gain, Cost;
+    }
+    // Reconstituído das fontes retidas, inclusive depois de Forget ou de uma recarga parcial.
+    public Summary Summarize(Kind kind,int option,int context) {
+        if (!UseSummaries) return null;
+        var result=new Summary();
+        var days=new HashSet<DateTime>();
+        foreach (Entry e in entries) {
+            if (e.Type!=kind || e.Option!=option || e.Context!=context || e.Option<0) continue;
+            if (result.Samples++==0) result.First=e.Time;
+            result.Last=e.Time;
+            days.Add(e.Time.Date);
+            result.Gain+=e.Gain;
+            result.Cost+=e.Cost;
+            if (e.Gain==e.Cost) result.Neutral++;
+            if (e.Gain<e.Cost) result.Exceptions++;
+        }
+        result.Days=days.Count;
+        if (result.Days<2) return null;
+        result.Gain/=result.Samples;
+        result.Cost/=result.Samples;
+        return result;
+    }
+    internal void Add(Kind kind, DateTime time, string text, int goal=0, string change="") {
+        if (entries.Count==Limit) entries.RemoveAt(0);
         entries.Add(new Entry { Type=kind, Time=time, Text=text, Goal=goal, Change=change });
+        if (!String.IsNullOrEmpty(change)) LimitMarks();
     }
     internal void Forget(bool sleep) {
         entries.RemoveAll(e=>sleep ? e.Goal==1 : e.Goal!=1);
@@ -132,11 +161,13 @@ public sealed class SlimeStories {
     }
     public string Report(string filter, SlimeRefuge home) {
         var lines=new List<string>();
+        int[] shown=new int[3];
         int rest=0;
         bool sleep=filter=="" || filter=="Sleep";
         for (int i=entries.Count-1;i>=0;i--) {
             Entry e=entries[i];
             if (filter!="" && filter!=e.Type.ToString()) continue;
+            if (shown[(int)e.Type]++>=Visible) continue;
             while (sleep && rest<home.MemoryCount && home.MemoryTime(rest)>e.Time)
                 lines.Add(home.MemoryTitle(rest)+"\n"+home.MemoryText(rest++));
             lines.Add(Titles[(int)e.Type]+"   ·   "+e.Time.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss",Inv)+"\n"+e.Text);
@@ -165,13 +196,13 @@ public sealed class SlimeStories {
         string[] rows=data.Split('|');
         if (rows[0]!="1") return;
         DateTime previous=DateTime.MinValue;
-        for (int i=Math.Max(1,rows.Length-3*Limit);i<rows.Length;i++) {
+        for (int i=Math.Max(1,rows.Length-Limit);i<rows.Length;i++) {
             string[] fields=rows[i].Split(',');
             int kind,goal;
             long ticks;
             if ((fields.Length!=4 && fields.Length!=5 && fields.Length!=9) || !int.TryParse(fields[0],out kind) || kind<0 || kind>2 ||
                 !long.TryParse(fields[1],out ticks) || ticks<previous.Ticks || ticks>now.Ticks ||
-                !int.TryParse(fields[2],out goal) || goal<0 || goal>5 ||
+                !int.TryParse(fields[2],out goal) || goal<0 || goal>100000005 || goal==6 ||
                 (kind==2)!=(goal>0) || fields[3].Length>4096) continue;
             try {
                 string value=new UTF8Encoding(false,true).GetString(Convert.FromBase64String(fields[3]));

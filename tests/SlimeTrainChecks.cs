@@ -129,7 +129,78 @@ public static class SlimeTrainChecks {
     Check("limite de tempo sem trocar a rede", report.TimedOut && Snapshot(a) == before);
   }
 
+  public static void CheckDecisionInputs(SlimeMoment first, SlimeMoment second) {
+    var a=first.Decisions[0];
+    var b=second.Decisions[0];
+    if (a.Act >= 24 || a.Act != b.Act || !(a.Result > 0 && b.Result < 0))
+      throw new Exception("Esperava o mesmo ato com dois retornos opostos.");
+    if (first.State[41] != second.State[41])
+      throw new Exception("Recompensa futura na entrada 41: " + first.State[41] + " / " + second.State[41]);
+    for (int i=0; i<SlimeSenses.SIZE; i++)
+      if (first.State[i] != second.State[i])
+        throw new Exception("Entrada " + i + " mudou com o futuro: " + first.State[i] + " / " + second.State[i]);
+  }
+
+  public static void DecisionLinks() {
+    var m=new SlimeMind(12);
+    m.TrackDecisions=true;
+    m.Step(1,10,false,false,0);
+    var utc=DateTime.UtcNow;
+    m.RememberInput(utc,2,new double[48]);
+    m.Decide();
+    var first=m.CurrentDecision;
+    m.FinishEffectFor(first.Id,false);
+    m.Step(1,10,false,false,0);
+    Check("reação tardia com ID e uma única vez",m.RewardFor(first.Id,.6) && !m.RewardFor(first.Id,1));
+    m.SetMovement(12,"teste",2,10);
+    m.PlayMovement(12);
+    var second=m.CurrentDecision;
+    m.FinishEffectFor(first.Id,true);
+    Check("dois atos entre amostras",second.InputIndex==first.InputIndex && second.Id!=first.Id &&
+        !m.RewardFor(first.Id,-1) && m.ObservingEffect && m.RewardFor(second.Id,1));
+    m.SetMovement(12,"outro",2,11);
+    Check("substituição invalida movimento",m.CurrentDecision==null && !m.RewardFor(second.Id,1));
+    m.PlayMovement(12);
+    var suspended=m.CurrentDecision;
+    m.Step(61,10,false,false,0);
+    Check("suspensão fecha crédito",!m.RewardFor(suspended.Id,1) && suspended.Status=="unknown");
+    m.RememberInput(utc.Date.AddTicks(-1),1,new double[48]);
+    m.RequireDispatch=true;
+    m.PlayMovement(12);
+    var blocked=m.CurrentDecision;
+    Check("virada do dia sem entrada",blocked.InputIndex==-1 && double.IsNaN(blocked.Forecast));
+    m.DispatchDecision(blocked.Id,false);
+    Check("ato bloqueado não recebe crédito",!m.RewardFor(blocked.Id,1));
+  }
+
   public static void Run() {
+    DecisionLinks();
+    var records=Day(10,3);
+    var window=new SlimeTrainer.Window {Day=records,Start=0,Count=3,End=3};
+    var predicted=new double[SlimeNet.Outputs];
+    var gradient=new double[SlimeNet.Outputs];
+    records[0].FromFile=true;
+    SlimeNet.Batch.Loss(window,0,predicted,gradient);
+    Check("legado conserva contexto sem ensinar retorno",gradient[records[0].Act]==0 && gradient[SlimeNet.Next+records[1].Situation]!=0);
+    records[0].Index=0;
+    records[0].Flags=SlimeMoment.Linked;
+    var d=new SlimeMind.Decision {InputUtc=records[0].Time, InputIndex=0, SelectedUtc=records[0].Time.AddSeconds(1),
+       EndUtc=records[0].Time.AddSeconds(2), Started=true, Status="completed", Id=1, Act=2, Result=.5, Credited=true};
+    records[0].Link(d);
+    records[0].Link(d);
+    records[1].State[41]=1;
+    SlimeNet.Batch.Loss(window,0,predicted,gradient);
+    SlimeMoment source;
+    Check("um crédito na entrada inicial",gradient[2]==-1 && SlimeMoment.Transition(records[0],records[1],out source) &&
+          source.State[41]==records[0].State[41] && source.Act==2 && source.Reward==.5);
+    records[1].Flags|=2;
+    Check("modelo recusa intervalo suspenso",!SlimeMoment.Transition(records[0],records[1],out source));
+    records[1].Flags=0;
+    d=d.Copy(); d.Id=2; d.Act=3; d.Result=-1;
+    records[0].Link(d);
+    SlimeNet.Batch.Loss(window,0,predicted,gradient);
+    Check("dois créditos sem inventar uma transição",gradient[2]==-1 && gradient[3]==2 &&
+          !SlimeMoment.Transition(records[0],records[1],out source));
     Boundaries();
     SlimeNet.CheckGradient(new SlimeTrainer.Window {Day=Day(9,33), Count=32, End=33});
     Learn();

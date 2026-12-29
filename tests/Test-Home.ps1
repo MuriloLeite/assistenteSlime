@@ -1,5 +1,5 @@
 ﻿# Casa do Slime: relato, luz, clima, colheita e desenho, sem abrir janela. -Folha salva os quadros em PNG.
-param([string]$Folha)
+param([string]$Folha,[switch]$Phase0=$true)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path "$root/slime-workshop.cs")) { $root=$PSScriptRoot }
@@ -21,7 +21,17 @@ function New-Work([string]$plots='0,0,0',[string]$stock='0,0,0',[int]$turn=0,[in
     $q.workshop=[SlimeWorkshop]::Load("1,5,1,179,$turn,$lab,0,0,-1,0,$plots,$stock",5)
 }
 $q=@{ form=0; hue=0; hunger=0; fedAt=[datetime]::Now; fruitMemory=[int[]]::new(14); reducedMotion=$false; amb=''; dormindo=$false }
-function Step($clock,[int]$n=1) { foreach ($i in 1..$n) { Update-SlimeHome $clock } }
+function Step($clock,[int]$n=1) {
+    # O calendário de cada cena é fixo e o relógio ativo avança 100 ms por passo.
+    if ($null -eq $homeView.synthetic -or $homeView.synthetic.Date -ne $clock.Date -or $homeView.synthetic.Hour -ne $clock.Hour) {
+        $homeView.synthetic=$clock
+        $homeView.stamp=[long]($clock.Ticks/10000)
+    }
+    foreach ($i in 1..$n) {
+        $homeView.synthetic=$homeView.synthetic.AddMilliseconds(100)
+        Update-SlimeHome $homeView.synthetic
+    }
+}
 $noon=[datetime]'2026-12-28T14:05:00'
 
 Check 'sem casa aberta, não há relato' ((Get-SlimeHomeReport) -eq '')
@@ -156,6 +166,53 @@ Show-SlimeHome; $homeView.timer.Stop(); $homeView.free=$null; $homeView.freeUnti
 $q.world=@{ homeTaste=''; builds=''; quarto='' }; $q.sleepy=0
 Check 'fome e sono vencem a brincadeira' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=90; stock=2; due=$false; sleepy=0; free='brincar' }).what -eq 'comer' -and (Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=80; free='brincar' }).what -eq 'dormir')
 Check 'com chuva ele ainda brinca' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=0; rain=$true; free='brincar' }).what -eq 'brincar')
+if ($Phase0) {
+    New-Work
+    $q.workshop.Enabled=$false
+    $q.sleepy=80
+    $q.hunger=0
+    $q.world.homeTaste='brincar:0.5'
+    Show-SlimeHome
+    $homeView.timer.Stop()
+    $homeView.free='brincar'
+    $homeView.freeUntil=$noon.AddSeconds(90)
+    $homeView.stamp=[long]($noon.Ticks/10000)
+    foreach ($seconds in 0,45,90) {
+        if ($seconds -eq 0) { Invoke-SlimeHomeStep $homeView $noon }
+        else { Step $noon 450 }
+        Check "dormiu aos $seconds s" ($homeView.what -eq 'dormir')
+    }
+    $taste=Read-SlimeHomeTaste $q.world.homeTaste
+    Close-SlimeHome
+    Check "gosto por lazer nunca iniciado permaneceu em 0,5 (obtido $($taste.brincar))" ($taste.brincar -eq .5)
+    $q.sleepy=0
+    New-Work '4,0,0'
+    Show-SlimeHome
+    $homeView.timer.Stop()
+    $homeView.free='brincar'
+    $homeView.freeUntil=$noon.AddSeconds(90)
+    Step $noon 900
+    Check 'trabalho ocupa a janela sem alterar o gosto' ($homeView.what -eq 'trabalhar' -and
+        $homeView.stationMs -ge 2500 -and (Read-SlimeHomeTaste $q.world.homeTaste).brincar -eq .5)
+    Close-SlimeHome
+    $visit=@{spot='porta';asked=$false}
+    Start-SlimeHomeLeisure $visit 'computador'
+    $visit.visit.ticks=50
+    Complete-SlimeHomeLeisure $visit
+    Check 'sem consulta não altera o gosto por computador' (-not (Read-SlimeHomeTaste $q.world.homeTaste).ContainsKey('computador'))
+    Start-SlimeHomeLeisure $visit 'brincar'
+    $visit.visit.ticks=40; $visit.visit.tried=$true; $visit.surprised=$true
+    $previous=$q.world.homeTaste
+    Complete-SlimeHomeLeisure $visit
+    Check 'surpresa visual sozinha não confirma descoberta' ((Read-SlimeHomeTaste $q.world.homeTaste).brincar -eq .44)
+    $q.world.homeTaste=$previous
+    Start-SlimeHomeLeisure $visit 'brincar'
+    $visit.visit.ticks=40; $visit.visit.tried=$true; $visit.visit.discovered=$true
+    Complete-SlimeHomeLeisure $visit
+    Complete-SlimeHomeLeisure $visit
+    Check 'experimento efetivo recebe crédito uma vez' ((Read-SlimeHomeTaste $q.world.homeTaste).brincar -eq .6)
+    $q.sleepy=0
+}
 foreach ($still in $false,$true) {
     $q.reducedMotion=$still; $q.quarto=$null; $q.world.quarto=''; New-Work '0,0,0'; $q.workshop.Enabled=$false; $q.hunger=0
     Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='brincar'; $homeView.freeUntil=[datetime]::MaxValue
@@ -163,7 +220,15 @@ foreach ($still in $false,$true) {
     Check "brinca à mesa e aprende (movimento reduzido: $still)" ($homeView.spot -eq 'mesa' -and (Get-SlimeQuarto).Tries -ge 2 -and $q.world.quarto)
 }
 $q.reducedMotion=$false
-$view=@{ play=0 }; foreach ($i in 1..8000) { Step-SlimeQuarto $view }
+$q.quarto=$null
+$q.world.quarto=''
+$room=Get-SlimeQuarto
+$homeLog.discovery=''
+foreach ($i in 1..8) {
+    $view=@{ playMs=3000; toy=2; verb=0 }
+    Step-SlimeQuarto $view
+    if ($i -lt 8) { Check 'relato aguarda confirmação' (-not $homeLog.discovery) }
+}
 Check 'o relato tem a descoberta' ((Get-SlimeHomeReport) -match 'descobri: ')
 $q.worldUI=@{}; $null=New-SlimeHomePanel $q.worldUI
 Check 'a aba mostra o último experimento' ($q.worldUI.fridge.Text -match 'Achei que ')

@@ -4,6 +4,88 @@ using System.Collections.Generic;
 
 // O ambiente afeta a recuperação. A escolha só consulta experiências anteriores.
 public sealed class SlimeRefuge {
+    // A evidência da dupla pertence a uma geração. Uma sugestão herdada
+    // pode ser testada, mas não equivale a duas escolhas independentes.
+    internal sealed class PairEvidence {
+        internal int Generation, Choice=-1, Matches;
+        internal readonly double[] Gain, Count;
+        internal PairEvidence(int options) {
+            Gain=new double[options];
+            Count=new double[options];
+        }
+        internal void Start(int generation) {
+            if (Generation==generation) return;
+            Generation=generation;
+            Choice=-1;
+            Matches=0;
+            Array.Clear(Count,0,Count.Length);
+            Array.Clear(Gain,0,Gain.Length);
+        }
+        internal int Shared { get { return Matches>=2 ? Choice : -1; } }
+        internal void Observe(int twin,double result,int parent,bool independent) {
+            if (Generation<=0 || twin<0 || twin>=Count.Length) return;
+            Count[twin]++;
+            Gain[twin]+=(result-Gain[twin])/Count[twin];
+            if (independent) Confirm(twin,result,parent);
+        }
+        internal void Confirm(int twin,double result,int parent) {
+            if (parent!=twin || result<=0) {
+                Choice=-1;
+                Matches=0;
+                return;
+            }
+            Matches=Choice==twin ? Math.Min(2,Matches+1) : 1;
+            Choice=twin;
+        }
+        internal string Save() {
+            var data=new List<string> { Generation.ToString(Invariant), Choice.ToString(Invariant), Matches.ToString(Invariant) };
+            for (int i=0;i<Count.Length;i++) {
+                data.Add(Count[i].ToString(Invariant));
+                data.Add(Gain[i].ToString("R",Invariant));
+            }
+            return string.Join(";",data.ToArray());
+        }
+        internal void Load(string row,int generation) {
+            string[] fields=row.Split(';');
+            if (fields.Length!=3+Count.Length*2) return;
+            int gen,choice,matches;
+            if (!int.TryParse(fields[0],out gen) || gen!=generation || gen<1 ||
+                !int.TryParse(fields[1],out choice) || choice< -1 || choice>=Count.Length ||
+                !int.TryParse(fields[2],out matches) || matches<0 || matches>2 || (choice<0)!=(matches==0)) return;
+            var counts=new double[Count.Length];
+            var gains=new double[Gain.Length];
+            for (int i=0;i<Count.Length;i++) {
+                if (!double.TryParse(fields[3+2*i],NumberStyles.Float,Invariant,out counts[i]) ||
+                    !(counts[i]>=0 && counts[i]<=10000000) || counts[i]!=Math.Floor(counts[i]) ||
+                    !double.TryParse(fields[4+2*i],NumberStyles.Float,Invariant,out gains[i]) ||
+                    !(gains[i]>=-1 && gains[i]<=1) || (counts[i]==0 && gains[i]!=0)) return;
+            }
+            if (choice>=0 && counts[choice]<matches) return;
+            Generation=gen;
+            Choice=choice;
+            Matches=matches;
+            Array.Copy(counts,Count,Count.Length);
+            Array.Copy(gains,Gain,Gain.Length);
+        }
+    }
+    public bool UseFamilyCommunication=true;
+    readonly PairEvidence sleepPair=new PairEvidence(3);
+    int twinChoice=-1;
+    public int SharedTraditionSite { get { return sleepPair.Shared; } }
+    public int TwinVisits(int site) { return (int)sleepPair.Count[site]; }
+    public int ChooseTwinBed() {
+        if (generation==0 || sleeping==null || Goals.Paused) return -1;
+        if (twinChoice>=0 || napTime>0) return TwinBed;
+        int site=0;
+        double best=double.MinValue;
+        for (int i=0;i<3;i++) {
+            double score=sleepPair.Count[i]>0 ? sleepPair.Gain[i] : RateAt(i)-1;
+            if (score>best) { site=i; best=score; }
+        }
+        twinChoice=site;
+        practicing=true;
+        return site;
+    }
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     internal static readonly string[] Names = { "Alcova", "Jardim", "Janela" };
     public SlimeGoals Goals { get; private set; }
@@ -164,6 +246,7 @@ public sealed class SlimeRefuge {
     Habit habit;
     int generation, parentGeneration, retiredAt, retiredSite=-1, previousOrigin;
     internal int ChildGeneration { get { return generation; } }
+    internal int ParentGeneration { get { return parentGeneration; } }
     double retiredRate;
     bool Testing { get { return habit!=null && habit.Origin==generation && generation>0; } }
     double napTime, napRecovery;
@@ -171,9 +254,12 @@ public sealed class SlimeRefuge {
     public int TraditionSite { get { return habit==null || Testing ? -1 : habit.Site; } }
     public int SharedTests { get { return habit==null ? 0 : habit.Tests; } }
     public int Confirmations { get { return habit==null ? 0 : habit.Successes; } }
-    public int InheritedSite { get { return generation>0 ? TraditionSite : -1; } }
+    public int InheritedSite { get { return generation>0 && UseFamilyCommunication ? TraditionSite : -1; } }
     public int ConfirmedByTwin { get; private set; }
-    public int TwinBed { get { return practicing && sleeping!=null && habit!=null ? habit.Site : -1; } }
+    public int TwinBed {
+        get { return !practicing || sleeping==null ? -1 : twinChoice>=0 ? twinChoice :
+            UseFamilyCommunication && habit!=null ? habit.Site : -1; }
+    }
     public string Tradition {
         get {
             if (habit==null) return retiredSite<0 ? "Ainda estou descobrindo onde vale a pena dormir." :
@@ -187,7 +273,8 @@ public sealed class SlimeRefuge {
                 " deram uma recuperação média de " + Rate(habit.Mean) + ".";
             if (retiredSite>=0 && habit.First>retiredAt) source+=" Antes, a geração " + previousOrigin +
                 " dormia " + Place(retiredSite) + ". A última recuperação ali foi " + Rate(retiredRate) + ".";
-            if (generation>0) source+=" Passei o costume ao gêmeo da geração " + generation + ".";
+            if (generation>0 && UseFamilyCommunication) source+=" Passei o costume ao gêmeo da geração " + generation + ".";
+            if (SharedTraditionSite==habit.Site) source+=" Os dois escolheram esse canto de forma independente em duas ocasiões.";
             if (habit.Tests>0) source+=" Na família, o costume funcionou em " + habit.Successes +
                 " de " + habit.Tests + " cochilos do gêmeo. Última recuperação " + Rate(habit.LastRate) + ".";
             return source;
@@ -210,11 +297,13 @@ public sealed class SlimeRefuge {
     void LearnHabit(int parent) {
         if (habit!=null || LastSite<0 || count[0]==0 || count[1]==0 || count[2]==0) return;
         int n=0, first=0;
+        Rest latest=memories[memories.Count-1];
         double sum=0;
         for (int i=memories.Count-1; i>=0; i--) {
             Rest r=memories[i];
             if (r.Id<=retiredAt) break;
             if (r.Site!=LastSite) continue;
+            if (r.Pillow!=latest.Pillow || r.Lamp!=latest.Lamp) break;
             if (r.Changed || r.Lamp==r.Site || r.Recovery<1.10 || r.Goal==Goal.Other) return;
             sum+=r.Recovery;
             first=r.Id;
@@ -227,6 +316,8 @@ public sealed class SlimeRefuge {
     }
     public void SplitFamily(int child) {
         if (child<1 || child==generation) return;
+        sleepPair.Start(child);
+        twinChoice=-1;
         ConfirmedByTwin=-1;
         if (Testing) habit=null;
         practicing=false;
@@ -239,13 +330,14 @@ public sealed class SlimeRefuge {
         if (Testing) {
             if (habit.Successes<3) habit=null;
             else {
-                expected[habit.Site]=habit.Mean;
+                if (UseFamilyCommunication) expected[habit.Site]=habit.Mean;
                 Reason="O gêmeo da geração " + generation + " me ensinou a descansar " +
                     Place(habit.Site) + ". A recuperação média foi " + Rate(habit.Mean) + ".";
             }
         }
         if (generation>0) parentGeneration=generation;
         generation=0;
+        twinChoice=-1;
         practicing=false;
     }
     // Só conta o tempo em que o gêmeo já chegou ao canto e está dormindo.
@@ -256,11 +348,18 @@ public sealed class SlimeRefuge {
             practicing=false;
             return;
         }
+        if (sleeping.Changed || Goals.Paused) { practicing=false; return; }
         napTime+=seconds;
-        napRecovery+=seconds*RateAt(habit.Site);
+        int site=TwinBed;
+        if (site<0) { practicing=false; return; }
+        napRecovery+=seconds*RateAt(site);
     }
     void UpdateHabit(Rest rest) {
-        if (habit!=null && practicing && napTime>=30 && (!Testing || habit.Tests<3)) {
+        if (practicing && napTime>=30 && twinChoice>=0 && !rest.Changed && !Goals.Paused) {
+            sleepPair.Observe(twinChoice,napRecovery/napTime-1,rest.Site,
+                rest.Goal!=Goal.Other && rest.Recovery>1 && sleepRevision==Goals.Revision);
+        }
+        if (habit!=null && practicing && napTime>=30 && (twinChoice<0 || twinChoice==habit.Site) && (!Testing || habit.Tests<3)) {
             double rate=napRecovery/napTime;
             habit.Tests++;
             habit.LastRate=rate;
@@ -278,11 +377,19 @@ public sealed class SlimeRefuge {
             }
         }
         practicing=false;
+        twinChoice=-1;
         if (habit!=null && !Testing && rest.Site==habit.Site && rest.Recovery<1.05) Retire(rest.Recovery);
+        if (habit!=null && !Testing && rest.Site==habit.Site && !rest.Changed && rest.Goal!=Goal.Other) {
+            double alternative=0;
+            for (int i=0;i<3;i++) if (i!=rest.Site) alternative=Math.Max(alternative,expected[i]);
+            if (rest.Recovery<alternative && expected[rest.Site]<alternative) Retire(rest.Recovery);
+        }
         if (generation==0) LearnHabit(parentGeneration);
     }
     public void ForgetSleep() {
         Goals.Clear(true);
+        sleepPair.Start(0);
+        twinChoice=-1;
         ConfirmedByTwin=-1;
         habit=null;
         retiredAt=0;
@@ -302,6 +409,15 @@ public sealed class SlimeRefuge {
     public double Growth { get; private set; }
     public int LastSite { get; private set; }
     public double LastRecovery { get; private set; }
+    public double LastSleepBenefit {
+        get {
+            if (memories.Count==0) return double.NaN;
+            Rest rest=memories[memories.Count-1];
+            if (rest.Changed) return double.NaN;
+            double ordinary=rest.Pressure*Math.Exp(-rest.Seconds/1500);
+            return 1.2*(ordinary*ordinary-rest.After*rest.After);
+        }
+    }
     public string Reason { get; private set; }
     public int Current { get { return current; } }
     public int Episodes { get { return episodes; } }
@@ -437,7 +553,8 @@ public sealed class SlimeRefuge {
             return;
         }
         current = site;
-        practicing=generation>0 && habit!=null && (!Testing || habit.Tests<3);
+        twinChoice=-1;
+        practicing=UseFamilyCommunication && generation>0 && habit!=null && (!Testing || habit.Tests<3);
         napTime=napRecovery=0;
         sleeping=Snapshot(site);
         chosen=-1;
@@ -497,10 +614,11 @@ public sealed class SlimeRefuge {
         if (habit==null && retiredSite<0 && generation==0 && parentGeneration==0) return home;
         return home+"~"+parentGeneration.ToString(Invariant)+"~"+generation.ToString(Invariant)+"~"+
             retiredAt.ToString(Invariant)+"~"+retiredSite.ToString(Invariant)+"~"+(habit==null ? "" : habit.Save())+
-            "~"+previousOrigin.ToString(Invariant)+"~"+retiredRate.ToString("R",Invariant);
+            "~"+previousOrigin.ToString(Invariant)+"~"+retiredRate.ToString("R",Invariant)+
+            (sleepPair.Generation>0 ? "~"+sleepPair.Save() : "");
     }
     void RestoreFamily(string[] parts) {
-        if (parts.Length!=8) return;
+        if (parts.Length!=8 && parts.Length!=9) return;
         int parent, child, end, site;
         if (!int.TryParse(parts[1],out parent) || !int.TryParse(parts[2],out child) ||
             !int.TryParse(parts[3],out end) || !int.TryParse(parts[4],out site) ||
@@ -514,6 +632,7 @@ public sealed class SlimeRefuge {
         retiredRate=rate;
         parentGeneration=parent;
         generation=child;
+        if (parts.Length==9) sleepPair.Load(parts[8],child>0 ? child : parent);
         retiredAt=end;
         retiredSite=site;
         if (parts[5].Length==0) return;

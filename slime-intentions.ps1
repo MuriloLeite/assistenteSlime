@@ -2,6 +2,12 @@
 
 
 function Add-SlimeIntention($item,$message) {
+    $item.modality=switch ($item.quer) {
+        'convidar' { 'invitation' }
+        'gesto' { 'gesture' }
+        'comentar' { 'speech' }
+        default { 'control' }
+    }
     if ($item.origin -eq 'vigia') {
         if ($message.ate) { $item.until=[DateTimeOffset]::FromUnixTimeSeconds([long]$message.ate).LocalDateTime }
         $item.event=$message.evento
@@ -66,9 +72,16 @@ function Get-SlimeIntention([datetime]$now) {
             continue
         }
         if ($i.quer -ne 'responder' -and ($q.dormindo -or $q.st -eq 'focus' -or
-            $q.quiet -or $q.ctx -eq 'meet' -or $q.thinking -or $q.actionWindow)) {
+            $q.quiet -or $q.ctx -in 'meet','video' -or $q.thinking -or $q.actionWindow)) {
             if ($i.held -ne 'estava em silêncio ou foco') {
                 $i.held='estava em silêncio ou foco'
+                Write-SlimeThought $i 'segurada' $i.held
+            }
+            continue
+        }
+        if ($mind -and $i.modality -in 'speech','invitation' -and -not $mind.MaySpeak()) {
+            if ($i.held -ne 'contato indisponível') {
+                $i.held='contato indisponível'
                 Write-SlimeThought $i 'segurada' $i.held
             }
             continue
@@ -92,6 +105,7 @@ function Get-SlimeWatchGroup($first) {
 }
 
 function Complete-SlimeIntention($i,[datetime]$now,[string]$reason='') {
+    if ($i.modality -ne 'control' -and -not $i.delivery) { return }
     $brain.intentions.Remove($i)
     if ($life -and $i.replyAt -and $i.replyAt -eq $brain.asked -and -not $q.thinking -and -not $reason) {
         $life.Delivered()

@@ -82,8 +82,7 @@ public sealed class SlimeLineage {
 
   internal void Observe(SlimeMoment moment) {
     if (!ready || moment.Time < Started || moment.Situation >= 12) return;
-    if (last != null && ((moment.Flags & 2) != 0 || moment.Time <= last.Time ||
-                        (moment.Time-last.Time).TotalSeconds > 60)) ResetPredictions();
+    if (last != null && !last.Consecutive(moment)) ResetPredictions();
     if (last != null) {
       pair.Day[0]=last;
       pair.Day[1]=moment;

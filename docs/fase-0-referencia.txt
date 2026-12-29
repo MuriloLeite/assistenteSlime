@@ -1,0 +1,169 @@
+main 8f98c5185cfdb8fa831e402d9380afd1d2bb0fd9 | dados sintéticos, comandos da seção 6
+Windows PowerShell 5.1, um processo por teste, -NoProfile -STA
+Effects: indivíduo 1..6, agenda 3101..3106, 30 dias.
+Lives: perfis i=0..4, mente 57+i, agenda 173+i, rede 91+i, mundo 200+i, treino dia+1, 60 dias.
+Primeira tentativa no sandbox: AuthorizationManager bloqueou os seis scripts antes da execução.
+Execução autorizada, duração em ms incluindo inicialização e compilação:
+Controlador PowerShell 7.6.9, processos de teste Windows PowerShell 5.1.26100.10248
+  ok   32 momentos, corte por suspensão e intervalo de 61 s
+  ok   sem alvo atravessando a suspensão
+  ok   resposta em 60 s
+  ok   70 s sem alvo
+  ok   arremesso ou susto
+  ok   comando substitui fala anterior
+  ok   só a fala mais recente recebe a reação
+  ok   sete dias protegidos
+  ok   lote de 16 com 8 antigos
+  ok   metade antiga nos dois lotes
+  ok   gradiente por porta e cabeça: 1,49971998403397E-05
+  ok   treino determinístico
+  ok   perda 64,2528688739245 -> 48,8367821815416
+  ok   interrupção sem publicar pesos
+  ok   limite de tempo sem trocar a rede
+  ok   24 h a cada 10 s: 0,3600553 s
+Trabalho de treino: tudo certo.
+Train exit=0 ms=2603
+  ok   tecla recente conta como digitando
+  ok   parou há mais de 10 s: não está digitando
+  ok   parte digitando nos últimos 60 s 0.0166666666666667
+  ok   depois de 60 s a parte zera
+  ok   conta trocas de janela 4
+  ok   trocas antigas saem da conta 0
+  ok   estado tem 48 valores entre -1 e 1
+  ok   três dias suspenso não estoura o estado
+  ok   NaN e infinito viram número válido
+  ok   observação desligada vira 0
+  ok   reunião marca só a posição 18 0000100
+  ok   cada situação sai na prioridade certa
+  ok   um momento ocupa 64 bytes
+  ok   gravar e ler devolve o mesmo
+  ok   sem recompensa continua sem recompensa
+  ok   arquivo com sobra lê os registros inteiros
+  ok   gravação seguinte alinha
+  ok   arquivo que não existe lê vazio
+  ok   limpeza reduz o antigo e guarda as recompensas 13
+  ok   limpar de novo não encolhe mais
+Sentidos: tudo certo.
+Senses exit=0 ms=987
+  ok   sem casa aberta, não há relato
+  ok   nada aconteceu, relato vazio
+  ok   chegou ao canteiro e trabalhou
+  ok   colheu e está com a fruta na mão
+  ok   leva a colheita à despensa
+  ok   a fruta entra na despensa
+  ok   comeu o que colheu
+  ok   relato vale depois de fechar a casa
+  ok   abrir de novo começa outro relato
+  ok   começar uma experiência ainda não é resultado
+  ok   apagar as memórias apaga o relato
+  ok   na chuva ele não rega: fica na cadeira
+  ok   a chuva rega por ele
+  ok   na chuva ele ainda colhe
+  ok   despensa cheia: não finge colher, vai a outro canteiro
+  ok   despensa cheia não trava a oficina
+  ok   o que acabou de fazer perde a graça
+  ok   o que rendeu ele escolhe mais
+  ok   o gosto vai e volta como texto
+  ok   escolhendo o computador, vai até ele
+  ok   fome ainda vence a escolha
+  ok   no computador ele pesquisa uma vez por visita
+  ok   em silêncio, foco ou reunião nada sai
+  ok   o que ele descobre aparece na casa
+  ok   desenho válido passa
+  ok   bloco fora da regra é recusado
+  ok   bloco fora da regra é recusado
+  ok   bloco fora da regra é recusado
+  ok   ele pede o que ainda não tem
+  ok   a proposta espera sua resposta
+  ok   aprovado, vira parte da casa
+  ok   depois pede outro
+  ok   recusado não entra
+  ok   dá para desfazer
+  ok   manhã, dia, tarde e noite têm luz própria
+  ok   lampião só à noite
+  ok   de dia a cor não muda; à noite escurece
+  ok   movimento reduzido para plantas e efeitos
+  ok   as plantas balançam e a chuva cai
+  ok   a casa não abre janela nenhuma
+  ok   a aba mostra a cena e o que há na geladeira
+  ok   a geladeira mostra as comidas novas
+  ok   abóbora é refeição inteira
+  ok   havendo prato pronto, é ele que come
+  ok   sopa mata a fome
+  ok   sem ninguém olhando ele continua andando lá dentro
+  ok   fora de casa a aba diz que ele saiu, e a geladeira continua
+  ok   fome e sono vencem a brincadeira
+  ok   com chuva ele ainda brinca
+  ok   brinca à mesa e aprende (movimento reduzido: False)
+  ok   brinca à mesa e aprende (movimento reduzido: True)
+  ok   o relato tem a descoberta
+  ok   a aba mostra o último experimento
+Home exit=0 ms=5343
+  ok   dez objetos aceitos
+  ok   efeito desconhecido é recusado
+  ok   sem experiência, palpita nada
+  ok   aprende o que viu
+  ok   generaliza pela aparência
+  ok   molhado não queima
+  ok   melhora com a experiência
+  ok   salva e volta
+  ok   texto ruim não quebra
+  ok   objeto retirado: o resto continua aprendido
+  ok   experimenta de tudo
+  ok   larga o ruído
+  ok   não vive só do gostoso
+  ok   evita o que queima
+  ok   o salvo não cresce sem limite
+  salvo: 7406 caracteres
+  ok   json ruim não derruba a casa
+  ok   objeto com efeito desconhecido é ignorado, os outros entram
+  ok   o arquivo tem os dez
+  ok   o caderno conta o erro
+  ok   o caderno conta o acerto e o placar
+  ok   caderno limpar zera
+Quarto exit=0 ms=784
+semente=1 critico=357475 interrupcoes=809 atos=56988 pausa=0.642 porNecessidade=16980,0,332377,39879,0,0,0
+semente=2 critico=373868 interrupcoes=909 atos=69093 pausa=0.595 porNecessidade=30254,0,337565,62110,0,0,0
+semente=3 critico=227749 interrupcoes=850 atos=63310 pausa=0.620 porNecessidade=21699,0,176113,38504,0,0,0
+semente=4 critico=348479 interrupcoes=724 atos=52217 pausa=0.678 porNecessidade=5651,0,347764,1515,0,0,0
+semente=5 critico=210059 interrupcoes=751 atos=57693 pausa=0.656 porNecessidade=13974,0,189443,8682,0,0,0
+semente=6 critico=204926 interrupcoes=746 atos=49791 pausa=0.683 porNecessidade=7774,0,196004,1391,0,0,0
+
+Effects exit=0 ms=8529
+Imaginação fixo: 985 reais, 197 imaginados, 430 validações. Erro sem 0,1779681, com 0,1767466.
+fixo: rede -0,1732, com trava 0,0157, 52 dias, 978 lotes | -0,6044 (549) | -0,0272 (212) | -0,0692 (77376) | 0,0078 (77376) | exemplos com rede 0 0 53568 59520
+Imaginação noturno: 962 reais, 192 imaginados, 436 validações. Erro sem 0,1839039, com 0,1807856.
+noturno: rede -0,1647, com trava 0,0152, 52 dias, 978 lotes | -0,5370 (545) | -0,0439 (212) | -0,0922 (77376) | 0,0141 (77376) | exemplos com rede 0 0 50592 59520
+Imaginação caótico: 1391 reais, 278 imaginados, 905 validações. Erro sem 0,2047322, com 0,2016409.
+caótico: rede 0,5306, com trava 0,4663, 52 dias, 978 lotes | 0,1546 (2079) | 0,0877 (743) | 1,2042 (77376) | 0,6761 (77376) | exemplos com rede 1037 473 62496 66960
+Imaginação odeia falas: 918 reais, 183 imaginados, 398 validações. Erro sem 0,1845267, com 0,1823899.
+odeia falas: rede -0,2640, com trava 0,0154, 52 dias, 978 lotes | -0,6995 (568) | -0,2592 (7) | -0,1078 (77376) | 0,0104 (77376) | exemplos com rede 0 0 50592 59520
+Imaginação mudança: 982 reais, 196 imaginados, 433 validações. Erro sem 0,1908234, com 0,1888863.
+mudança: rede 0,1662, com trava 0,2753, 52 dias, 978 lotes | -0,4904 (611) | 0,2528 (236) | 0,4236 (77376) | 0,4788 (77376) | exemplos com rede 0 68 52080 59520
+Vitórias: rede 2/5, com trava 5/5.
+Mudança: antes 0,0081, recuperação em 3 dias.
+Lives exit=0 ms=44375
+
+Após as alterações da fase 0, na mesma base local:
+Train exit=0 ms=3667
+Senses exit=0 ms=972
+Home exit=0 ms=7255
+Quarto exit=0 ms=1097
+Review exit=0 ms=2585
+Gate exit=0 ms=1158
+Mind exit=0 ms=23827
+Effects exit=0 ms=15168
+Lives exit=0 ms=50896
+Effects e Lives reproduziram integralmente os números da referência com os parâmetros padrão.
+Durante a integração, compilações isoladas recusaram o campo DecisionObserved sem inicialização.
+A inicialização explícita em null corrigiu a falha e os testes acima passaram na repetição.
+
+Teste de observação em processo separado, semente 57, 10.000 chamadas pareadas:
+Comparadas=1665 decisivas=1584 pausas=6129 execucoes=3871 ms=1955
+Decide em 10 mil chamadas (ms): controle=260.86 observado=231.98
+A ordem fixa e a compilação sob demanda afetam o tempo. Uma rodada mede custo bruto e não comprova ganho de velocidade.
+
+Casos deliberadamente vermelhos, executados separadamente com -Phase0:
+Test-Train.ps1  | exit 1 | mesmo ato, entrada 41 variou entre +1 e -1
+Test-Home.ps1   | exit 1 | dormiu nas três verificações, gosto por brincar 0,5 -> 0,44
+Test-Quarto.ps1 | exit 1 | 60 s com 100 ms e 250 ms resultaram em 10 e 4 tentativas

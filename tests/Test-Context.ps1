@@ -251,15 +251,3 @@ Check 'enquanto a leitura não chega, espera' ($reads -eq 1 -and -not $sent)
 $script:text='relatório'; $script:emo=''; Update-SlimeContext
 Check 'quando chega, pensa sobre ela e mostra que leu' ($sent.estado.na_tela -eq 'relatório' -and $emo)
 
-# ---- dividir-se é vontade dele
-$script:split=0; $script:joined=0; function Split-Slime { $script:split++ }; function Join-Slime { $script:joined++ }; function Test-SlimeBusy { $false }
-$twin=$null; $q.quiet=$false; $q.dormindo=$false; $q.st='idle'; $q.mood=80; $q.sleepy=0; $q.hunger=0; $context.nextSplit=$null
-Request-SlimeSplit $now; Request-SlimeSplit $now.AddHours(1)
-Check 'não se divide logo de cara' ($split -eq 0)
-$q.mood=30; Request-SlimeSplit $now.AddHours(3)
-Check 'de mau humor, fica inteiro' ($split -eq 0)
-$q.mood=80; Request-SlimeSplit $now.AddHours(3)
-Check 'de bom humor, divide-se sozinho' ($split -eq 1)
-$twin=@{}; Request-SlimeSplit $now.AddHours(3).AddMinutes(16)
-Check 'e depois volta a ser um' ($joined -eq 1)
-$twin=$null

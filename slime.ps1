@@ -134,6 +134,7 @@ $keys = [int[]](@(8,9,13) + (32..90) + (96..111) + (186..226))
 . (Join-Path $PSScriptRoot 'slime-context.ps1')
 . (Join-Path $PSScriptRoot 'slime-quarto.ps1')
 . (Join-Path $PSScriptRoot 'slime-home.ps1')
+. (Join-Path $PSScriptRoot 'slime-pair.ps1')
 $gel=New-GelEffects
 # A trava é liberada pelo sistema também se o processo for interrompido.
 $instancePath = Join-Path $PSScriptRoot 'slime.lock'
@@ -200,7 +201,7 @@ foreach ($setting in 'observeWindow','observeTyping','observeCopy','observeDownl
 $q.name = if ($sv.name) { $sv.name } else { 'Slime' }
 $q.personality = if ($sv.personality -in 'carinhoso','curioso','sonolento') { $sv.personality } else { 'curioso' }
 $q.outfitAt = [long]$sv.outfitAt
-$q.baseHue = if ($sv.baseHue -match '^[0-9]$') { [int]$sv.baseHue } else { 0 }
+$q.baseHue = if ($sv.baseHue -match '^[0-9]$') { [int]$sv.baseHue } elseif ($env:MASCOTE_PERFIL) { 3 } else { 0 }
 $q.hue = $q.baseHue; $q.speechPriority = 0; $q.commandSpeech = $false
 $q.announcedLevel = if ($sv.announcedLevel -match '^[1-7]$') { [int]$sv.announcedLevel } else { $q.lvl }
 $q.accessory = if ($sv.accessory -match '^[0-2]$') { [int]$sv.accessory } else { 0 }
@@ -1019,7 +1020,7 @@ function Tick-Assistant {
   if ($q.observeWindow) { try { Check-Window } catch { Log-Err 'Check-Window' $_ } }
   try { Check-Volume } catch { Log-Err 'Check-Volume' $_ }
   if ($activateEvent.WaitOne(0) -and $cv.Visibility -eq 'Collapsed') { Show-Slime }
-  $tray.Text = 'Slime'
+  $tray.Text = if ($env:MASCOTE_PERFIL) { 'Slime 2' } else { 'Slime' }
   # avisos do Claude Code; em silêncio ou foco eles esperam na caixa e vencem em 10 min
   if (-not ($q.manualQuiet -or $q.contextQuiet)) {
     try {
@@ -1076,7 +1077,6 @@ function Next-State {
 . (Join-Path $PSScriptRoot 'slime-acts.ps1')
 Initialize-SlimeMind
 if ($mind) { Initialize-SlimeMovements }
-if ($mind.Child) { Split-Slime -Resume }
 Set-State 'fall'; $q.vh = -2.0
 
 # Ler $env: custa ~60 µs, caro demais para repetir a cada quadro.
@@ -1952,7 +1952,7 @@ function Hide-Slime([switch]$self) {
 }
 $tray = [Windows.Forms.NotifyIcon]::new()
 $tray.Icon = [Drawing.SystemIcons]::Information
-$tray.Text = 'Assistente Slime'
+$tray.Text = if ($env:MASCOTE_PERFIL) { 'Slime 2' } else { 'Assistente Slime' }
 $tray.ContextMenuStrip = [Windows.Forms.ContextMenuStrip]::new()
 $menuPreferences = $tray.ContextMenuStrip.Items.Add('Meu Slime')
 $menuPreferences.Add_Click({ Open-Preferences })
@@ -1981,7 +1981,7 @@ $win.Add_Closing({
     param($sender,$eventArgs)
     if ($q.soulWork) { $eventArgs.Cancel=$true; Say 'Espere a Alma terminar antes de sair.' 180 1 }
 })
-$win.Add_Loaded({ $tray.Visible = $true; Set-SlimeScale $q.preferredScale; Update-SlimeContrast; Move-SlimeMonitor $q.monitorName; $timer.Start(); $assistantTimer.Start(); if ($env:MASCOTE_TEST) { $tray.Visible = $false } })
+$win.Add_Loaded({ $tray.Visible = $true; Set-SlimeScale $q.preferredScale; Update-SlimeContrast; Move-SlimeMonitor $q.monitorName; $timer.Start(); $assistantTimer.Start(); if ($env:MASCOTE_PERFIL) { Initialize-SlimeCompanion } elseif (-not $env:MASCOTE_TEST) { Start-SlimeCompanion }; if ($env:MASCOTE_TEST) { $tray.Visible = $false } })
 try {
     [void]$win.ShowDialog()
 } finally {

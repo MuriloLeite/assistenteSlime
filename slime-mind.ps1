@@ -48,7 +48,7 @@ function Initialize-SlimeMind {
                 Copy-SlimeDaily $mindFile $copyFolder
             }
         }
-        if (-not $mind) { $script:mind = New-SlimeMind; Add-SlimeDiary 'Primeiro dia registrado.'; Save-SlimeMind }
+        if (-not $mind) { $script:mind = New-SlimeMind; if ($env:MASCOTE_PERFIL) { $mind.Diverge() }; Add-SlimeDiary 'Primeiro dia registrado.'; Save-SlimeMind }
         if ($q.refuge -and -not $mind.Child) {
             if ($q.routine) { $q.routine.DiscardTrial() }
             $q.refuge.JoinFamily()

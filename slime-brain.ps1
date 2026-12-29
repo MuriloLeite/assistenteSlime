@@ -12,6 +12,7 @@ function Start-SlimeBrain {
     $name = 'slime-' + [guid]::NewGuid().ToString('N')
     $brain.channel = [SlimeChannel]::new($name); $brain.ready = $false; $brain.since = [DateTime]::Now; $brain.askedAt = [DateTime]::MinValue
     $venv = Join-Path $brainFolder '.venv\Scripts\python.exe'
+    if (-not [IO.File]::Exists($venv) -and $env:MASCOTE_VENV) { $venv = $env:MASCOTE_VENV }   # o segundo usa o Python do primeiro
     $psi = [Diagnostics.ProcessStartInfo]::new($(if ([IO.File]::Exists($venv)) { $venv } else { 'python' }),
         "`"$brainFolder`" $name `"$(Join-Path $brainFolder 'dados')`"")
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.EnvironmentVariables['PYTHONUTF8'] = '1'

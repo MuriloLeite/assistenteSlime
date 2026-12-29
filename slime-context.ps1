@@ -385,7 +385,6 @@ function Update-SlimeContext {
     if ($context.home -and ($now - $context.home.at).TotalMinutes -gt 5) { $context.home = $null }
     Start-SlimeWill $now
     if (Get-Command Request-SlimeInvention -ErrorAction SilentlyContinue) { Request-SlimeInvention $now }
-    Request-SlimeSplit $now
     Request-SlimeOutfit $now
     if ($context.input -ne $q.lastInput) {
         if ($context.lastActive) {
@@ -452,13 +451,6 @@ function Request-SlimeOutfit([datetime]$now) {
     Save-State
 }
 
-# Dividir-se é vontade dele: de bom humor e descansado, de tempos em tempos; depois de uns minutos, volta a ser um.
-function Request-SlimeSplit([datetime]$now) {
-    if (-not $context.nextSplit) { $context.nextSplit = $now.AddHours(2); return }
-    if ($now -lt $context.nextSplit -or $q.quiet -or $q.dormindo -or $q.st -ne 'idle' -or (Test-SlimeBusy)) { return }
-    if ($twin) { Join-Slime; $context.nextSplit = $now.AddHours(3); return }
-    if ($q.mood -ge 60 -and $q.sleepy -lt 40 -and $q.hunger -lt 50) { Split-Slime; $context.nextSplit = $now.AddMinutes(15) }
-}
 
 # O modelo sugere; o que ele aprendeu a evitar, não faz.
 function Select-SlimeSteps($passos) {

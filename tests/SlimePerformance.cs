@@ -105,10 +105,15 @@ public static class SlimePerformance {
         if (invalid!=0 || (visible ? paints==0 : paints!=0) || resident.Count<1)
             throw new InvalidOperationException("Estado da cena ou amostragem inválidos.");
         var probe=Probe();
-        string row=String.Format(inv,"{0},{1},{2:F3},{3:F4},{4:F4},{5:F4},{6},{7},{8:F5},{9:F5},{10:F5},{11},{12:F5},{13:F5},{14:F5}\n",
+        // Memória em uso de fato: sem o lixo que o .NET ainda não recolheu, que varia vários MiB ao acaso.
+        double managed=0;
+        GC.Collect(); GC.WaitForPendingFinalizers(); managed=GC.GetTotalMemory(true)/1048576.0;
+        body.Refresh();
+        double settled=body.WorkingSet64/1048576.0;
+        string row=String.Format(inv,"{0},{1},{2:F3},{3:F4},{4:F4},{5:F4},{6},{7},{8:F5},{9:F5},{10:F5},{11},{12:F5},{13:F5},{14:F5},{15:F4},{16:F4}\n",
             ++number,visible ? "visivel":"invisivel",seconds,percent,Quantile(resident,.5),peak,
             ticks.Count,paints,Quantile(ticks,.99),Quantile(frames,.99),Quantile(work,.99),decisions.Count,
-            Quantile(decisions,.95),probe[0],probe[1]);
+            Quantile(decisions,.95),probe[0],probe[1],settled,managed);
         File.AppendAllText(file,row);
         Console.WriteLine(row.Trim());
     }

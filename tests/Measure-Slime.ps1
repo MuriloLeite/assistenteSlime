@@ -1,7 +1,8 @@
 ﻿param(
     [ValidateSet('base','atual','ambos')][string]$Version='ambos',
     [ValidateRange(3,180)][int]$Seconds=60,
-    [ValidateRange(1,10)][int]$Pairs=3,
+    [ValidateRange(1,10)][int]$Pairs=1,
+    [ValidateRange(1,20)][int]$Runs=5,   # processos por versão: amostras do mesmo processo repetem a mesma sorte
     [ValidateRange(2,60)][int]$Warmup=10,
     [string]$OutputDirectory
 )
@@ -58,15 +59,15 @@ $measureTimer.Add_Tick({
 $measureTimer.Start()
 '@
 $versions=if ($Version -eq 'ambos') { 'base','atual' } else { $Version }
-foreach ($release in $versions) {
-    $dir=Join-Path $work $release
+foreach ($run in 1..$Runs) { foreach ($release in $versions) {
+    $dir=Join-Path $work "$release-$run"
     [void][IO.Directory]::CreateDirectory($dir)
     if ($release -eq 'base') {
-        $archive=Join-Path $work 'ref.tar'
+        $archive=Join-Path $dir 'ref.tar'
         $files=@(git -C $root ls-tree --name-only 8f98c51 | Where-Object { $_ -match '^slime.*\.(cs|ps1|json)$' })
         git -C $root archive -o $archive 8f98c51 -- $files
         if ($LASTEXITCODE) { throw 'Falha ao extrair a referência' }
-        tar -xf $archive -C $dir
+        & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $dir   # o tar do Git não entende C:
         if ($LASTEXITCODE) { throw 'Falha ao abrir a referência' }
     } else {
         Copy-Item (Join-Path $root 'slime*.ps1'),(Join-Path $root 'slime*.cs'),(Join-Path $root 'slime*.json') $dir
@@ -105,7 +106,7 @@ Write-SlimeMoment $false
     Instrument $app '[void]$win.ShowDialog()' ($controller+[Environment]::NewLine+'    [void]$win.ShowDialog()')
     $config=@('version=1','observeWindow=0','observeTyping=0','observeCopy=0','observeDownloads=0','lerTela=0','claude=0','internet=0','weather=0','soundVolume=0','outfitAt=3155378975999999999','scale=2','position=0.5')
     [IO.File]::WriteAllLines((Join-Path $dir 'estado.txt'),$config,$utf8)
-    $header='amostra,cena,segundos,cpu_pct,residente_mib,pico_mib,ticks,quadros,tick_p99_ms,quadro_p99_ms,trabalho_p99_ms,decisoes,p95_real_ms,p95_dispatcher_ms,p99_dispatcher_ms'
+    $header='amostra,cena,segundos,cpu_pct,residente_mib,pico_mib,ticks,quadros,tick_p99_ms,quadro_p99_ms,trabalho_p99_ms,decisoes,p95_real_ms,p95_dispatcher_ms,p99_dispatcher_ms,pos_gc_mib,gerenciada_mib'
     [IO.File]::WriteAllText((Join-Path $dir 'medidas.csv'),$header+[Environment]::NewLine)
     $psi=[Diagnostics.ProcessStartInfo]::new('powershell.exe',"-NoProfile -STA -File `"$app`"")
     $psi.WorkingDirectory=$dir
@@ -117,7 +118,7 @@ Write-SlimeMoment $false
     $psi.EnvironmentVariables['SLIME_PAIRS']=[string]$Pairs
     foreach ($key in 'TEMP','TMP') { $psi.EnvironmentVariables[$key]=$dir }
     foreach ($key in 'MASCOTE_FORCE','MASCOTE_SIM','MASCOTE_SHOT','MASCOTE_PREVIEW','MASCOTE_LEDGES') { $psi.EnvironmentVariables.Remove($key) }
-    "Iniciando $release"
+    "Iniciando $release $run/$Runs"
     $process=[Diagnostics.Process]::Start($psi)
     if (-not $process.WaitForExit(1000*(60+2*$Pairs*($Seconds+$Warmup)))) {
         $process.Kill()
@@ -127,5 +128,18 @@ Write-SlimeMoment $false
         if (Test-Path "$dir\$log") { throw ([IO.File]::ReadAllText("$dir\$log")) }
     }
     if ($process.ExitCode -or @(Import-Csv "$dir\medidas.csv").Count -ne 2*$Pairs) { throw 'Amostras incompletas' }
-    "Fim de $release"
+    "Fim de $release $run/$Runs"
+} }
+
+# Mediana entre processos, por cena e versão.
+function Median($values) { $s=@($values | Sort-Object); ($s[[int][math]::Floor(($s.Count-1)/2)]+$s[[int][math]::Ceiling(($s.Count-1)/2)])/2 }
+$all=foreach ($release in $versions) { foreach ($run in 1..$Runs) {
+    Import-Csv (Join-Path $work "$release-$run\medidas.csv") | Add-Member versao $release -PassThru } }
+foreach ($group in $all | Group-Object cena,versao) {
+    $line=$group.Name
+    foreach ($column in 'residente_mib','pos_gc_mib','gerenciada_mib','cpu_pct','quadro_p99_ms','p95_dispatcher_ms') {
+        $values=@($group.Group | ForEach-Object { [double]::Parse($_.$column,[Globalization.CultureInfo]::InvariantCulture) })
+        $line+=" $column=$([math]::Round((Median $values),3))"
+    }
+    $line
 }

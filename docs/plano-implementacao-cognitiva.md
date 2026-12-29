@@ -347,11 +347,11 @@ Referência `8f98c51` e versão local após a fase 6. Os resultados abaixo verif
 
 - [x] **Dados compactados por indivíduo.** [Measure-SlimeStorage.ps1](../tests/Measure-SlimeStorage.ps1) mediu a gravação e a compactação de um dia sintético usando os serializadores de produção. A projeção usa 365 dias de oito horas, uma amostra a cada dez segundos, 180 dias recentes e 185 compactados. Cada ato tem seleção, início e conclusão, com um crédito a cada quatro atos. A diferença inclui os arquivos `.dec`, os resumos `.sum` e a retenção adicional de momentos em `.bin` frente à regra legada de um em seis. Os dados pessoais e o histórico do usuário ficaram fora do ensaio.
   - **Limite de 16 MiB excedido** com 480 atos por dia. O registro diário de 149.760 bytes resulta em 26.956.800 bytes de decisões recentes, 5.695.040 bytes de momentos adicionais e 10.545 bytes de resumos, totalizando 31,15 MiB adicionais. Com 240 atos por dia, o total projetado foi de 15,59 MiB. Com 96, foi de 6,25 MiB. Esses valores cobrem a série temporal. A margem disponível para os demais arquivos é de 0,41 MiB no caso intermediário.
-- [ ] **Cena visível e invisível.** Executar [Measure-Slime.ps1](../tests/Measure-Slime.ps1) com três amostras de 60 segundos por condição e versão.
-- [ ] **Decisão no thread visual.** Comparar o p95 com a referência e o limite de 1 ms adicional.
+- [x] **Cena visível e invisível.** [Measure-Slime.ps1](../tests/Measure-Slime.ps1) rodou 60 segundos por cena em cinco processos por versão, referência `8f98c51` contra a versão `a931118`. Os valores abaixo são medianas entre processos.
+- [x] **Decisão no thread visual.** O p95 do ensaio no dispatcher passou de 0,005 para 0,020 ms. **Dentro do limite** de 1 ms adicional.
 - [x] **Quadros.** O p99 do intervalo entre chamadas de pintura visíveis passou de 77,27 para 77,93 ms na mediana das três amostras. A maior piora entre pares foi de 1,34%, abaixo de 5%. O contador mede o ciclo de pintura do mascote no dispatcher WPF. Ele não mede o compositor do Windows.
-- [ ] **Memória residente.** Comparar a memória após aquecimento com o limite adicional de 8 MiB.
-- [ ] **CPU.** Comparar o uso do processo com o limite de 14,7% de um núcleo e registrar separadamente o custo de modelos externos.
+- [x] **Memória residente.** Diferença mediana par a par de +2,7 MiB visível e +0,2 MiB invisível; após coleta de lixo, +2,0 e +0,4 MiB. **Dentro do limite** de 8 MiB. Amostras de um mesmo processo não servem como repetições: a primeira medição, com um processo por versão, indicou +9 MiB e não se confirmou.
+- [x] **CPU.** Visível: 16,6% antes e 16,2% depois, de um núcleo. **Limite de 14,7% excedido nas duas versões.** Invisível: 5,0% e 6,9%, dentro do limite. Modelos externos ficaram desligados e não foram medidos.
 
 ### Registro de conclusão de cada alteração
 

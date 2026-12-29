@@ -6,15 +6,17 @@ import re
 
 import local
 
-GESTOS = {'olhar': 'olhar em volta', 'pular': 'dar um pulo', 'acenar': 'acenar', 'dancar': 'dançar',
-          'espreguicar': 'espreguiçar', 'inflar': 'inflar e flutuar',
-          'espiar': 'esticar o corpo e espiar', 'farejar': 'farejar o chão', 'sacudir': 'se sacudir', 'derreter': 'derreter de tédio',
-          'sol': 'achatar e tomar sol', 'tremer': 'tremer de frio',
-          'pensar': 'pensar', 'ver': 'ficar olhando alguma coisa', 'tocar': 'cutucar a tela', 'ouvir': 'escutar',
-          'provar': 'provar o chão', 'cochilar': 'cochilar', 'respirar': 'respirar fundo', 'esperar': 'ficar parado um instante'}
-LUGARES = {'ir_esquerda': 'ir para a esquerda', 'ir_centro': 'ir para o centro', 'ir_direita': 'ir para a direita',
-           'ir_outra_tela': 'ir para a outra tela', 'usar_brinquedo': 'brincar no brinquedo aberto',
-           'ir_para_casa': 'ir para casa cuidar da horta, comer e descansar'}
+# Só o movimento. Para que serve cada um, ele descobre pelo efeito que sente.
+GESTOS = {'olhar': 'virar os olhos para os lados', 'pular': 'saltar no lugar', 'acenar': 'balançar um lado do corpo para a pessoa',
+          'dancar': 'balançar o corpo de um lado a outro', 'espreguicar': 'esticar o corpo para cima', 'inflar': 'encher o corpo de ar e subir',
+          'espiar': 'esticar o corpo para um lado', 'farejar': 'encostar o rosto no chão', 'sacudir': 'sacudir o corpo',
+          'derreter': 'deixar o corpo escorrer no chão', 'sol': 'achatar o corpo de barriga para cima', 'tremer': 'vibrar o corpo',
+          'pensar': 'parar e acender o núcleo', 'ver': 'fixar os olhos em um ponto', 'tocar': 'encostar um braço no vidro da tela',
+          'ouvir': 'parar e virar o corpo para um som', 'provar': 'encostar a boca no chão', 'cochilar': 'fechar os olhos e amolecer',
+          'respirar': 'encher e esvaziar o corpo devagar', 'esperar': 'ficar parado um instante'}
+LUGARES = {'ir_esquerda': 'ir para a esquerda', 'ir_centro': 'ir para o meio', 'ir_direita': 'ir para a direita',
+           'ir_outra_tela': 'ir para a outra tela', 'usar_brinquedo': 'entrar no objeto aberto',
+           'ir_para_casa': 'ir até a porta do canto e atravessar'}
 APARENCIA = {f'chapeu_{n}': f'pôr na cabeça: {d}' for n, d in (
     ('sono', 'touca de dormir'), ('natal', 'gorro de Natal'), ('abobora', 'abóbora'), ('festa', 'chapéu de festa'),
     ('palha', 'chapéu de palha'), ('inverno', 'touca de inverno'), ('flores', 'flores'), ('folha', 'folha'))}

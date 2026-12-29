@@ -102,10 +102,10 @@ $slimeSteps = @{ pular='boing'; acenar='wave'; olhar='look'; dancar='dance'; esp
                  espiar='espiar'; farejar='farejar'; sacudir='sacudir'; derreter='derreter'; sol='sol'; tremer='tremer'
                  pensar='pensar'; ver='ver'; tocar='tocar'; ouvir='ouvir'; provar='provar'; cochilar='cochilar'; respirar='respirar' }
 $slimeDid = @{ pular='pulou'; acenar='acenou'; olhar='olhou em volta'; dancar='dançou'; espreguicar='se espreguiçou'; inflar='inflou e flutuou'
-    espiar='espiou'; farejar='farejou o chão'; sacudir='se sacudiu'; derreter='derreteu de tédio'; sol='ficou tomando sol'; tremer='tremeu de frio'
-    pensar='ficou pensando'; ver='ficou olhando'; tocar='cutucou a tela'; ouvir='ficou escutando'; provar='provou o chão'; cochilar='cochilou'; respirar='respirou fundo'
-    ir_para_casa='foi para casa'; esperar='ficou parado'; ir_esquerda='foi para a esquerda'; ir_centro='foi para o centro'; ir_direita='foi para a direita'
-    ir_outra_tela='foi para a outra tela'; usar_brinquedo='brincou no brinquedo' }
+    espiar='espiou'; farejar='farejou o chão'; sacudir='se sacudiu'; derreter='escorreu no chão'; sol='achatou o corpo'; tremer='vibrou o corpo'
+    pensar='ficou pensando'; ver='ficou olhando'; tocar='cutucou a tela'; ouvir='ficou escutando'; provar='provou o chão'; cochilar='fechou os olhos e amoleceu'; respirar='respirou fundo'
+    ir_para_casa='atravessou a porta do canto'; esperar='ficou parado'; ir_esquerda='foi para a esquerda'; ir_centro='foi para o centro'; ir_direita='foi para a direita'
+    ir_outra_tela='foi para a outra tela'; usar_brinquedo='entrou no objeto' }
 
 function Test-SlimeBusy { $q.quiet -or $q.dormindo -or $q.drag -or $cv.Visibility -eq 'Collapsed' }
 function Stop-SlimePlan {

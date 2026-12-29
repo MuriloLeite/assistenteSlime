@@ -88,6 +88,11 @@ class Espontaneo(unittest.TestCase):
         self.assertNotIn('cor_roxo', possiveis)
         self.assertIn('como estou: na cabeça: abóbora', espontaneo.situacao(dict(ESTADO, corpo='na cabeça: abóbora')))
 
+    def test_as_acoes_dizem_so_o_que_o_corpo_faz(self):
+        textos = ' '.join([*espontaneo.GESTOS.values(), *espontaneo.LUGARES.values()]).casefold()
+        for motivo in ('fome', 'com', 'comer', 'comida', 'tédio', 'frio', 'sol', 'horta', 'descansar', 'brinc', 'casa', 'cochil'):
+            self.assertNotRegex(textos, rf'\b{motivo}')
+
     def test_conversa_leva_o_que_ele_ve(self):
         vistos = []
         local = Local.__new__(Local)

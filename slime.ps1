@@ -114,7 +114,7 @@ $wa = [Windows.SystemParameters]::WorkArea; $sw = $win.Width; $gy0 = $wa.Bottom
 $minX = 40; $maxX = $sw - 40
 $q = @{ st=''; x=$sw*0.5; h=300.0; vh=0.0; vx=0.0; dir=1; t=0; fr=0; left=0; hops=0; sub=0; subT=0; happy=$false; hopV=9.0; hopVx=2.5
         sy=1.0; sv=0.0; lean=0.0; lv=0.0; tip=0.0; wob=0.0; edge=0.0; armR=0.0; armRA=0.0; cxs=32.0; sxv=1.0; bub=0.0
-        lastKey=-9999; lastInput=0; lastHover=-9999; sayUntil=0
+        lastKey=-9999; lastInput=0; boredAt=0; lastHover=-9999; sayUntil=0
         pmx=0.0; pmy=0.0; pdown=$false; drag=$false; interactive=$false; dox=0.0; doy=0.0; moved=0.0; hwnd=[IntPtr]::Zero; side=0; py=0.0; trailTop=0.0; trailH=0.0; trailOp=0.0; vs=0.0; hold=0; woff=0.0; ball=0.0; bv=0.0; armL=0.0; fh=250.0; shake=0; emoUntil=0; lastStartle=-9999; nclick=0; lastClick=-9999; mood=60.0; form=0; formUntil=0; mform=1; hue=0; hueUntil=0; pcol=1; scl=1.0; spin=0.0; pA=0.0; pB=0.0; pAs=0.0; pBs=0.0; pAt=0.0; pBt=0.0; mcs=0.0; mct=0.0; wp=0.0; bottle=0; prd=$false; alerts=[System.Collections.ArrayList]::new(); atext=''; akind=''; pomo=''; pEnd=[DateTime]::MinValue; pBreak=5; waterMin=45; postMin=60; waterAt=[DateTime]::Now.AddMinutes(45); postAt=[DateTime]::Now.AddMinutes(60); greeted=$false; cap=0; glasses=0; snack=0; quiet=$false; ctx=''; ctxAt=@{}; lastErrWin=[IntPtr]::Zero; batAt=-99999; wasOff=$false; seededDl=$false; clipSeq=0; clipAt=-99999; asking=$false; dlg=$null; dtb=$null; pmd=$false; phk=$false; fruit=$false; fx=0.0; fy=0.0; fdrag=$false; hunger=0.0; growlAt=-99999; special=''; amb=''; xp=0.0; lvl=1; fedAt=[DateTime]::Now; bday=''; weather=$true; lastDay='' }
 $rnd = [Random]::new()
 $keys = [int[]](@(8,9,13) + (32..90) + (96..111) + (186..226))
@@ -964,7 +964,7 @@ function Check-Window {
         if ($q.errorRepeats -ge 3) { $mind.Feel(4) }
     }
     $q.lastErrWin = $h; Mood (-1)
-    if ($q.h -lt 2 -and $q.st -in 'idle','hop','wave','stretch','look','kiss','dance') { Set-State 'startle' } }
+    Add-SlimeMemory 'apareceu uma janela de erro' }
   if ($ctx -ne $q.ctx) { $q.ctx = $ctx; $q.glasses = [int]($ctx -eq 'sheet'); $q.snack = [int]($ctx -eq 'video'); $q.contextQuiet = ($ctx -in 'video','meet'); Update-Silence
     $point.Stop()
     if ($ctx -and (-not $q.ctxAt.ContainsKey($ctx) -or ($q.fr - $q.ctxAt[$ctx]) -gt 10800)) { $q.ctxAt[$ctx] = $q.fr
@@ -1223,7 +1223,7 @@ $timer.Add_Tick({ try {
   elseif ($msp -gt 60 -and -not $q.quiet -and -not $hov -and $q.h -lt 2 -and ($fr-$q.lastStartle) -gt 600 -and $st0 -in 'idle','hop','wave','stretch','look','kiss','dance' -and [math]::Abs($mx-$cx) -lt 150 -and [math]::Abs($my-($baseY-20*$S)) -lt 120) {
     $q.lastStartle = $fr; $q.dir = $(if ($mx -lt $cx) { 1 } else { -1 }); Set-State 'startle' }
   elseif ($q.form -ne 0 -and $fr -gt $q.formUntil -and $st0 -in 'idle','hop' -and $q.h -lt 2) { $q.mform = 0; Set-State 'morph' }
-  elseif ($st0 -in 'idle','hop' -and ($fr-$q.lastInput) -gt 18000 -and -not ($mind -and $mind.Expecting)) { Set-State 'yawn' }
+  elseif ($st0 -in 'idle','hop' -and ($fr-$q.lastInput) -gt 18000 -and -not ($mind -and $mind.Expecting) -and $fr -ge $q.boredAt) { $q.boredAt = $fr + 18000; Add-SlimeMemory 'faz tempo que nada acontece' }
 
   # Quieto e sem companhia, um quadro em cada dois (dormindo, três em cada quatro) só escuta o mouse: o corpo mal se mexe e o custo cai junto.
   if ($fr % $(if ($q.st -eq 'sleep') {4} else {2}) -and $q.st -in 'idle','sleep','focus' -and $q.t -gt 60 -and -not ($want -or $life.Thinking -or $life.Orbit -or $life.Reply -or $bubble.Moving -or $thought.Moving -or $blob.PetStrength -or $twin -or $q.fruitFalling -or $rings.Count -or $drops.Count -or $motes.Lively) -and
@@ -1639,7 +1639,7 @@ $timer.Add_Tick({ try {
               if ($q.t -gt 85) { Set-State 'idle' } }
     'type'  { $tp=1; $eyeDx=1.0; $mouth=1; $hb = if (([int]([math]::Floor($q.t/4)) % 2) -eq 0) {1} else {0}
               if ($q.h -gt 0) { $q.vh -= 0.6; $q.h += $q.vh; if ($q.h -le 0) { $q.h=0; $q.vh=0 } }
-              if (-not $typing) { Mood 3; Set-State 'excited'; } }
+              if (-not $typing) { Mood 3; Add-SlimeMemory 'a pessoa parou de digitar'; Set-State 'idle' } }
   }
   # saltos (hop / excited / boing)
   if ($q.st -in 'hop','excited','boing','startle') {

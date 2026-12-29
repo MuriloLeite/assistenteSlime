@@ -40,8 +40,8 @@ function Check-Volume {
     catch { $script:audioPrev = $null; if (++$script:audioFails -ge 10) { $script:audioOk = $false; Log-Err 'Check-Volume' $_ }; return }
     $prev = $script:audioPrev; $script:audioPrev = @{ v = $v; m = $m }
     if (-not $prev -or $q.quiet) { return }
-    if ($m -and -not $prev.m) { Main-React 'yawn' }
+    if ($m -and -not $prev.m) { Add-SlimeMemory 'o som foi desligado' }
     elseif (-not $m -and $prev.m) { }
-    elseif (-not $m -and ($v - $prev.v) -ge .35 -and $v -ge .8) { Main-React 'startle' }
+    elseif (-not $m -and ($v - $prev.v) -ge .35 -and $v -ge .8) { Add-SlimeMemory 'o volume subiu de repente' }
     elseif (-not $m -and ($prev.v - $v) -ge .35 -and $v -le .1) { }
 }

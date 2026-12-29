@@ -120,6 +120,16 @@ $q.worldUI.log.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Butto
 Check 'o registro do que decidiram e fizeram também' ($q.worldUI.historyBox.Text -match 'pulou')
 $q.worldUI.homeHost.Child=$null; $q.worldUI=$null
 
+# um deixa comida para o outro
+$q.workshop=[SlimeWorkshop]::new(3); $q.workshop.Put(5); $q.workshop.Put(5)
+$slimeGiftOut=$slimeGiftIn=Join-Path ([IO.Path]::GetTempPath()) ('presente-'+[guid]::NewGuid().ToString('N')+'.txt')
+$script:told=@(); function Add-SlimeEpisode($text) { $script:told+=$text }
+Send-SlimeGift
+Check 'deixa para o outro e perde a sua' ($q.workshop.Stock(5) -eq 1 -and [IO.File]::Exists($slimeGiftOut))
+Receive-SlimeGift
+Check 'o que foi deixado aparece na despensa uma vez' ($q.workshop.Stock(5) -eq 2 -and -not [IO.File]::Exists($slimeGiftIn) -and ($told -join '|') -match 'deixei Morango' -and ($told -join '|') -match 'apareceu Morango')
+$q.workshop=$null
+
 # obras: a proposta é só desenho, conferido de novo aqui
 $radio=[pscustomobject]@{ nome='rádio'; blocos=@([pscustomobject]@{x=0;y=16;w=30;h=14;cor='#8A5A44'}) }
 Check 'desenho válido passa' (Test-SlimeBuild $radio)

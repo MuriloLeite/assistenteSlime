@@ -3,6 +3,7 @@ $root=Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path "$root/slime-context.ps1")) { $root=$PSScriptRoot }
 . "$root/slime-context.ps1"
 function Send-SlimeSaid($line) {}; function Watch-SlimeOther($now) {}; function Get-SlimeOtherText { '' }
+function Receive-SlimeGift {}
 $slimeLogFile=Join-Path ([IO.Path]::GetTempPath()) "decisoes-ctx-$PID.txt"
 . ([scriptblock]::Create((Select-String -Path "$root/slime-mind.ps1" -Pattern '^function Test-SlimeSpeakable').Line))
 function Check($name,$ok) { if (-not $ok) { throw $name }; "  ok   $name" }

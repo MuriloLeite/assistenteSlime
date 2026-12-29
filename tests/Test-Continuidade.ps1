@@ -131,6 +131,7 @@ Check 'perda da fonte encerra o estudo' (-not $expired.CurrentStudy -and $expire
 . "$root/slime-data.ps1"
 . "$root/slime-context.ps1"
 function Send-SlimeSaid($line) {}; function Watch-SlimeOther($now) {}; function Get-SlimeOtherText { '' }
+function Receive-SlimeGift {}
 function Update-SlimeHomeThought($now) {}
 $store=[IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ('slime-continuity-'+[guid]::NewGuid().ToString('N')))).FullName
 $file=Join-Path $store 'world.json'

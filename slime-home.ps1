@@ -9,12 +9,12 @@ $slimeCropValue = @{ 4=.35; 5=.45; 6=.55; 7=.5; 8=1.0; 9=.5; 10=1.0; 11=1.0; 12=
 
 # Nas horas livres ninguém manda: cada objeto oferece algo, ele escolhe, vê no que deu e aprende. Repetir cansa.
 # brincar fica por último: o bônus de estudo cai na última da lista
-$slimeHomeActs = 'descansar','computador','bancada','horta','cama','janela','tapete','planta','comer','cozinhar','brincar'
+$slimeHomeActs = 'descansar','computador','bancada','horta','cama','janela','tapete','planta','dar','comer','cozinhar','brincar'
 # peso de cada capacidade: só o que ele aprendeu gostar; o resto diz apenas o que existe para fazer
 function Get-SlimeHomeWeights($taste,$facts=@{}) {
     $w=@{}
     foreach ($a in $slimeHomeActs) { $w[$a]=[math]::Exp(2.5*[double]$taste[$a]) }
-    if ($facts.stock -le 0) { $w.comer=0 }
+    if ($facts.stock -le 0) { $w.comer=0; $w.dar=0 }
     if (-not ($facts.due -and $facts.next -eq 4)) { $w.cozinhar=0 }
     $w
 }
@@ -44,6 +44,7 @@ function Complete-SlimeHomeLeisure($view) {
     $visit=$view.visit
     $view.visit=$null
     if (-not $visit -or -not $q.world -or $visit.ticks -lt 10) { return }
+    if ($visit.name -eq 'dar') { Send-SlimeGift }
     if ($brain.channel) {
         $felt=@{ tipo='efeito'; acao="casa:$($visit.name)"; fome=[int]($q.hunger-$visit.hunger); sono=[int]($q.sleepy-$visit.sleepy); humor=[int]($q.mood-$visit.mood) }
         if ($mind -and $visit.x) { foreach ($s in @(@('cansaco',1),@('tedio',3),@('curiosidade',4),@('contato',5),@('receio',6))) { $felt[$s[0]]=[int](100*($mind.X[$s[1]]-$visit.x[$s[1]])) } }
@@ -163,6 +164,7 @@ function Get-SlimeHomePlan($facts) {
         'janela' { return @{ leisure=$facts.free; what='janela'; spot='janela' } }
         'tapete' { return @{ leisure=$facts.free; what='tapete'; spot='mesa' } }
         'planta' { return @{ leisure=$facts.free; what='planta'; spot='planta' } }
+        'dar' { if ($facts.stock -gt 0) { return @{ leisure=$facts.free; what='descansar'; spot='despensa' } } }
         'computador' { return @{ leisure=$facts.free; what='computador'; spot='computador' } }
         'brincar' { return @{ leisure=$facts.free; what='brincar'; spot='mesa'; study=$facts.study } }
         'cama' { return @{ leisure=$facts.free; what='dormir'; spot='porta' } }
@@ -317,6 +319,25 @@ function Complete-SlimeHomeMeal([int]$fruit) {
     $q.fruitMemory[$fruit]++
     if ($homeLog) { $homeLog.meals[$fruit]++ }
     Add-Experience 5; Save-State
+}
+
+# Os dois trocam comida: o que um deixa, o outro encontra.
+$slimeGiftIn=Join-Path $PSScriptRoot 'presente.txt'
+$slimeGiftOut=Join-Path $PSScriptRoot $(if ($env:MASCOTE_PERFIL) { '..\..\presente.txt' } else { 'perfis\2\presente.txt' })
+function Send-SlimeGift {
+    $fruit=Get-SlimeFood; if ($fruit -lt 0) { return }
+    try { [IO.File]::AppendAllText($slimeGiftOut,"$fruit`r`n") } catch { return }
+    [void]$q.workshop.Take($fruit)
+    if (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue) { Add-SlimeEpisode "deixei $($slimeFruitNames[$fruit]) para o outro" }
+}
+function Receive-SlimeGift {
+    if (-not $q.workshop -or -not [IO.File]::Exists($slimeGiftIn)) { return }
+    try { $lines=[IO.File]::ReadAllLines($slimeGiftIn); [IO.File]::Delete($slimeGiftIn) } catch { return }
+    foreach ($line in $lines) {
+        if ($line -notmatch '^\d{1,2}$' -or [int]$line -ge $slimeFruitNames.Count) { continue }
+        $q.workshop.Put([int]$line)
+        if (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue) { Add-SlimeEpisode "apareceu $($slimeFruitNames[[int]$line]) na minha despensa, veio do outro" }
+    }
 }
 
 # O corpo de verdade: mesma cor, forma e chapéu, piscando, quicando e mastigando.

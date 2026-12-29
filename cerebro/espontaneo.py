@@ -23,7 +23,7 @@ CASA = {'casa:descansar': 'ficar parado junto à mesa', 'casa:computador': 'mexe
         'casa:bancada': 'mexer no balcão dos vidros', 'casa:horta': 'mexer na terra lá fora', 'casa:cama': 'deitar no pano macio',
         'casa:janela': 'ficar junto ao buraco claro da parede', 'casa:tapete': 'esparramar no pano do chão',
         'casa:planta': 'mexer na coisa verde', 'casa:comer': 'engolir uma coisa guardada', 'casa:cozinhar': 'juntar coisas no calor',
-        'casa:brincar': 'mexer nos objetos da mesa', 'casa:sair': 'atravessar a porta de volta'}
+        'casa:brincar': 'mexer nos objetos da mesa', 'casa:dar': 'deixar uma coisa guardada perto da porta', 'casa:sair': 'atravessar a porta de volta'}
 APARENCIA = {f'chapeu_{n}': f'pôr na cabeça: {d}' for n, d in (
     ('sono', 'touca de dormir'), ('natal', 'gorro de Natal'), ('abobora', 'abóbora'), ('festa', 'chapéu de festa'),
     ('palha', 'chapéu de palha'), ('inverno', 'touca de inverno'), ('flores', 'flores'), ('folha', 'folha'))}

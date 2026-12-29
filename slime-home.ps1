@@ -1,5 +1,6 @@
 ﻿# A casa: o lugar dele. Fora da tela ele vive aqui: planta, colhe, come e dorme. Só aparece na aba Casa do Refúgio.
 $homeView = $null
+$emptyHome = $null
 $homeLog = $null      # o que aconteceu desde que a casa abriu; continua valendo depois de fechar
 $homeTints = @{}
 $homeFruitColors = '#D74968','#EC8B2E','#8155B4','#7DAF45','#6FBF5A','#E0405F','#F08A24','#D93A2B','#E8871E','#F2C83B','#7FBF4F','#E0813C','#C98A4B','#B0305A'
@@ -294,10 +295,46 @@ function Complete-SlimeHomeMeal([int]$fruit) {
 }
 
 # O corpo de verdade: mesma cor, forma e chapéu, piscando, quicando e mastigando.
+# Os dois moram na mesma casa: o segundo avisa onde está e o primeiro desenha.
+$homeGuestFile=Join-Path $PSScriptRoot $(if ($env:MASCOTE_PERFIL) { 'em-casa.txt' } else { 'perfis\2\em-casa.txt' })
+function Publish-SlimeHomeGuest($view) {
+    if (-not $env:MASCOTE_PERFIL) { return }
+    $line=([int]$view.x),$view.what,[int]$view.inside,[int]$view.walking,[int]$view.direction,[int]$q.form,[int]$q.hue,[int]$view.frame -join "`t"
+    try { [IO.File]::WriteAllText($homeGuestFile,$line) } catch {}
+}
+function Update-SlimeHomeGuest($view) {
+    if ($env:MASCOTE_PERFIL) { return }
+    $p=$null
+    try { if (((Get-Date)-[IO.File]::GetLastWriteTime($homeGuestFile)).TotalSeconds -lt 3) { $p=[IO.File]::ReadAllText($homeGuestFile).Split("`t") } } catch {}
+    if (-not $p -or $p.Count -ne 8) { if ($view.guest) { $view.guest.image.Visibility='Collapsed' }; return }
+    if (-not $view.guest) {
+        $image=[Windows.Controls.Image]::new(); $image.Width=$FW; $image.Height=$FH; $image.IsHitTestVisible=$false
+        [Windows.Media.RenderOptions]::SetBitmapScalingMode($image,'NearestNeighbor')
+        $bmp=[Windows.Media.Imaging.WriteableBitmap]::new($FW,$FH,96,96,[Windows.Media.PixelFormats]::Pbgra32,$null)
+        $image.Source=$bmp; [void]$view.scene.Children.Add($image)
+        $view.guest=@{ image=$image; bmp=$bmp; body=[Blob]::new() }
+    }
+    $g=$view.guest
+    $g.x=[double]$p[0]+18   # um pouco ao lado, para não ficarem um em cima do outro
+    $g.what=$p[1]; $g.inside=$p[2] -eq '1'; $g.look=@{ form=[int]$p[5]; hue=[int]$p[6] }; $g.frame=[int]$p[7]
+    $g.image.Visibility='Visible'
+    Draw-SlimeHomeBody $g ($p[3] -eq '1') ([int]$p[4])
+}
+# A casa vazia continua lá quando o primeiro está fora, para ser vista (e receber o outro).
+function Update-SlimeEmptyHome {
+    $view=$emptyHome; $work=$q.workshop; if (-not $view -or -not $work) { return }
+    $view.light=Get-SlimeHomeLight (Get-Date).Hour; $view.weather=[string]$q.amb
+    $shelf=@(foreach ($i in 0..13) { $work.Stock($i) })
+    $key="$($work.Plot(0))$($work.Plot(1))$($work.Plot(2))|$($work.Crop(0)),$($work.Crop(1)),$($work.Crop(2))|$($work.LabStage)|$shelf|$($view.light.name)|$($view.weather)|$(Get-SlimeHomePlantHeight)|$($q.world.builds)|$($q.proposal.nome)"
+    if ($view.key -ne $key) { $view.key=$key; Draw-SlimeHomeScene $view $shelf }
+    Update-SlimeHomeGuest $view
+}
+
 function Draw-SlimeHomeBody($view,[bool]$moving,[int]$dir) {
     $b=$view.body; $f=$view.frame; if ($q.reducedMotion) { $f=10 }
     $b.form=$q.form; $b.hue=$q.hue; $b.cx=32; $b.t=$f*4; $b.wobPh=$f*2
-    if ($blob) { $b.cap=$blob.cap; $b.accessory=$blob.accessory; $b.wf=$blob.wf; $b.skin=$blob.skin }
+    if ($view.look) { $b.form=$view.look.form; $b.hue=$view.look.hue }
+    elseif ($blob) { $b.cap=$blob.cap; $b.accessory=$blob.accessory; $b.wf=$blob.wf; $b.skin=$blob.skin }
     $sy=1.0 + .03*[math]::Sin($f/7.0)
     if ($moving -and -not $q.reducedMotion) { $sy=1.0 + .18*[math]::Sin($f*1.1) }
     elseif ($view.what -eq 'trabalhar' -and -not $q.reducedMotion) { $sy=1.0 - .12*[math]::Abs([math]::Sin($f/3.0)) }
@@ -563,10 +600,16 @@ function Sync-SlimeHomePanel {
     $ui=$q.worldUI
     if (-not $ui -or -not $ui.homeHost) { return }
     if ($homeView) { if ($ui.homeHost.Child -ne $homeView.scene) { $ui.homeHost.Child=$homeView.scene } }
-    elseif ($ui.homeHost.Child -isnot [Windows.Controls.TextBlock]) {
-        $away=[Windows.Controls.TextBlock]::new(); $away.Text='Ele está passeando pela tela. A casa espera.'
-        $away.Margin=[Windows.Thickness]::new(6); $away.FontSize=7
-        $ui.homeHost.Child=$away
+    elseif ($q.workshop) {
+        if (-not $emptyHome) {
+            $script:emptyHome=New-SlimeHome
+            $emptyHome.image.Visibility='Collapsed'
+            $emptyHome.timer=[Windows.Threading.DispatcherTimer]::new()   # só desenha; ninguém vive por ele
+            $emptyHome.timer.Interval=[TimeSpan]::FromMilliseconds(200)
+            $emptyHome.timer.Add_Tick({ try { if ($emptyHome.scene.IsVisible) { Update-SlimeEmptyHome } } catch { Log-Err 'casa vazia' $_ } })
+            $emptyHome.timer.Start()
+        }
+        if ($ui.homeHost.Child -ne $emptyHome.scene) { $ui.homeHost.Child=$emptyHome.scene; Update-SlimeEmptyHome }
     }
     $text=Get-SlimeFridgeText
     if ($q.finding) { $text+="`nDescobriu: $($q.finding)" }
@@ -666,6 +709,7 @@ function Update-SlimeHome([datetime]$now=[datetime]::Now) {
         Invoke-SlimeHomeStep $view ($now.AddMilliseconds(-$view.remainder))
     }
     if (-not $view.what) { return }
+    Publish-SlimeHomeGuest $view
     Sync-SlimeHomePanel
     $work=$q.workshop
     $moving=$view.walking
@@ -681,6 +725,7 @@ function Update-SlimeHome([datetime]$now=[datetime]::Now) {
     $view.fx.Children.Clear()
     if ($view.what -ne 'guardar' -or $view.carry -ge 0) { Draw-SlimeHomeAction $view $moving }
     Draw-SlimeHomeAir $view $moving
+    Update-SlimeHomeGuest $view
 }
 
 function Show-SlimeHome {
@@ -698,5 +743,6 @@ function Close-SlimeHome {
     $view=$homeView; $script:homeView=$null
     $view.timer.Stop()
     Complete-SlimeHomeLeisure $view
+    if ($env:MASCOTE_PERFIL) { try { [IO.File]::Delete($homeGuestFile) } catch {} }
     Sync-SlimeHomePanel
 }

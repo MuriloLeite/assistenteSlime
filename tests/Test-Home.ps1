@@ -184,7 +184,18 @@ Check 'sopa mata a fome' ($q.hunger -eq 0 -and $q.workshop.Stock(11) -eq 0)
 $x=$homeView.x; New-Work '4,0,0'; Step $noon 3
 Check 'sem ninguém olhando ele continua andando lá dentro' ($homeView.x -ne $x)
 Close-SlimeHome
-Check 'fora de casa a aba diz que ele saiu, e a geladeira continua' ($q.worldUI.homeHost.Child.Text -match 'passeando' -and $q.worldUI.fridge.Text -match 'vazia')
+Check 'fora de casa a casa continua desenhada, e a geladeira também' ($q.worldUI.homeHost.Child -is [Windows.Controls.Canvas] -and $emptyHome.back.Children.Count -gt 20 -and
+    $emptyHome.image.Visibility -eq 'Collapsed' -and $q.worldUI.fridge.Text -match 'vazia')
+# o outro Slime avisa que está em casa e aparece nela
+$homeGuestFile=Join-Path ([IO.Path]::GetTempPath()) ('em-casa-'+[guid]::NewGuid().ToString('N')+'.txt')
+[IO.File]::WriteAllText($homeGuestFile,"120`tdescansar`t0`t0`t1`t0`t3`t10")
+Update-SlimeHomeGuest $emptyHome
+Check 'o outro aparece na mesma casa' ($emptyHome.guest.image.Visibility -eq 'Visible' -and $emptyHome.scene.Children.Contains($emptyHome.guest.image))
+[IO.File]::Delete($homeGuestFile); Update-SlimeHomeGuest $emptyHome
+Check 'e some quando sai' ($emptyHome.guest.image.Visibility -eq 'Collapsed')
+$env:MASCOTE_PERFIL='2'; Publish-SlimeHomeGuest @{ x=50.0; what='comer'; inside=$false; walking=$false; direction=1; frame=3 }
+Check 'o segundo avisa onde está' ((Get-Content $homeGuestFile -Raw) -match "^50`tcomer`t")
+Remove-Item $homeGuestFile; $env:MASCOTE_PERFIL=$null
 $q.worldUI=$null
 Show-SlimeHome; $homeView.timer.Stop(); $homeView.free='horta'; $homeView.freeUntil=[datetime]::MaxValue
 

@@ -159,7 +159,7 @@ function Watch-SlimeOther([datetime]$now) {
     $p=$null; try { $p=[IO.File]::ReadAllText($slimeEarFile).Split("`t") } catch {}
     if ($p.Count -eq 2 -and [long]$p[0] -gt $slimeOtherSeen.ticks) {
         $slimeOtherSeen.ticks=[long]$p[0]
-        Add-SlimeEpisode "o outro disse «$($p[1])»"
+        Add-SlimeEpisode $(if ($p[1] -like 'sinal_*') { "vi: o outro $($slimeDid[$p[1]])" } else { "o outro disse «$($p[1])»" })
     }
     if ($o.gesture -lt 0 -or $o.asleep) { return }
     # o mesmo gesto só volta a chamar atenção depois de um tempo

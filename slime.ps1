@@ -1738,6 +1738,12 @@ $timer.Add_Tick({ try {
   $blob.eye=$eye; $blob.mouth=$mouth; $blob.blush=$blush; $blob.eyeDx=$eyeDx; $blob.typing=$tp; $blob.hb=$hb; $blob.armR=$q.armR; $blob.armRA=$q.armRA; $blob.bub=$q.bub; $blob.armL=$q.armL; $blob.armLA=$q.armLA; $blob.ball=$q.ball; $blob.wink=$wink; $blob.form=$(if ($q.ball -gt 0.001) { 0 } else { $q.form }); $blob.hue=$q.hue; $blob.wf=$q.wp; $blob.bottle=$q.bottle; $blob.cap=$q.cap; $blob.glasses=$q.glasses; $blob.snack=$q.snack
   $blob.eyeDx=$q.gazeX; $blob.eyeDy=$q.gazeY; $blob.brow=$brow; $blob.lid=$lid
   Update-GelDeformation
+  # sinal de luz: cerca de um segundo, em quatro desenhos sem significado combinado
+  if ($q.signal -and $fr - $q.signal.from -lt 60) {
+      $k=$fr - $q.signal.from
+      $on=switch ($q.signal.kind) { 'sinal_um' { $k -lt 14 } 'sinal_dois' { $k -lt 9 -or ($k -ge 20 -and $k -lt 29) } 'sinal_longo' { $k -lt 55 } default { $k % 8 -lt 4 } }
+      $blob.think=[double][bool]$on
+  }
   $blob.faceLagX=if ($q.reducedMotion) {0} else {$gel.faceX}
   $blob.faceLagY=if ($q.reducedMotion) {0} else {$gel.faceY}
   $blob.highlightLag=$blob.faceLagX*.82

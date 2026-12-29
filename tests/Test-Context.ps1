@@ -224,6 +224,18 @@ Check 'sabe o nome do que está usando' ((Get-SlimeWorn) -join ' ' -eq 'chapeu_a
 [void](Invoke-SlimeStep 'chapeu_palha' ([datetime]::Now)); [void](Invoke-SlimeStep 'cor_verde' ([datetime]::Now))
 Check 'troca por vontade própria' ($q.hatChoice -eq 5 -and $q.hue -eq 0 -and $q.baseHue -eq 0 -and $slimeDid.ContainsKey('chapeu_palha'))
 
+# ---- cada vida reage do seu jeito à comida e ao chão
+$mind=[pscustomobject]@{ Seed=7; X=[double[]]::new(7) }
+$a=Get-SlimeFoodSecret 4; Check 'a mesma comida faz sempre o mesmo nele' ("$(Get-SlimeFoodSecret 4 | Out-String)" -eq "$($a | Out-String)")
+$food=@(foreach ($s in 1..20) { $mind.Seed=$s; (Get-SlimeFoodSecret 4).sleepy }) | Sort-Object -Unique
+Check 'e coisas diferentes em cada um' ($food.Count -gt 1)
+$mind.Seed=7; $ground=@(foreach ($z in 'esquerda','centro','direita') { foreach ($s in 1..5) { $mind.Seed=$s; Get-SlimeGround $z } }) | Sort-Object -Unique
+Check 'o chão tem sensações próprias' ($ground.Count -gt 2)
+$q.x=100; $minX=40; $maxX=1500; $mind.Seed=1; foreach ($s in 1..30) { $mind.Seed=$s; if (Get-SlimeGround 'esquerda') { break } }
+Check 'sente o chão onde está' ((Get-SlimeSelf) -match [regex]::Escape((Get-SlimeGround 'esquerda')))
+Check 'pisca sinais sem significado' ((Invoke-SlimeStep 'sinal_dois' ([datetime]::Now)) -and $q.signal.kind -eq 'sinal_dois' -and $slimeDid.ContainsKey('sinal_dois'))
+$mind=$null
+
 # ---- o que a ação fez com o corpo dele
 Reset-Body; $q.hunger=60; $q.sleepy=20; $q.mood=50; $sent=$null; $context.doing=$null
 Start-SlimeDoing 'ir_para_casa' ([datetime]::Now.AddMinutes(-5))

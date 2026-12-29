@@ -13,7 +13,9 @@ GESTOS = {'olhar': 'virar os olhos para os lados', 'pular': 'saltar no lugar', '
           'derreter': 'deixar o corpo escorrer no chão', 'sol': 'achatar o corpo de barriga para cima', 'tremer': 'vibrar o corpo',
           'pensar': 'parar e acender o núcleo', 'ver': 'fixar os olhos em um ponto', 'tocar': 'encostar um braço no vidro da tela',
           'ouvir': 'parar e virar o corpo para um som', 'provar': 'encostar a boca no chão', 'cochilar': 'fechar os olhos e amolecer',
-          'respirar': 'encher e esvaziar o corpo devagar', 'esperar': 'ficar parado um instante'}
+          'respirar': 'encher e esvaziar o corpo devagar', 'esperar': 'ficar parado um instante',
+          'sinal_um': 'piscar o núcleo uma vez', 'sinal_dois': 'piscar o núcleo duas vezes',
+          'sinal_longo': 'acender o núcleo por um tempo', 'sinal_rapido': 'piscar o núcleo depressa'}
 LUGARES = {'ir_esquerda': 'ir para a esquerda', 'ir_centro': 'ir para o meio', 'ir_direita': 'ir para a direita',
            'ir_outra_tela': 'ir para a outra tela', 'usar_brinquedo': 'entrar no objeto aberto',
            'ir_para_casa': 'ir até a porta do canto e atravessar'}

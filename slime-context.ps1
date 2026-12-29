@@ -110,7 +110,8 @@ $slimeDid = @{ pular='pulou'; acenar='acenou'; olhar='olhou em volta'; dancar='d
     espiar='espiou'; farejar='farejou o chão'; sacudir='se sacudiu'; derreter='escorreu no chão'; sol='achatou o corpo'; tremer='vibrou o corpo'
     pensar='ficou pensando'; ver='ficou olhando'; tocar='cutucou a tela'; ouvir='ficou escutando'; provar='provou o chão'; cochilar='fechou os olhos e amoleceu'; respirar='respirou fundo'
     ir_para_casa='atravessou a porta do canto'; esperar='ficou parado'; ir_esquerda='foi para a esquerda'; ir_centro='foi para o centro'; ir_direita='foi para a direita'
-    ir_outra_tela='foi para a outra tela'; usar_brinquedo='entrou no objeto' }
+    ir_outra_tela='foi para a outra tela'; usar_brinquedo='entrou no objeto'
+    sinal_um='piscou o núcleo uma vez'; sinal_dois='piscou o núcleo duas vezes'; sinal_longo='acendeu o núcleo por um tempo'; sinal_rapido='piscou o núcleo depressa' }
 
 function Test-SlimeBusy { $q.quiet -or $q.dormindo -or $q.drag -or $cv.Visibility -eq 'Collapsed' }
 function Stop-SlimePlan {
@@ -148,6 +149,7 @@ function Complete-SlimeDoing([datetime]$now) {
 # Verdadeiro quando o passo terminou de ser iniciado; falso quando ainda precisa chegar perto e tentar de novo.
 function Invoke-SlimeStep([string]$step, [datetime]$now) {
     if ($step -eq 'esperar') { $context.wait = $now.AddSeconds(4) }
+    elseif ($step -like 'sinal_*') { $q.signal=@{ kind=$step; from=$q.fr }; $context.wait=$now.AddSeconds(2); Send-SlimeSaid $step }
     elseif ($slimeHats.Contains($step) -or $slimeTrims.Contains($step) -or $slimeColors.Contains($step)) { Set-SlimeLook $step }
     elseif ($slimeSteps[$step]) {
         if ($step -eq 'acenar' -and $mind -and -not $mind.CanContact([SlimeMind+Contact]::Gesture)) { return $true }
@@ -469,6 +471,7 @@ function Update-SlimeContext {
         return
     }
     Watch-SlimeOther $now
+    Update-SlimeGround $now
     if ($context.hiddenAt) {
         $minutes = ($now - $context.hiddenAt).TotalMinutes; $context.hiddenAt = $null
         # escondido, ele não via a pessoa: esse tempo não é ausência dela
@@ -562,7 +565,30 @@ function Get-SlimeSelf {
     if ($act -and $slimeDid[$act]) { $parts+="o que fiz por último: $($slimeDid[$act])" }
     if ($q.hunger -ge 50) { $parts+='com fome' }
     if ($q.sleepy -ge 60) { $parts+='com sono' }
+    if ($null -ne $minX -and $maxX -gt $minX) { $g=Get-SlimeGround (Get-SlimePlace $q.x $minX $maxX); if ($g) { $parts+=$g } }
+    # o clima da máquina é sentido no corpo
+    if ($life -and $life.Heat -gt .6) { $parts+='meu corpo está quente' }
+    if ($climate -and $climate.Battery -lt .3) { $parts+='estou sem força' }
     $parts -join '; '
+}
+# Cada trecho da tela se sente de um jeito, sorteado por vida. Vazio: nada de especial.
+$slimeGrounds=@{ 'aqui o chão é morno'=@{sleepy=2}; 'aqui o chão é fresco'=@{sleepy=-2}; 'aqui é gostoso de ficar'=@{mood=1}
+                 'aqui o chão formiga'=@{bored=-.03}; 'aqui o corpo pesa'=@{mood=-1} }
+function Get-SlimeGround([string]$zone) {
+    if (-not $mind -or $null -eq $mind.Seed) { return '' }
+    $r=[Random]::new([int](([long]$mind.Seed*131 + @('esquerda','centro','direita').IndexOf($zone)) % 1000003)); [void]$r.Next()
+    $names=@('') + @($slimeGrounds.Keys | Sort-Object) + ''
+    $names[$r.Next($names.Count)]
+}
+# uma vez por minuto, o lugar age no corpo
+function Update-SlimeGround([datetime]$now) {
+    if ($now -lt $context.groundAt) { return }
+    $context.groundAt=$now.AddMinutes(1)
+    $g=Get-SlimeGround (Get-SlimePlace $q.x $minX $maxX); if (-not $g) { return }
+    $e=$slimeGrounds[$g]
+    if ($e.sleepy) { $q.sleepy=[math]::Max(0,[math]::Min(100,$q.sleepy+$e.sleepy)) }
+    if ($e.mood) { Mood $e.mood }
+    if ($e.bored) { $mind.X[3]=[math]::Max(0,[math]::Min(1,$mind.X[3]+$e.bored)) }
 }
 function Set-SlimeLook([string]$id) {
     if ($slimeHats.Contains($id)) { $q.hatChoice=@($slimeHats.Keys).IndexOf($id) }

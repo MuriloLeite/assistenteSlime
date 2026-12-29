@@ -288,7 +288,23 @@ function Step-SlimeMealHunger([int]$fruit,[bool]$shared) {
     if ($slimeCropValue.ContainsKey($fruit)) { $q.hunger=$q.hunger*(1 - $slimeCropValue[$fruit]*$(if ($shared) { .5 } else { 1 })) }
     elseif ($mind -and $q.routine) { $q.hunger=$q.routine.Eat($mind,$fruit,$q.hunger,$shared) }
     else { $q.hunger=0 }
-    if ($fruit -eq 5 -or $fruit -ge 10) { Mood 6 }   # morango e prato feito animam
+    Complete-SlimeFoodSecret $fruit
+}
+# O que cada comida faz além de matar a fome é sorteado por vida: nem ele nem nós sabemos antes.
+function Get-SlimeFoodSecret([int]$fruit) {
+    $r=[Random]::new([int](([long]$mind.Seed*31 + $fruit) % 1000003)); [void]$r.Next()
+    @{ sleepy=(-15,0,15)[$r.Next(3)]; mood=(-8,0,8)[$r.Next(3)]; bored=(-.15,0,.15)[$r.Next(3)] }
+}
+function Complete-SlimeFoodSecret([int]$fruit) {
+    if (-not $mind -or $null -eq $mind.Seed) { return }
+    $f=Get-SlimeFoodSecret $fruit
+    $q.sleepy=[math]::Max(0,[math]::Min(100,$q.sleepy+$f.sleepy))
+    if ($f.mood) { Mood $f.mood }
+    $mind.X[3]=[math]::Max(0,[math]::Min(1,$mind.X[3]+$f.bored))
+    $felt=@($(if ($f.sleepy -gt 0) { 'fiquei com sono' } elseif ($f.sleepy) { 'o sono passou' })
+            $(if ($f.mood -gt 0) { 'me senti bem' } elseif ($f.mood) { 'me senti mal' })
+            $(if ($f.bored -gt 0) { 'fiquei mole de tédio' } elseif ($f.bored) { 'fiquei animado' })) | Where-Object { $_ }
+    if ($felt -and (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue)) { Add-SlimeEpisode "comi $($slimeFruitNames[$fruit]) e $($felt -join ', ')" }
 }
 
 # Comeu uma fruta da despensa.
@@ -300,7 +316,7 @@ function Complete-SlimeHomeMeal([int]$fruit) {
     $q.fedAt=[DateTime]::Now.AddMinutes(-3*$q.hunger)
     $q.fruitMemory[$fruit]++
     if ($homeLog) { $homeLog.meals[$fruit]++ }
-    Mood 6; Add-Experience 5; Save-State
+    Add-Experience 5; Save-State
 }
 
 # O corpo de verdade: mesma cor, forma e chapéu, piscando, quicando e mastigando.

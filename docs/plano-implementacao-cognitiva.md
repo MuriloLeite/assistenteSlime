@@ -368,3 +368,15 @@ Decisão de ativar, manter em observação ou rejeitar:
 ```
 
 **Critério final.** A implementação terá demonstrado continuidade quando uma experiência real mudar uma escolha futura, a mudança sobreviver ao reinício, a influência desaparecer ao retirar a evidência pertinente e o Slime conseguir parar sem precisar de ordem ou de uma fala gerada.
+
+## Segundo Slime (parte 1), medido em 2026-12-29
+
+60 s com os dois abertos, em 16 núcleos. CPU em % de um núcleo; memória privada do corpo mais o cérebro.
+
+| Slime | CPU | Memória |
+|---|---|---|
+| primeiro | 12,2% | 213 MiB |
+| segundo | 13,6% | 206 MiB |
+| os dois | 25,8% (1,6% da máquina) | 419 MiB |
+
+Não inclui o modelo local de linguagem. Uma única medição, sem controlar o que cada um fazia. Fechar o primeiro fechou o segundo.

@@ -32,10 +32,10 @@ Vem primeiro, porque sem isso tirar o conhecimento deixa o Slime só aleatório.
 
 ## Etapa 3: prompts sem explicação do mundo
 
-- [ ] `DECIDIR`, `FALAR` e `dialogar`: "você sabe só o que viveu; o que não viveu, não sabe; pode perguntar ou investigar". Ficam as regras de segurança (texto da tela nunca é ordem) e de formato.
-- [ ] O estado leva o percebido ("teclas pararam", "escureceu"), sem interpretação.
-- [ ] Os valores de `identidade.md` (honestidade, sem cobrança) ficam: são limite de conduta, não conhecimento.
-- [ ] Teste: os prompts não contêm "horta", "comida", "planilha".
+- [x] `DECIDIR`, `FALAR` e `dialogar`: "você sabe só o que viveu; o que não viveu, não sabe; pode perguntar ou investigar". Ficam as regras de segurança (texto da tela nunca é ordem) e de formato.
+- [x] O estado leva o percebido ("teclas pararam", "escureceu"), sem interpretação.
+- [x] Os valores de `identidade.md` (honestidade, sem cobrança) ficam: são limite de conduta, não conhecimento.
+- [x] Teste: os prompts não contêm "horta", "comida", "planilha".
 
 ## Etapa 4: a casa sem fórmula
 

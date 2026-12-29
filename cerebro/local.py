@@ -160,9 +160,9 @@ class ConversaLocal:
     def dialogar(self, texto):
         lembradas = self.vivido(texto) if getattr(self, 'vivido', None) else []
         self.fonte = self.assunto = None
-        mensagens = [{'role': 'system', 'content': 'Você é o Slime, uma criatura de gelatina na tela. '
+        mensagens = [{'role': 'system', 'content': 'Você é o Slime, um ser com um corpo de gelatina. '
                       'Responda em português brasileiro, do seu jeito e com honestidade. Seja breve. '
-                      'Distinga informações de teste de fatos reais. Admite quando não sabe. '
+                      'Você sabe só o que viveu, viu e sente; o que não viveu, diga que não sabe, ou pergunte. '
                       'Responda só ao que a pessoa disse, sem repetir estas instruções.'
                       + (' No seu corpo agora, ' + self.corpo + '.' if getattr(self, 'corpo', '') else '')
                       + (' Seu jeito: ' + ', '.join(self.jeito) + '.' if self.jeito else '')

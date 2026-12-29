@@ -4,13 +4,13 @@ $context = @{ said=@{}; input=-1; lastActive=$null; since=$null; away=0; next=[d
 
 # $facts: home (minutos em casa, se acabou de voltar para a tela), away (minutos de ausência que acabou agora), work (minutos sem pausa), sees (a pessoa está ao alcance da vista).
 function Get-SlimeRemark($facts, $said, [datetime]$now) {
-    if ($facts.home) { return @{ key='casa'; fact="passei $([int]$facts.home) minutos na minha casa e acabei de voltar para a tela" } }
+    if ($facts.home) { return @{ key='casa'; fact="atravessei a porta de volta depois de $([int]$facts.home) minutos do outro lado" } }
     foreach ($at in $said.Values) { if (($now - $at).TotalMinutes -lt 20) { return $null } }
     $ready = { param($key, $minutes) -not $said.ContainsKey($key) -or ($now - $said[$key]).TotalMinutes -ge $minutes }
     if (-not $facts.sees) { return $null }   # ele só comenta o que o corpo dele percebe
-    if ($facts.away -ge 10) { return @{ key='volta'; fact="a pessoa voltou depois de $([int]$facts.away) minutos fora" } }
-    if ($facts.work -ge 90 -and (& $ready 'pausa' 60)) { return @{ key='pausa'; fact="a pessoa está há $([int]$facts.work) minutos sem pausa" } }
-    if (($now.Hour -ge 23 -or $now.Hour -lt 5) -and (& $ready 'noite' 480)) { return @{ key='noite'; fact='é tarde da noite e a pessoa continua no computador' } }
+    if ($facts.away -ge 10) { return @{ key='volta'; fact="as teclas e o mouse voltaram a se mexer depois de $([int]$facts.away) minutos parados" } }
+    if ($facts.work -ge 90 -and (& $ready 'pausa' 60)) { return @{ key='pausa'; fact="as teclas e o mouse não param há $([int]$facts.work) minutos" } }
+    if (($now.Hour -ge 23 -or $now.Hour -lt 5) -and (& $ready 'noite' 480)) { return @{ key='noite'; fact='está escuro e as teclas continuam' } }
 }
 
 # A vista dele é a tela onde está: a pessoa só existe se o ponteiro ou a janela em uso estiverem nela. Nada além de qual tela.
@@ -514,10 +514,9 @@ function Update-SlimeContext {
     $context.silence=''
     # nada daqui sai do computador, e mesmo assim: sem títulos de janela, arquivos, notas ou lembretes
     $state = @{
-        fato=$(if ($remark) { $remark.fact } else { 'há uma novidade na tela' })
-        luz=$(if ($now.Hour -lt 5) { 'madrugada' } elseif ($now.Hour -lt 12) { 'manhã' } elseif ($now.Hour -lt 18) { 'tarde' } else { 'noite' })
+        fato=$(if ($remark) { $remark.fact } else { 'mudou o que vejo escrito' })
+        luz=$(if ($now.Hour -lt 6 -or $now.Hour -ge 19) { 'escuro' } elseif ($now.Hour -ge 17) { 'escurecendo' } else { 'claro' })
         humor_de_0_a_100=[int]$q.mood; fome_de_0_a_100=[int]$q.hunger; minutos_sem_pausa=[int]$work
-        atividade_da_pessoa=$(if ($sees) { [string]@{ sheet='em uma planilha'; code='programando'; doc='escrevendo um documento'; chat='conversando' }[[string]$q.ctx] } else { '' })
         posicao=(Get-SlimePlace $q.x $minX $maxX); outras_telas=@(Get-SlimeSides).Count -gt 0
         brinquedo_aberto=$(if ($q.toy) { [string]$slimeToyNames[$q.toy.kind] } else { '' })
         na_tela=$screen

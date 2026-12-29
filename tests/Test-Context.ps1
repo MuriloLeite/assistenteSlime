@@ -46,7 +46,7 @@ Check 'silêncio, foco e madrugada param a casa' (-not (Test-SlimeHomeWorking @{
 
 # ---- sequência composta pelo modelo, passo a passo
 Check 'sabe em que parte da tela está' ((Get-SlimePlace 100 40 1500) -eq 'esquerda' -and (Get-SlimePlace 760 40 1500) -eq 'centro' -and (Get-SlimePlace 1400 40 1500) -eq 'direita')
-Check 'volta de casa é assunto mesmo logo após outro comentário' ((Get-SlimeRemark @{home=50;away=0;work=0;sees=$true} @{pausa=$now.AddMinutes(-3)} $now).fact -match '50 minutos na minha casa')
+Check 'volta de casa é assunto mesmo logo após outro comentário' ((Get-SlimeRemark @{home=50;away=0;work=0;sees=$true} @{pausa=$now.AddMinutes(-3)} $now).fact -match 'atravessei a porta de volta depois de 50 minutos')
 Check 'memória conta há quanto tempo foi' (((Get-SlimeMemory @(@{at=$now.AddMinutes(-7);text='dançou'}) $now) -join '') -eq 'há 7 min: dançou')
 
 $script:states=[Collections.ArrayList]::new(); $script:sent=$null; $script:spoken=$null; $script:crossed=0; $script:released=$false
@@ -93,9 +93,9 @@ foreach ($stop in 'quiet','drag','dormindo','fixed') {
 Reset-Body; Send-Impulse @('pular'); $cv.Visibility='Collapsed'; Update-SlimeContext
 Check 'para tudo ao ser escondido' (-not $states.Count -and -not $context.plan.Count)
 $context.hiddenAt=[datetime]::Now.AddMinutes(-50); $cv.Visibility='Visible'; $sent=$null; Update-SlimeContext
-Check 'ao voltar para a tela, pensa no que fez em casa' ($sent.estado.fato -match 'na minha casa' -and $sent.estado.em_casa -eq 'colheu 2 frutas; dormiu')
+Check 'ao voltar para a tela, pensa no que fez em casa' ($sent.estado.fato -match 'atravessei a porta' -and $sent.estado.em_casa -eq 'colheu 2 frutas; dormiu')
 Check 'só vão ao modelo os campos previstos' (-not (@($sent.estado.Keys) | Where-Object { $_ -notin 'fato','luz','humor_de_0_a_100','fome_de_0_a_100','minutos_sem_pausa','atividade_da_pessoa','posicao','outras_telas','brinquedo_aberto','memoria','em_casa','personalidade','na_tela','corpo','vestindo' }))
-Check 'não sabe o relógio; vê a claridade' ($sent.estado.luz -in 'manhã','tarde','noite','madrugada' -and $sent.estado.atividade_da_pessoa -eq 'programando')
+Check 'não sabe o relógio nem o que a pessoa faz; vê a claridade' ($sent.estado.luz -in 'claro','escurecendo','escuro' -and -not $sent.estado.atividade_da_pessoa)
 Reset-Body; $sees=$false; $context.next=[datetime]::Now.AddMinutes(-1); $sent=$null; Update-SlimeContext
 Check 'sem assunto, não chama o modelo' (-not $sent -and $context.silence -eq 'sem assunto novo')
 Reset-Body; $context.asked=$null; Receive-SlimeImpulse ([pscustomobject]@{fala='x';passos=@('pular')})

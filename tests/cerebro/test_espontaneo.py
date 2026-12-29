@@ -93,6 +93,18 @@ class Espontaneo(unittest.TestCase):
         for motivo in ('fome', 'com', 'comer', 'comida', 'tédio', 'frio', 'sol', 'horta', 'descansar', 'brinc', 'casa', 'cochil'):
             self.assertNotRegex(textos, rf'\b{motivo}')
 
+    def test_os_prompts_nao_explicam_o_mundo(self):
+        vistos = []
+        local = Local.__new__(Local)
+        local.modelo = lambda mensagens: vistos.append(mensagens) or 'Não sei.'
+        local.jeito, local.historico = [], []
+        local.conversa = type('C', (), {'nao_guardar': True})()
+        local.dialogar('o que é isso?')
+        for prompt in (espontaneo.DECIDIR, espontaneo.FALAR, vistos[0][0]['content']):
+            self.assertIn('viveu' if 'Eu sou' not in prompt else 'vivi', prompt)
+            for palavra in ('horta', 'comida', 'planilha', 'computador', 'criatura de gelatina'):
+                self.assertNotIn(palavra, prompt)
+
     def test_conversa_leva_o_que_ele_ve(self):
         vistos = []
         local = Local.__new__(Local)

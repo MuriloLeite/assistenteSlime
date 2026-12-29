@@ -432,7 +432,7 @@ function Refresh-World {
 function Open-World {
     if ($q.worldWindow) { [void]$q.worldWindow.Activate(); return }
     $window=[Windows.Window]::new()
-    $window.Title='Refúgio'; $window.Width=535; $window.Height=455
+    $window.Title='Refúgio'; $window.Width=[math]::Min(860,[Windows.SystemParameters]::WorkArea.Width); $window.Height=[math]::Min(620,[Windows.SystemParameters]::WorkArea.Height)
     $window.MinWidth=410; $window.MinHeight=330; $window.Background=Brush '#F5F0FA'; $window.WindowStartupLocation='CenterScreen'
     $panel=[Windows.Controls.DockPanel]::new(); $panel.Margin=[Windows.Thickness]::new(16)
     $heading=New-SlimeLabel 'Refúgio' 24 '#312044' $true

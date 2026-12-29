@@ -75,7 +75,7 @@ New-Work '4,0,0'; Step $noon
 Check 'na chuva ele ainda colhe' ($homeView.what -eq 'trabalhar')
 $q.amb=''; New-Work '4,0,0' '6,0,0'; Step $noon
 Check 'despensa cheia: não finge colher, vai a outro canteiro' ($homeView.spot -ne 'canteiro0')
-Step $noon 90   # anda até o outro canteiro antes de mexer
+Step $noon 120   # anda até o outro canteiro antes de mexer
 Update-SlimeWorkshop
 Check 'despensa cheia não trava a oficina' ($q.workshop.Plot(1) -eq 1 -and $q.workshop.Plot(0) -eq 4)
 
@@ -123,6 +123,20 @@ Check 'recusado não entra' (-not $q.proposal -and @(Get-SlimeBuilds).Count -eq 
 Invoke-SlimeBuildCommand 'remover'
 Check 'dá para desfazer' (@(Get-SlimeBuilds).Count -eq 0)
 $q.world=$null
+
+# casa em pixel art: coisas novas que ele escolhe
+foreach ($act in 'janela','tapete','planta') {
+    $plan=Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$false; sleepy=0; rain=$true; free=$act }
+    Check "escolhe $act, mesmo com chuva" ($plan.what -eq $act -and $plan.spot -eq $(if ($act -eq 'tapete') { 'mesa' } else { $act }) -and $act -in $slimeHomeActs)
+}
+$q.world=@{ homeTaste=''; builds=''; quarto='' }; $v=@{spot='planta';asked=$false}
+Start-SlimeHomeLeisure $v 'planta'; $v.visit.ticks=40; Complete-SlimeHomeLeisure $v
+Check 'cuidar da planta rende' ((Read-SlimeHomeTaste $q.world.homeTaste).planta -gt 0)
+$q.world=$null
+Check 'cozinha no fogão' ((Get-SlimeHomePlan @{ hour=15; minute=2; hunger=0; stock=0; due=$true; next=4; sleepy=0 }).spot -eq 'fogao')
+function Test-Open([string]$what,[string]$spot,[bool]$walking) { Test-SlimeFridgeOpen @{ what=$what; spot=$spot; walking=$walking } }
+Check 'a geladeira abre quando ele pega ou guarda' ((Test-Open 'guardar' 'despensa' $false) -and (Test-Open 'comer' 'despensa' $false) -and
+    -not (Test-Open 'guardar' 'despensa' $true) -and -not (Test-Open 'computador' 'computador' $false))
 
 # luz
 Check 'manhã, dia, tarde e noite têm luz própria' (@(6,12,18,22 | ForEach-Object { (Get-SlimeHomeLight $_).name } | Select-Object -Unique).Count -eq 4)

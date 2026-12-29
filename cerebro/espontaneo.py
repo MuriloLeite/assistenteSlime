@@ -17,6 +17,11 @@ GESTOS = {'olhar': 'virar os olhos para os lados', 'pular': 'saltar no lugar', '
 LUGARES = {'ir_esquerda': 'ir para a esquerda', 'ir_centro': 'ir para o meio', 'ir_direita': 'ir para a direita',
            'ir_outra_tela': 'ir para a outra tela', 'usar_brinquedo': 'entrar no objeto aberto',
            'ir_para_casa': 'ir até a porta do canto e atravessar'}
+CASA = {'casa:descansar': 'ficar parado junto à mesa', 'casa:computador': 'mexer na caixa que acende',
+        'casa:bancada': 'mexer no balcão dos vidros', 'casa:horta': 'mexer na terra lá fora', 'casa:cama': 'deitar no pano macio',
+        'casa:janela': 'ficar junto ao buraco claro da parede', 'casa:tapete': 'esparramar no pano do chão',
+        'casa:planta': 'mexer na coisa verde', 'casa:comer': 'engolir uma coisa guardada', 'casa:cozinhar': 'juntar coisas no calor',
+        'casa:brincar': 'mexer nos objetos da mesa', 'casa:sair': 'atravessar a porta de volta'}
 APARENCIA = {f'chapeu_{n}': f'pôr na cabeça: {d}' for n, d in (
     ('sono', 'touca de dormir'), ('natal', 'gorro de Natal'), ('abobora', 'abóbora'), ('festa', 'chapéu de festa'),
     ('palha', 'chapéu de palha'), ('inverno', 'touca de inverno'), ('flores', 'flores'), ('folha', 'folha'))}
@@ -46,6 +51,10 @@ def modelo(mensagens, formato=False, temperatura=0.8):
 
 def acoes(estado):
     """Só o que é possível agora: o modelo não escolhe o lugar onde já está, nem brinquedo guardado."""
+    if estado.get('atividades'):   # do outro lado da porta
+        casa = ['casa:' + a for a in estado['atividades'] if 'casa:' + a in CASA] + ['casa:sair']
+        random.shuffle(casa)
+        return casa
     ir = ['ir_' + lugar for lugar in ('esquerda', 'centro', 'direita') if lugar != estado.get('posicao')]
     if estado.get('outras_telas') is True:
         ir.append('ir_outra_tela')
@@ -110,7 +119,7 @@ def pensar(estado, anteriores, modelo=modelo, sorte=random.random, efeitos=None,
         'vontade': {'type': 'string', 'maxLength': 80},
         'passos': {'type': 'array', 'maxItems': 4, 'items': {'type': 'string', 'enum': possiveis}},
         'falar': {'type': 'integer', 'minimum': 0, 'maximum': 10}}}
-    nomes = {**GESTOS, **LUGARES, **APARENCIA}
+    nomes = {**GESTOS, **LUGARES, **APARENCIA, **CASA}
     pedido = json.dumps(dict(estado, acoes_possiveis={
         p: nomes[p] + (f' (já fiz: {efeitos[p]})' if p in (efeitos or {}) else ' (nunca fiz)') for p in possiveis}), ensure_ascii=False)
     try:
@@ -122,5 +131,7 @@ def pensar(estado, anteriores, modelo=modelo, sorte=random.random, efeitos=None,
             passos = []
     except (TypeError, ValueError, KeyError):
         return '', []
+    if estado.get('atividades'):
+        return '', passos   # lá dentro não há com quem falar
     quer = type(falar) is int and 0 < falar <= 10 and sorte() * 10 < falar
     return escrever(estado, anteriores, modelo) if quer else '', passos

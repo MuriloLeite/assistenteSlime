@@ -234,6 +234,13 @@ $sent=$null; Start-SlimeDoing 'ir_para_casa' ([datetime]::Now.AddMinutes(-1)); $
 Check 'leva a diferença que ele sentiu' ($sent.fome -eq -10 -and $sent.sono -eq 0)
 $sent=$null; Complete-SlimeDoing ([datetime]::Now)
 Check 'cada ação conta uma vez' (-not $sent)
+# dentro de casa o modelo também escolhe
+$script:homeView=@{ free='descansar'; freeUntil=[datetime]::MinValue }; $q.workshop=$null; $sent=$null; $context.homeThink=[datetime]::MinValue
+$cv.Visibility='Collapsed'; Update-SlimeHomeThought ([datetime]::Now)
+Check 'em casa, pergunta ao modelo com o que há lá' ($sent.tipo -eq 'espontaneo' -and 'janela' -in $sent.estado.atividades -and 'comer' -notin $sent.estado.atividades)
+Receive-SlimeImpulse ([pscustomobject]@{ passos=@('casa:janela'); vontade='olhar'; fala='' })
+Check 'e faz o que ele escolheu' ($homeView.free -eq 'janela' -and $homeView.freeUntil -gt [datetime]::Now.AddMinutes(1))
+$script:homeView=$null; $cv.Visibility='Visible'; $sent=$null; $context.homeThink=[datetime]::MinValue
 
 # ---- campo de visão: perto é nítido, longe some
 $line={ param($text,$x,$y) @{ text=$text; x=$x; y=$y; w=100; h=10 } }

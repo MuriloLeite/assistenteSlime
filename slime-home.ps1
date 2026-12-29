@@ -44,7 +44,11 @@ function Complete-SlimeHomeLeisure($view) {
     $visit=$view.visit
     $view.visit=$null
     if (-not $visit -or -not $q.world -or $visit.ticks -lt 10) { return }
-    if ($brain.channel -and $visit.name -eq 'cama') { Send-Brain @{ tipo='efeito'; acao='casa:cama'; sono=[int]($q.sleepy-$visit.sleepy) } }
+    if ($brain.channel) {
+        $felt=@{ tipo='efeito'; acao="casa:$($visit.name)"; fome=[int]($q.hunger-$visit.hunger); sono=[int]($q.sleepy-$visit.sleepy); humor=[int]($q.mood-$visit.mood) }
+        if ($mind -and $visit.x) { foreach ($s in @(@('cansaco',1),@('tedio',3),@('curiosidade',4),@('contato',5),@('receio',6))) { $felt[$s[0]]=[int](100*($mind.X[$s[1]]-$visit.x[$s[1]])) } }
+        Send-Brain $felt
+    }
     $gain=switch ($visit.name) {
         'computador' { if (-not $view.asked) { return }; [double][bool]$view.found }
         'brincar' { if (-not $visit.tried) { return }; if ($visit.discovered) { 1.0 } else { .2 } }
@@ -644,6 +648,25 @@ function New-SlimeHomePanel($ui) {
     foreach ($item in $ui.homeHost,$ui.fridge,$ui.history,$ui.log,$ui.historyBox) { [void]$panel.Children.Add($item) }
     Sync-SlimeHomePanel
     $panel
+}
+
+# Do outro lado da porta ele também decide; o sorteio por gosto cobre os intervalos.
+function Update-SlimeHomeThought([datetime]$now) {
+    if (-not $homeView -or -not $brain.channel -or $now -lt $context.homeThink) { return }
+    $context.homeThink=$now.AddMinutes((Get-Random -Minimum 3 -Maximum 7))
+    $stock=0; if ($q.workshop) { foreach ($i in 0..13) { $stock+=$q.workshop.Stock($i) } }
+    $weights=Get-SlimeHomeWeights @{} @{ stock=$stock }
+    $state=@{ fato='atravessei a porta e estou do outro lado'; corpo=(Get-SlimeSelf); humor_de_0_a_100=[int]$q.mood; fome_de_0_a_100=[int]$q.hunger
+              personalidade=@(if ($mind) { $mind.Traits() }); memoria=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) $now)
+              atividades=@($slimeHomeActs | Where-Object { $weights[$_] -gt 0 }) }
+    Send-Brain @{ tipo='espontaneo'; estado=$state; falas=@() }
+}
+function Receive-SlimeHomeChoice([string]$step, [string]$why) {
+    if ($cv.Visibility -ne 'Collapsed' -or -not $homeView) { return }
+    $name=$step.Substring(5)
+    Add-SlimeLog "em casa, decidiu: $why [$name]"
+    if ($name -eq 'sair') { if ($q.sleepy -le 30) { Show-Slime } }
+    elseif ($name -in $slimeHomeActs) { $homeView.free=$name; $homeView.freeUntil=[datetime]::Now.AddMinutes(3) }
 }
 
 # Dentro da própria casa: outra janela por cima parecia fechá-la.

@@ -110,6 +110,10 @@ class Espontaneo(unittest.TestCase):
         self.assertIn('há outro corpo perto', texto)
         self.assertIn('eu lembro: bati no outro', texto)
 
+    def test_dentro_de_casa_escolhe_entre_o_que_ha_la(self):
+        estado = {'fato': 'estou do outro lado da porta', 'atividades': ['janela', 'comer', 'inventada']}
+        self.assertEqual(sorted(espontaneo.acoes(estado)), ['casa:comer', 'casa:janela', 'casa:sair'])
+
     def test_conversa_leva_o_que_ele_ve(self):
         vistos = []
         local = Local.__new__(Local)

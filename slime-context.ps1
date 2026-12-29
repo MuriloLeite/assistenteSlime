@@ -462,6 +462,7 @@ function Update-SlimeContext {
     }
     if ($cv.Visibility -eq 'Collapsed') {
         if (-not $context.hiddenAt) { $context.hiddenAt = $now; Stop-SlimePlan }
+        Update-SlimeHomeThought $now
         return
     }
     Watch-SlimeOther $now
@@ -582,6 +583,8 @@ function Select-SlimeSteps($passos) {
 function Receive-SlimeImpulse($m) {
     if (-not $context.asked -or ([datetime]::Now - $context.asked).TotalMinutes -gt 2) { return }
     $context.asked = $null
+    $house=@($m.passos | Where-Object { $_ -like 'casa:*' })
+    if ($house.Count) { Receive-SlimeHomeChoice $house[0] ([string]$m.vontade); return }
     if ((Test-SlimeBusy) -or $q.ctx -in 'meet','video' -or $q.st -in 'focus','type' -or $q.keySeen) { return }
     if ($m.vontade -or @($m.passos).Count) { Add-SlimeLog "decidiu: $($m.vontade) [$(@($m.passos) -join ', ')]" }
     if ($m.fala -and (-not $mind -or $mind.MaySpeak()) -and (Test-SlimeSpelling ([string]$m.fala))) {

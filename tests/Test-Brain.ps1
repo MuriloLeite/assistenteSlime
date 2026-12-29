@@ -12,7 +12,7 @@ Copy-Item (Join-Path $root 'slime-brain.ps1'), (Join-Path $root 'slime-channel.c
 Copy-Item (Join-Path $root 'slime-intentions.ps1') $work
 New-Item -ItemType Directory (Join-Path $work 'cerebro') | Out-Null
 Copy-Item (Join-Path $root 'cerebro\*.py'), (Join-Path $root 'cerebro\*.md'), (Join-Path $root 'cerebro\*.json') (Join-Path $work 'cerebro')
-$q = @{ dormindo = $false }; $cv = @{ Visibility = 'Visible' }; $twin = $null
+$q = @{ dormindo = $false }; $cv = @{ Visibility = 'Visible' }
 $diary = New-Object Collections.ArrayList
 function Add-SlimeDiary($t) { [void]$diary.Add($t) }
 function Log-Err($w, $e) { Write-Host "erro em ${w}: $e" }
@@ -152,16 +152,8 @@ try {
     $council=[pscustomobject]@{id='f1';quer='responder';texto='Conclusão';vozes=@('Risco','Passo','Alternativa','Conclusão');validade=600;porque='pedido'}
     $chatted=New-Object Collections.ArrayList; function Add-SlimeChatLine($who,$text) { [void]$chatted.Add("${who}: $text") }; function Clear-SlimeChat {}
     $said.Clear(); Receive-SlimeIntention $council; Update-SlimeIntentions $t0
-    Check 'sem gêmeo, um texto com a conclusão e as três vozes' ($said.Count -eq 1 -and $said[0] -eq 'Conclusão Risco Passo Alternativa')
+    Check 'um texto com a conclusão e as três vozes' ($said.Count -eq 1 -and $said[0] -eq 'Conclusão Risco Passo Alternativa')
     Check 'resposta vai para a conversa' ($chatted.Count -eq 1 -and $chatted[0] -eq 'Slime: Conclusão Risco Passo Alternativa')
-    $twin=@{sayUntil=0}
-    function Twin-Say($text,$frames) { [void]$said.Add("Gêmeo $text") }
-    $said.Clear(); Receive-SlimeIntention $council; Update-SlimeIntentions $t0
-    foreach ($frame in 420,740,1060) { $q.fr=$frame; Update-SlimeIntentions $t0 }
-    Check 'balões alternados e conclusão' (($said -join '|') -eq 'Risco|Gêmeo Passo|Alternativa|Conclusão' -and -not $brain.council)
-    $said.Clear(); Receive-SlimeIntention $council; Update-SlimeIntentions $t0
-    $twin=$null; Update-SlimeIntentions $t0
-    Check 'se o gêmeo some, entrega a conclusão' ($said[-1] -eq 'Conclusão' -and -not $brain.council)
     $said.Clear(); $sent.Clear()
 
     $sent.Clear()
@@ -297,7 +289,7 @@ try {
     $child = Join-Path $work 'corpo.ps1'
     [IO.File]::WriteAllText($child, @'
 Add-Type -Path (Join-Path $PSScriptRoot 'slime-channel.cs')
-$q = @{ dormindo = $false }; $cv = @{ Visibility = 'Visible' }; $twin = $null
+$q = @{ dormindo = $false }; $cv = @{ Visibility = 'Visible' }
 function Add-SlimeDiary($t) { }; function Log-Err($w, $e) { }
 . (Join-Path $PSScriptRoot 'slime-brain.ps1')
 while (-not $brain.ready) { Update-SlimeBrain; Start-Sleep -Milliseconds 100 }

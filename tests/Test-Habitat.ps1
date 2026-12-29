@@ -76,7 +76,7 @@ $dir = Join-Path ([IO.Path]::GetTempPath()) ('slime-habitat-' + [guid]::NewGuid(
 New-Item -ItemType Directory $dir | Out-Null
 Copy-Item (Join-Path $root 'slime*.ps1'), (Join-Path $root 'slime*.cs') $dir
 Set-Content "$dir\estado.txt" "version=1`r`nobserveWindow=0`r`nobserveTyping=0`r`nobserveCopy=0`r`nobserveDownloads=0" -Encoding utf8
-$steps = 'calm','climb','ledgemove_40_0','ledgemove_300_0','calm','restoreledge','climb','loseledge','calm','restoreledge','climb','cmddividir','climb'
+$steps = 'calm','climb','ledgemove_40_0','ledgemove_300_0','calm','restoreledge','climb','loseledge','calm','restoreledge','climb'
 $psi = [Diagnostics.ProcessStartInfo]::new('powershell.exe', "-STA -NoProfile -ExecutionPolicy Bypass -File `"$dir\slime.ps1`"")
 $psi.WorkingDirectory = $dir; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
 foreach ($k in @{ MASCOTE_TEST='1'; TEMP=$dir; TMP=$dir; MASCOTE_LEDGES='100,1100,-260'; MASCOTE_FORCE=($steps -join ','); MASCOTE_SIM='' }.GetEnumerator()) { $psi.EnvironmentVariables[$k.Key] = $k.Value }
@@ -95,8 +95,6 @@ try {
     $c = Get-End 3; Check 'cai quando a janela foge' ($c.perch -eq 0 -and $c.gy -eq $c.floor -and $c.h -eq 0 -and @(Get-Step 3 | Where-Object st -in 'fall','splat','land').Count) "$c"
     $d = Get-End 6; Check 'sobe de novo' ($d.perch -eq 1 -and $d.gy -lt $d.floor) "$d"
     $e = Get-End 7; Check 'cai quando a janela some' ($e.perch -eq 0 -and $e.gy -eq $e.floor -and $e.h -eq 0) "$e"
-    $f = Get-End 10; Check 'sobe antes de dividir' ($f.perch -eq 1) "$f"
-    $g = @(Get-Step 11) + @(Get-Step 12); Check 'com gêmeo fica no chão' ($g.Count -and -not @($g | Where-Object { $_.perch -or $_.gy -ne $_.floor }).Count) "$($g | Select-Object -Last 1)"
     $errors = @(Get-Content "$dir\slime-err.log" -ErrorAction SilentlyContinue)
     Check 'sem erros' ($errors.Count -eq 0) (($errors | Select-Object -First 3) -join ' | ')
 }

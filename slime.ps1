@@ -126,7 +126,6 @@ $keys = [int[]](@(8,9,13) + (32..90) + (96..111) + (186..226))
 . (Join-Path $PSScriptRoot 'slime-workshop.ps1')
 . (Join-Path $PSScriptRoot 'slime-play.ps1')
 . (Join-Path $PSScriptRoot 'slime-gel.ps1')
-. (Join-Path $PSScriptRoot 'slime-twin.ps1')
 . (Join-Path $PSScriptRoot 'slime-audio.ps1')
 . (Join-Path $PSScriptRoot 'slime-body.ps1')
 . (Join-Path $PSScriptRoot 'slime-brain.ps1')
@@ -152,7 +151,7 @@ try {
 $blender=New-BlenderArt
 $cv.Children.Insert($cv.Children.IndexOf($img),$blender.back)
 $cv.Children.Insert($cv.Children.IndexOf($img)+1,$blender.front)
-$q.splitMul=1.0; $q.blenderOpen=$false; $q.blenderX=80; $q.dizzyUntil=-1; $q.blendSadUntil=-1; $q.fruitFalling=$false; $q.fruitAngle=0; $q.fruitVy=0
+$q.blenderOpen=$false; $q.blenderX=80; $q.dizzyUntil=-1; $q.blendSadUntil=-1; $q.fruitFalling=$false; $q.fruitAngle=0; $q.fruitVy=0
 $q.gazeX=0.0; $q.gazeY=0.0
 Reset-ShakeGesture
 $done = @{}
@@ -315,7 +314,7 @@ try { $copies = Join-Path $PSScriptRoot 'cerebro\dados\copias'; if ($sv -and $sv
       Remove-SlimeOldMoments (Join-Path $PSScriptRoot 'cerebro\dados\momentos') } catch { Log-Err 'Copias' $_ }
 function Set-SlimeScale([double]$scale) { $q.preferredScale = $scale; Apply-SlimeScale }
 function Apply-SlimeScale {
-    $script:S = $q.preferredScale * $q.splitMul
+    $script:S = $q.preferredScale
     $script:ou = $S / 2
     $img.Width=$FW*$S; $img.Height=$FH*$S
     $rot.CenterX=32*$S; $rot.CenterY=44*$S; $scl.CenterX=32*$S; $scl.CenterY=40*$S
@@ -325,7 +324,6 @@ function Apply-SlimeScale {
     $q.x = [FX]::Clamp($q.x, $minX, $maxX)
     if ($q.blenderOpen) { Set-BlenderPosition }
     if ($q.toy) { Move-SlimeToy }
-    Update-TwinScale
 }
 function Update-SlimeContrast {
     if ($q.highContrast) { $bubble.Background=Brush '#151B22'; $bt.Foreground=Brush '#FFFFFF' }
@@ -363,7 +361,6 @@ function Move-SlimeMonitor([string]$deviceName) {
     $q.x=[FX]::Clamp($sw*$ratio, $minX, $maxX); $q.h=0; $q.vh=0; $q.vx=0; $q.drag=$false; $q.fdrag=$false
     $q.fx=[FX]::Clamp($q.fx, 20, $sw-20); $q.fy=$gy0-14
     $q.fruitFalling=$false
-    if ($twin) { Update-TwinScale; $twin.drag=$false; $twin.pmx=$q.x; $twin.ptx=$twin.x; if ($twin.mode -eq 'held') { Set-TwinMode 'fall' 99999 } }
     $q.wallImpact=$null
     Close-SlimeToy
     Reset-GelEffects
@@ -855,8 +852,6 @@ function Run-Cmd($t) {
   elseif ($t -match '^liquidificador(?:\s+(on|off))?$') { if ($Matches[1] -eq 'off' -or (-not $Matches[1] -and $q.blenderOpen)) { Hide-Blender } else { Show-Blender } }
   elseif ($t -eq 'soltar' -and $q.st -eq 'blend') { Press-BlenderButton }
   elseif ($t -eq 'soltar' -and $q.st -eq 'toy') { Complete-SlimeToy }
-  elseif ($env:MASCOTE_TEST -and $t -eq 'dividir') { Split-Slime }
-  elseif ($env:MASCOTE_TEST -and $t -eq 'juntar') { Join-Slime }
   elseif ($t -eq 'prensa') {
     $kind='press'
     Invoke-SlimeSuggestion $kind { Toggle-SlimeToy $kind } -control
@@ -1162,7 +1157,7 @@ $timer.Add_Tick({ try {
   $canPet = $petArea -and -not ($down -or $rd -or $md -or $menuOpen -or $typing -or $q.drag -or $q.fdrag -or
       $fhov -or $bubbleControl -or $blenderControl -or $q.hiddenUntil -gt [DateTime]::Now)
   $petStart = $blob.Touch($mx, $my, $left, $top, $S, $tg.Value, $hov, $canPet, $q.reducedMotion)
-  $want = $hov -or $q.drag -or $fhov -or $q.fdrag -or $blenderControl -or $bubbleControl -or [bool]$toyControl -or ($twin -and ($twin.drag -or (Test-TwinHover $mx $my)))
+  $want = $hov -or $q.drag -or $fhov -or $q.fdrag -or $blenderControl -or $bubbleControl -or [bool]$toyControl
   if ($want -ne $q.interactive) { $q.interactive = $want
     $ex = [W]::GetWindowLong($q.hwnd,-20); $ex = if ($want) { $ex -band (-bnot 0x20) } else { $ex -bor 0x20 }
     [void][W]::SetWindowLong($q.hwnd,-20,$ex); $win.Cursor = if ($want) { [Windows.Input.Cursors]::Hand } else { [Windows.Input.Cursors]::Arrow } }
@@ -1209,7 +1204,7 @@ $timer.Add_Tick({ try {
   elseif ($st0 -in 'idle','hop' -and ($fr-$q.lastInput) -gt 18000 -and -not ($mind -and $mind.Expecting) -and $fr -ge $q.boredAt) { $q.boredAt = $fr + 18000; Add-SlimeMemory 'faz tempo que nada acontece' }
 
   # Quieto e sem companhia, um quadro em cada dois (dormindo, três em cada quatro) só escuta o mouse: o corpo mal se mexe e o custo cai junto.
-  if ($fr % $(if ($q.st -eq 'sleep') {4} else {2}) -and $q.st -in 'idle','sleep','focus' -and $q.t -gt 60 -and -not ($want -or $life.Thinking -or $life.Orbit -or $life.Reply -or $bubble.Moving -or $thought.Moving -or $blob.PetStrength -or $twin -or $q.fruitFalling -or $rings.Count -or $drops.Count -or $motes.Lively) -and
+  if ($fr % $(if ($q.st -eq 'sleep') {4} else {2}) -and $q.st -in 'idle','sleep','focus' -and $q.t -gt 60 -and -not ($want -or $life.Thinking -or $life.Orbit -or $life.Reply -or $bubble.Moving -or $thought.Moving -or $blob.PetStrength -or $q.fruitFalling -or $rings.Count -or $drops.Count -or $motes.Lively) -and
       $q.h -lt 1 -and $q.shake -le 0 -and $q.wob -lt .25 -and $q.mcs -lt .01 -and $q.pAs -lt .01 -and $q.pBs -lt .01 -and $fr -gt $q.emoUntil) { $q.owed++; return }
   $dt = 1 + $q.owed; $q.owed = 0
   $motes.Off = $q.reducedMotion
@@ -1862,7 +1857,6 @@ $timer.Add_Tick({ try {
   if ($q.special -in 'anonovo','aniv' -and $fr % 120 -eq 40) { Poof ($sw*(0.15 + 0.7*$rnd.NextDouble())) (60 + 200*$rnd.NextDouble()) @('#FFD84A','#FF5C7A','#7FE8FF','#B58CFF','#8DF0B4') 28 }
   if ($q.special -eq 'namorados' -and $fr % 90 -eq 0) { Heart ($rnd.NextDouble()*$sw) ($gy0 - 10) }
   $motes.Tick($dt)
-  if ($twin) { try { Update-Twin $mx $my $down $click } catch { Log-Err 'Update-Twin' $_; try { Remove-Twin; $q.splitMul = 1.0; Apply-SlimeScale } catch { } } }
   $dizzy = ($q.dizzyUntil -ge $fr) -or ($q.st -eq 'splat' -and $q.t -lt 60) -or ($q.st -in 'wall','ceil' -and $q.hold -lt 40 -and $q.t -lt 40)
   if ($q.st -eq 'wall') { $stx = if ($q.side -lt 0) { 40 } else { $sw - 40 }; $sty = $q.py - 6 } elseif ($q.st -eq 'ceil') { $stx = $q.x; $sty = 19*$S + 24 } else { $stx = $q.x; $sty = $baseY - 30 }
   if ($dizzy -or $q.wasDizzy) { $q.wasDizzy = $dizzy; foreach ($i in 0..2) { $sv2 = $stars[$i]; if ($dizzy) { [FX]::Vis($sv2, $true); $a = $q.t/9 + $i*2.09
@@ -1926,7 +1920,6 @@ function Hide-Slime([switch]$self) {
         [void][W]::SetWindowLong($q.hwnd,-20,([W]::GetWindowLong($q.hwnd,-20) -bor 0x20))
     }
     $q.drag = $false; $q.fdrag = $false
-    if ($twin -and $twin.drag) { $twin.drag = $false; Set-TwinMode 'fall' 99999 }
     if ($q.st -eq 'drag') { Set-State 'fall' }
     $menuHide.Text = 'Mostrar Slime'
     Update-Silence

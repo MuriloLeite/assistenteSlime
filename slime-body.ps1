@@ -67,7 +67,7 @@ function Exit-SlimePerch {
 }
 
 # Nunca em foco, silêncio ou modo fixo; com gêmeo, liquidificador ou brinquedo, fica no chão.
-function Test-PerchBlocked { [bool]($q.quiet -or $q.fixed -or $twin -or $q.blenderOpen -or $q.toy) }
+function Test-PerchBlocked { [bool]($q.quiet -or $q.fixed -or $q.blenderOpen -or $q.toy) }
 
 function Start-SlimeClimb {
     if ((Test-PerchBlocked) -or $q.reducedMotion -or $q.drag -or $perch.On -or $q.h -ge 1) { return }
@@ -138,7 +138,6 @@ function Update-SlimeBody {
     $blob.skin = Get-SlimeSkin 0
     # o que viveu aparece na luz: maior a cada estágio, um ponto em órbita por hábito aprendido
     $blob.stage = [int]$vitals.stage; $blob.orbit = [int]$vitals.learned
-    if ($twin) { $twin.blob.skin = Get-SlimeSkin 1; $twin.blob.night = $life.Night; $twin.blob.dusk = $life.Dusk }
     if ([DateTime]::Now -ge $q.nextClimb -and $q.st -eq 'idle' -and -not $q.drag) {
         $q.nextClimb = [DateTime]::Now.AddSeconds($rnd.Next(240, 720))
         # lá em cima, a vontade seguinte é descer

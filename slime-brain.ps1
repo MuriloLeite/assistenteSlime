@@ -89,7 +89,6 @@ function Receive-SlimeMessage($m) {
     elseif ($m.tipo -eq 'linhagem' -and $mind.Child -and $m.geracao -eq ($mind.Gen+1)) {
         if ($m.atualizar) {
             $brain.familyTalk=$null
-            if ($twin) { $twin.familyTalk=$null }
         }
         $brain.familyFacts = $m.fatos
         $brain.familyOpinions = $m.opinioes
@@ -188,35 +187,7 @@ function Write-SlimeThought($i, [string]$how, [string]$reason) {
     if ($i.origin -eq 'vigia') { $reaction.origem='vigia' }
     Send-Brain $reaction
 }
-function Update-SlimeCouncil {
-    $council=$brain.council
-    if (-not $council) { return }
-    if ($q.quiet -or $q.dormindo -or $cv.Visibility -eq 'Collapsed') {
-        $brain.council=$null
-        return
-    }
-    if ($twin -and $q.fr -lt $council.next) { return }
-    if ($council.index -gt 0 -and $bt.Text -ne $council.main) {
-        $brain.council=$null
-        return
-    }
-    if (-not $twin) { $council.index=3 }
-    $line=$council.voices[$council.index]
-    if ($council.index -eq 1) {
-        $q.sayUntil=$q.fr-1
-        Twin-Say $line 320
-    } else {
-        if ($twin) { $twin.sayUntil=$q.fr-1 }
-        $q.commandSpeech=$true
-        try { Say $line 320 2 } finally { $q.commandSpeech=$false }
-        $council.main=$bt.Text
-    }
-    $council.index++
-    $council.next=$q.fr+320*$q.speechDuration
-    if ($council.index -eq 4) { $brain.council=$null }
-}
 function Update-SlimeIntentions([DateTime]$now) {
-    Update-SlimeCouncil
     if (-not $brain.intentions.Count) { return }
     $i = Get-SlimeIntention $now
     if (-not $i) { return }
@@ -241,13 +212,6 @@ function Update-SlimeIntentions([DateTime]$now) {
             if ($q.st -ne 'wave') { return }
             $i.delivery=[guid]::NewGuid().ToString('N')
             Confirm-SlimeGesture $i.delivery
-            Complete-SlimeIntention $i $now
-            return
-        }
-        if ($i.voices -and $twin -and -not $q.quiet -and -not $q.dormindo) {
-            $brain.council=@{voices=$i.voices;index=0;next=0;main=''}
-            $brain.more=''
-            Update-SlimeCouncil
             Complete-SlimeIntention $i $now
             return
         }
@@ -525,7 +489,6 @@ function Show-SlimeScore($m) {
 }
 
 function Send-SlimeTalk([string]$text, [string]$mode='conversa') {
-    $brain.council=$null
     if ($q.chatting -and $mode -eq 'conversa') { $mode='local' }   # o chat usa só o modelo local
     if (-not $brain.channel) { Say 'Sem o cérebro, não converso.' 220 1; return }
     $brain.asked++

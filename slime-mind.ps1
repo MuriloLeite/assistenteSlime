@@ -183,7 +183,6 @@ function Send-SlimeEvent([string]$kind) {
     if ($kind -eq 'join' -and $had) {
         if ($q.routine) { $q.routine.MergeMeals() }
         if ($q.refuge) { $q.refuge.JoinFamily() }
-        if ($twin) { $twin.familyTalk=$null }
         $family=$night.Family
         $winner=$night.EndFamily([DateTime]::UtcNow)
         $mind.Join($winner,[int]$family.Days,[string]$family.Report)
@@ -300,18 +299,13 @@ function Update-SlimeMind {
     $rate=1.0
     if ($q.refuge -and $q.st -eq 'sleep') {
         $q.refuge.Tick($dt)
-        if ($twin -and $q.refuge.TwinBed -ge 0) {
-            $resting=$twin.mode -eq 'nap' -and $twin.bed -eq (Get-TwinBed)
-            $q.refuge.TickTwin($dt,$resting)
-        }
         if (-not $gap) { $rate=$q.refuge.RecoveryRate }
     }
     if ($gap) { $mind.CutExperience() }
     $mind.Step($dt, [DateTime]::Now.TimeOfDay.TotalHours, ($away -or $gap), ($gap -or (Test-SlimeAsleep)), $q.hunger/100.0, $rate)
     $q.mood = [FX]::Clamp(50 + 50*$mind.Mood, 0, 100)
-    # o gêmeo pode aparecer e sumir sem aviso
-    $hasTwin = [bool]$twin
-    if ($hasTwin -ne ($null -ne $mind.Child)) { Send-SlimeEvent $(if ($hasTwin) { 'split' } else { 'join' }) }
+    # quem salvou uma divisão antiga volta a ser um
+    if ($mind.Child) { Send-SlimeEvent 'join' }
     if ($mind.Waking) { $mind.Waking = $false; if ($q.st -eq 'sleep') { Set-State 'wake' } }
     # algo previsto: encurta a pausa para agir já
     if ($mind.Pending -ge 0 -and $q.st -eq 'idle' -and -not $q.quiet -and -not $q.fixed) { $q.left = 0 }
@@ -339,7 +333,7 @@ function Update-SlimeMind {
 function Get-SlimeContext {
     $c = [SlimeContext]::new(); $today = [DateTime]::Now
     $c.Ctx = [string]$q.ctx; $c.SeeWindow = $q.observeWindow; $c.SeeTyping = $q.observeTyping
-    $c.Quiet = $q.quiet; $c.Hidden = ($cv.Visibility -eq 'Collapsed'); $c.Twin = [bool]$twin
+    $c.Quiet = $q.quiet; $c.Hidden = ($cv.Visibility -eq 'Collapsed'); $c.Twin = $false
     $power = [Windows.Forms.SystemInformation]::PowerStatus
     $c.Battery = [math]::Min(1.0, [double]$power.BatteryLifePercent); $c.OnPower = ($power.PowerLineStatus -eq 'Online')
     $c.Hour = $today.TimeOfDay.TotalHours; $c.Day = [int]$today.DayOfWeek
@@ -426,7 +420,6 @@ function Reset-SlimeSleepMemory {
     if (-not $q.refuge) { return }
     $q.refuge.ForgetSleep()
     if ($brain) { $brain.familyTalk=$null }
-    if ($twin) { $twin.familyTalk=$null }
     $q.nestSite=-1
     if ($q.mindWindow -and $q.mindWindow.Title -in 'Lembranças do Refúgio','Tradições do Refúgio','Objetivos do Refúgio','Projetos') { $q.mindWindow.Close() }
     Save-State
@@ -567,7 +560,6 @@ function Invoke-SlimeMindCommand([string]$text) {
         Reset-SlimeSleepMemory
         $script:mind = New-SlimeMind; $mindSkins.Clear(); $script:mindAct = ''
         if ($q.workshop) { $q.workshop=[SlimeWorkshop]::new($mind.Seed) }
-        if ($twin) { Remove-Twin; $q.splitMul=1.0; Apply-SlimeScale }
         if ($q.worldWindow) { Refresh-World }
         if ($q.movementWindow) { $q.movementWindow.Close() }
         if ($q.st -eq 'movement') { Set-State 'idle' }

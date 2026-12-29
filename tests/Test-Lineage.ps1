@@ -39,7 +39,7 @@ try {
     Check 'reinício com filho ativo' ($mind.Child.Phrase -eq 'Vamos explorar?' -and $mind.Child.Q[2] -eq -0.4)
     $ui=@{lineage=[Windows.Controls.StackPanel]::new()}
     Update-SlimeLineageTree $ui
-    Check 'árvore mostra o ramo ativo' ($ui.lineage.Children.Count -eq 5)
+    Check 'árvore mostra o ramo ativo' ($ui.lineage.Children.Count -eq 4)
     $parent=[SlimeNet]::Parse($bytes); $child=[SlimeNet]::Parse($fork)
     foreach ($day in 0..2) {
         $first=[SlimeMoment]::new(); $first.Time=$start.AddDays($day)
@@ -65,7 +65,7 @@ try {
     $mind=[SlimeMind]::Parse($mind.Save())
     Update-SlimeLineageTree $ui
     Check 'ramo mantém traços, frase e vencedor' ($mind.Branches[0].Winner -eq 'Filho' -and
-        $mind.Branches[0].Phrase -eq 'Vamos explorar?' -and $mind.Branches[0].Traits -match '·' -and $ui.lineage.Children.Count -eq 4)
+        $mind.Branches[0].Phrase -eq 'Vamos explorar?' -and $mind.Branches[0].Traits -match '·' -and $ui.lineage.Children.Count -eq 3)
     $mind.Split()
     $night.BeginFamily(2,$start,$chosen)
     $mind.Child.Q[2]=1

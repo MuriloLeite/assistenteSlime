@@ -29,7 +29,7 @@ function Get-SimulatedPointer {
 # Com janelas inventadas, nada de vontade própria: o roteiro decide quando ele sai do lugar.
 if ($env:MASCOTE_LEDGES) { function Next-State { Set-State 'idle'; $q.left = 99999 } }
 
-# MASCOTE_FORCE='idle,hop,cmddividir,...': um passo a cada 150 quadros, a partir do quadro 60.
+# MASCOTE_FORCE='idle,hop,cmdcasa,...': um passo a cada 150 quadros, a partir do quadro 60.
 function Invoke-ForcedStep {
     if ($fr -ge 60 -and ($fr-60) % 150 -eq 0) {
         $step = @($forceMode -split ',')[[int](($fr-60)/150)]
@@ -83,16 +83,6 @@ function Invoke-ForcedStep {
             'restoreledge' { Initialize-FakeLedges; break }
             'night'     { $q.forceNight = $true; break }
             'hot'       { $q.forceHeat = 1.0; break }
-            'twincrash' { if ($twin) { $side = if ($q.x -lt $sw/2) {1} else {-1}; $twin.x = $q.x + $side*130*$S; $twin.h = 4.0; $twin.vx = -20.0*$side; $twin.vh = 2.0; $twin.held = $true; Set-TwinMode 'fall' 99999 }; break }
-            'twinstack' { Start-TwinMove 'stack'; break }
-            'twinleap'  { Start-TwinMove 'leap'; break }
-            'twintoy'   { if ($twin -and $q.toy) { $twin.raceDir = 1; Set-TwinMode 'toyplay' 240 }; break }
-            'twintug'   { if ($twin) { Set-TwinMode 'tug' 220 }; break }
-            'twinrace'  { if ($twin) { $twin.raceDir = 1; Set-TwinMode 'race' 130 }; break }
-            'twinfruit' { if ($twin) { if (-not $q.fruit) { Spawn-Fruit }; Set-TwinMode 'fruit' 300 }; break }
-            'twinchat'  { if ($twin) { Set-TwinMode 'chat' 170 }; break }
-            'twinsulk'  { if ($twin) { Set-TwinMode 'sulk' 170 }; break }
-            'twinhug'   { if ($twin) { Set-TwinMode 'hug' 90 }; break }
             default     { Set-State $step; Add-Content "$env:TEMP\slime-force.log" "$fr $($q.st) forced" }   # estados curtos somem entre duas amostras
         }
     }

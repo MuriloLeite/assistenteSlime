@@ -53,16 +53,12 @@ $groups = [ordered]@{
     corpo      = 'idle,hop,excited,boing,wave,stretch,pet,fall,splat,sneeze,giggle,espiar,farejar,sacudir,derreter,sol,tremer,pensar,ver,tocar,ouvir,provar,cochilar,respirar'
     cerebro    = 'idle,cmddorme,idle,cmdacorda,idle'
     movimento  = 'movementtest,movementstop,idle'
-    esconder   = 'idle,cmddividir,hide,hidetyping,idle'
+    esconder   = 'idle,hide,hidetyping,idle'
     formas     = 'inflate,float,sleep,form1,form2,form3,form4,alertcheer'
     comandos   = 'cmdnivel,cmdtamanho_grande,cmdmovimento_reduzido,cmdtamanho_pequeno,cmdtom_acido,cmdtom_normal,cmdtamanho_normal,fall,splat'
     brinquedos = 'cmdliquidificador_on,idle,cmdliquidificador_off,cmdprensa,idle,cmdguardar_brinquedo,idle'
-    dupla1     = 'cmddividir,idle,twinstack,idle,idle,twinleap,idle,twinhug,idle,twinchat,idle'
-    dupla2     = 'cmddividir,idle,twinsulk,idle,twintug,idle,twinrace,idle,twinfruit,idle,idle'
-    dupla3     = 'cmddividir,idle,cmdprensa,twintoy,idle,idle,cmdguardar_brinquedo,flinch,idle,cmdjuntar,idle'
-    dupla4     = 'cmddividir,idle,twincrash,idle,idle,fall,splat,idle'
 }
-if ($Quick) { foreach ($k in 'formas','brinquedos','dupla2','dupla3') { $groups.Remove($k) } }
+if ($Quick) { foreach ($k in 'formas','brinquedos') { $groups.Remove($k) } }
 
 try {
     "1. Sintaxe"
@@ -110,7 +106,6 @@ try {
                     $log -match '(?m)^\d+ movement x=' -and $log -match 'movement:interrupted=True')
             }
             foreach ($s in 'fall','splat') { if ($groups[$name] -match "\b$s\b") { Check "${name}: passa por $s" ($log -match "(?m)^\d+ $s ") } }
-            if ($groups[$name] -match 'cmddividir') { Check "${name}: os dois se separam" ($log -match 'twin:split') }
             if ($groups[$name] -match '\bhide\b') { Check "${name}: some e volta" ($log -match 'hide:escondeu=True,voltou=True,falando=True') ($log -split "`n" -match 'hide:') }
             if ($groups[$name] -match 'hidetyping') { Check "${name}: escondido não fica digitando para sempre" ($log -match 'hidetyping:digitando=False') }
             if ($name -eq 'cerebro') {
@@ -121,7 +116,6 @@ try {
                 $moments = @(Get-ChildItem (Join-Path $case.dir 'cerebro\dados\momentos') -Filter '*.bin' -ErrorAction SilentlyContinue)
                 Check "${name}: grava momentos de 64 bytes" ($moments.Count -gt 0 -and $moments[0].Length -ge 64 -and $moments[0].Length % 64 -eq 0)
             }
-            if ($groups[$name] -match 'twincrash') { Check "${name}: os dois se juntam na batida" ($log -match 'twin:join-crash') }
         }
     }
 

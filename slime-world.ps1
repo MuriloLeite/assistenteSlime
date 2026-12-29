@@ -291,8 +291,6 @@ function Update-SlimeLineageTree($ui) {
     $panel.Children.Clear()
     if (-not $mind) { [void]$panel.Children.Add((New-SlimeLabel 'Mente local indisponível.')); return }
     [void]$panel.Children.Add((New-SlimeLabel "Linhagem · $($mind.Gen) fusões" 19 '#30253E' $true))
-    [void]$panel.Children.Add((New-SlimeLabel 'Use dividir para criar um novo ramo.' 13 '#60516F'))
-    $panel.Children[1].Margin=[Windows.Thickness]::new(0,4,0,12)
     if ($q.refuge) {
         [void]$panel.Children.Add((New-SlimeLabel 'Tradição de sono' 15 '#392856' $true))
         $habit=New-SlimeLabel $q.refuge.Tradition 13 '#514167'

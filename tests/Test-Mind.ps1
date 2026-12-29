@@ -305,7 +305,7 @@ try {
     function Fantasy { Set-State 'potion' }
     function Log-Err($w, $e) { throw "$w $e" }
     $q = @{ mood=60.0; hunger=0.0; fr=100000; lastKey=-9999; st='idle'; quiet=$false; pomo=''; commandSpeech=$false; baseHue=0; personality='curioso'; x=500.0; dir=1; left=0; lastInput=100000; ctx=''; fixed=$false; observeTyping=$true; observeWindow=$true; tasks=@() }
-    $sw = 1600.0; $twin = $null
+    $sw = 1600.0
     . (Join-Path $work 'slime-mind.ps1')
     if ($WithInstinct) {
         [void][IO.Directory]::CreateDirectory($instinctFolder)
@@ -353,10 +353,8 @@ try {
     $q.lastKey = -9999; $q.commandSpeech = $true
     Check 'por que responde' ((Invoke-SlimeMindCommand ' por que ') -and $said.Count -eq 1) "$said"
     Check 'texto da mente' ((Get-SlimeMindText) -match 'IMPULSOS')
-    $twin = @{}; Update-SlimeMind
-    $skin = Get-SlimeSkin 1
-    Check 'gêmeo detectado, com cor' ($skin.Count -eq 4 -and $null -eq (Get-SlimeSkin 0))
-    $twin = $null; Update-SlimeMind
+    $mind.Event('split',0)   # vida salva de antes, com o filho ainda separado
+    Update-SlimeMind
     Check 'fusão no diário' ((Get-SlimeDiaryText) -match 'Voltamos')
     $v = Get-SlimeVitals
     Check 'sinais para o corpo trazem fase e hábitos' ($v.stage -eq 0 -and $v.learned -eq 0)

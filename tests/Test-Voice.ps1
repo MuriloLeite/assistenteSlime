@@ -10,3 +10,4 @@ Check "sem falas prontas ($($left -join ', '))" ($left.Count -eq 0)
 $fixed="Main-React 'yawn'","-ge .8) { Main-React 'startle' }","Set-State 'yawn' }","Mood 3; Set-State 'excited'","Set-State 'startle' } }"
 $left=@($fixed | Where-Object { $code.Contains($_) })
 Check "eventos nÃ£o disparam reaÃ§Ã£o pronta ($($left -join ' | '))" ($left.Count -eq 0)
+Check 'o sistema antigo de dividir saiu' (-not (Test-Path "$root/slime-twin.ps1") -and $code -notmatch 'slime-twin|\$twin\b|Split-Slime\b')

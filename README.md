@@ -36,7 +36,7 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 
 - **Vontade própria:** não sorteia mais o que faz. Fome, sono, tédio, curiosidade, afeto e medo decidem; `por que` explica a última escolha.
 - **Aprende:** o que vale a pena em cada situação, a sua rotina, o que costuma vir depois de quê e quando falar. `aprendeu` mostra, `esquecer` apaga o aprendido.
-- **Evolui:** quatro estágios, temperamento que muda com o tratamento, e a luz do corpo cresce e ganha pontos em órbita. Ao dividir, o filho herda parte do que o pai viveu.
+- **Evolui:** quatro estágios, temperamento que muda com o tratamento, e a luz do corpo cresce e ganha pontos em órbita.
 - **Corpo:** respira, pisca, olha em volta e tem uma luz que pulsa dentro do gel.
 - **Habitat:** sobe no topo das janelas; processador ocupado é calor, bateria é energia, madrugada escurece.
 - **Diário:** `diario` conta o que aconteceu; `mente` mostra o que se passa nele.
@@ -45,7 +45,6 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 
 - **Interação:** arraste, jogue contra as bordas (ele se espatifa, escorre e se solta), passe o mouse para carinho, clique para ele pular (cutucar demais o irrita). O tom das falas é seco e irônico, e ele comenta o que você faz (planilha, código, reunião, conversa, erros, madrugada). Os gêmeos também conversam entre si, se emburram e provocam um ao outro. Ao se espatifar, chapéus, asas e acessórios somem até o corpo se recompor.
 - **Tamanho:** o liquidificador e a prensa acompanham o tamanho do Slime (`tamanho pequeno`, `grande`, etc.).
-- **Gêmeos:** além de abraço, toca aqui, trombada, pulo e torre, eles jogam pega-pega, fazem cabo de guerra com um fio de gel que arrebenta, apostam corrida até a parede, conversam, ficam emburrados e o gêmeo come metade da fruta (às vezes rouba tudo). Assistem o Slime na prensa e no liquidificador, e um fio de gel liga os dois ao dividir e ao juntar. Contornam o liquidificador e a prensa. Arremessar um contra o outro funde os dois.
 - **Volume:** ele comenta quando você muda o som para mudo, volta o som ou deixa muito alto (respeita o modo silencioso).
 - **Dividir:** é decisão dele. De bom humor, sem sono e sem fome, ele se divide em dois de metade do tamanho e depois volta a ser um. Arrastar o pequeno para cima do outro também junta.
 - **Botão direito:** trocar skin, liquidificador, refúgio, prensa de gelatina e esconder.
@@ -147,7 +146,7 @@ Depois reabra o Slime e digite `claude on`.
 
 Com o Claude ligado, digite `me ajuda a decidir se publico hoje ou amanhã?`. Cauteloso avalia riscos, Prático sugere o próximo passo e Do contra questiona a premissa. Cada um recebe só a pergunta. Uma quarta consulta compara as respostas, indica a divergência e explica o que mudaria a conclusão. As quatro consultas usam o orçamento do Claude. Consulte `quanto gastei` para ver o consumo.
 
-Com o gêmeo, os dois balões se alternam. Sem ele, a conclusão vem primeiro e `conta mais` continua o texto. Se uma consulta falhar, o Slime interrompe o conselho.
+A conclusão vem primeiro e `conta mais` continua o texto. Se uma consulta falhar, o Slime interrompe o conselho.
 
 ### Pastas da delegação
 
@@ -173,12 +172,6 @@ Clique no balão para fechá-lo. O Slime registra a reação junto aos momentos,
 O teste `tests\Test-Lives.ps1` compara as previsões em cinco rotinas simuladas usando a trava do aplicativo. O padrão é de 20 dias. Use `-Days 60` para incluir a mudança de horário.
 
 ### Linhagem
-
-`dividir` cria um filho com valores aprendidos integrais, uma cor própria e uma cópia da rede com ruído de 2% do desvio dos pesos. Os dois treinam nos mesmos dias, com sorteios independentes. Uma divisão em andamento é retomada ao abrir o Slime novamente.
-
-O filho recebe referências a metade dos fatos elegíveis e a parte das opiniões. A seleção usa uma lista de assuntos não pessoais, exclui fatos externos e respeita correções e exclusões. Quando os dois têm teses diferentes sobre um mesmo assunto, podem conversar sobre elas uma vez por dia.
-
-Ao usar `juntar` ou provocar uma colisão, fica a rede inteira com menor erro nas previsões feitas durante a divisão. O pai permanece em caso de empate, antes de 72 horas ou se faltarem três dias com exemplos comparáveis. A troca de rede reinicia a avaliação do Instinto.
 
 Em **Refúgio → Linhagem**, veja a geração, os traços, a frase escolhida e a rede que prevaleceu. O histórico guarda até 32 ramos. O arquivo `cerebro\dados\redes\filho.bin` guarda o modelo e o placar do filho enquanto a dupla existe.
 
@@ -250,10 +243,6 @@ Abra **casa → Abrigo → Minhas lembranças** ou digite `lembranças do refúg
 ### Tradições de sono e alimentação
 
 Abra **casa → Abrigo → Tradições**, consulte **Linhagem** ou digite `tradições`. O Slime mostra onde a família aprendeu a descansar, em qual geração e com que resultado. O costume surge depois de comparar os três cantos e observar três bons descansos no mesmo lugar.
-
-Ao usar `dividir`, o gêmeo pode procurar o canto herdado enquanto o Slime dorme. Se a recuperação piorar, ele pode testar outro lugar. Depois de três testes favoráveis, `juntar` incorpora a descoberta do gêmeo à preferência da família. A luz e a almofada ficam sob seu controle. O comando `esquecer sono sim` também apaga a tradição e os testes do gêmeo.
-
-Depois que o Slime prova cada fruta duas vezes sozinho, o gêmeo pode comparar a fruta preferida com uma alternativa. Eles dividem quatro refeições, alternando as duas frutas. Digite `tradições` para ver a geração, as porções concluídas e quanto cada fruta aliviou a fome ou o cansaço. Se a alternativa vencer as duas comparações, depois de `juntar` o Slime pode prová-la uma vez sozinho. As refeições individuais continuam formando a preferência pessoal.
 
 `objetivos off` suspende as comparações. Use `objetivos vetar R4` para bloquear os testes de fome ou `objetivos vetar R5` para bloquear os de cansaço. A limpeza geral das lembranças também apaga as tradições alimentares.
 

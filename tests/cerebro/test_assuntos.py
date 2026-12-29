@@ -21,6 +21,16 @@ class TesteAssuntos(unittest.TestCase):
         self.saiu = []
         self.a = Assuntos(self.banco, self.portao, lambda: self.hora, self.buscar)
 
+    def test_aprende_com_a_conversa_e_o_que_via(self):
+        self.a.viver('o que acha desta planilha?', 'Parece longa.', 'planilha de vendas ▒', lambda m: 'vendas do mês')
+        self.hora += datetime.timedelta(minutes=1)
+        self.a.viver('gosto de café', 'Anotado.', '', lambda m: '')
+        lembradas = self.a.vivido('e a planilha?', 1)
+        self.assertIn('planilha', lembradas[0])
+        self.assertIn('vendas do mês', lembradas[0])
+        self.assertNotIn('▒', lembradas[0])   # o texto da tela não é guardado
+        self.assertEqual(self.saiu, [])
+
     def buscar(self, tema):
         self.saiu.append(tema)
         return 'Resumo de ' + tema

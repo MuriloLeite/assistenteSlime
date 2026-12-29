@@ -52,6 +52,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
     pastas = Pastas(banco)
     delegar = Delegar(portao, pastas, canal.enviar, energia)
     assuntos = Assuntos(banco, portao)
+    conversa.local.vivido = assuntos.vivido
     obras = Obras(claude)
     noite = Noite(claude, fatos, banco, canal.enviar, lambda: portao.chaves['privacidade'])
     noite.projetos = projetos
@@ -95,8 +96,11 @@ def _razao(nucleo, canal, banco, portao, pasta):
         if local and modo == 'opiniao':
             texto = 'Dê sua opinião, explique o motivo e diga como eu poderia conferir. ' + texto
         corrigindo = conversa.corrigindo
-        conversa.responder(msg.get('id'), texto, modo,
-                           msg.get('contexto', {}) if local else None, lambda: nucleo.valido(msg))
+        resposta = conversa.responder(msg.get('id'), texto, modo,
+                                      msg.get('contexto', {}) if local else None, lambda: nucleo.valido(msg))
+        if local and modo == 'local' and resposta and not conversa.local.conversa.nao_guardar:
+            visto = str((msg.get('contexto') or {}).get('na_tela') or '')
+            assuntos.viver(texto, resposta, visto, conversa.local.modelo)
         if corrigindo:
             linhagem.atualizar(canal.enviar)
         nivel()

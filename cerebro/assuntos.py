@@ -83,6 +83,24 @@ class Assuntos:
         linha = str(resposta or '').strip().split('\n')[0]
         return self.anotar(re.sub(r'(?i)^assunto:\s*', '', linha))
 
+    # Cada conversa vira lembrança, só neste computador: o que foi dito e o assunto do que ele via.
+    def viver(self, dito, resposta, tela, modelo):
+        assunto = self.extrair(tela, modelo)
+        dito, resposta = (filtro.limpar(' '.join(str(t).split())[:160])[0] for t in (dito, resposta))
+        chave = f'vivi:{self.agora().isoformat()}'
+        self._gravar(chave, f'A pessoa disse «{dito}» e eu respondi «{resposta}»'
+                     + (f' (eu via algo sobre {assunto})' if assunto else ''))
+        self.banco.executar("delete from estado where chave like 'vivi:%' and chave not in "
+                            "(select chave from estado where chave like 'vivi:%' order by chave desc limit 200)")
+
+    def vivido(self, pergunta, limite=3):
+        linhas = self.banco.executar("select valor from estado where chave like 'vivi:%' order by chave desc").fetchall()
+        palavras = {p for p in re.findall(r'\w+', pergunta.casefold()) if len(p) > 3}
+        # as que falam do mesmo, e entre elas as mais recentes
+        ordem = sorted((json.loads(v) for (v,) in linhas),
+                       key=lambda t: -len(palavras & set(re.findall(r'\w+', t.casefold()))))
+        return ordem[:limite]
+
     def apagar(self, qual):
         atuais = self.listar()
         if qual == 'tudo':

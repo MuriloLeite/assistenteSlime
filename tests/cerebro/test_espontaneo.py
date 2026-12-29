@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'cerebro'))
 import espontaneo
+from local import ConversaLocal as Local
 
 ESTADO = {'fato': 'a pessoa está há 95 minutos sem pausa', 'hora': '15:10', 'posicao': 'direita', 'outras_telas': True}
 
@@ -69,6 +70,16 @@ class Espontaneo(unittest.TestCase):
         for mensagens in vistos:
             self.assertIn('ranzinza, inquieto', mensagens[0]['content'])
             self.assertEqual([m['role'] for m in mensagens], ['system', 'user'])   # sem falas de amostra
+
+    def test_conversa_leva_o_que_ele_ve(self):
+        vistos = []
+        local = Local.__new__(Local)
+        local.modelo = lambda mensagens: vistos.append(mensagens) or 'Vejo.'
+        local.jeito, local.historico = [], []
+        local.conversa = type('C', (), {'nao_guardar': True})()
+        local.vejo = 'planilha ▒ vendas'
+        local.dialogar('o que você vê?')
+        self.assertIn('planilha ▒ vendas', vistos[0][0]['content'])
 
 
 if __name__ == '__main__':

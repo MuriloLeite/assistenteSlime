@@ -7,7 +7,7 @@ $env:MASCOTE_PERFIL=$null
 . "$root/slime-chat.ps1"
 $chatFile=Join-Path ([IO.Path]::GetTempPath()) ("chat-"+[guid]::NewGuid().ToString('N')+".txt")
 try {
-    $since=[datetime]::Now.Ticks
+    $since=[datetime]::Now.Ticks-1
     Add-SlimeChatLine 'Você' "oi`r`nos dois`tagora"
     Add-SlimeChatLine 'Slime' 'Estou aqui.'
     Add-SlimeChatLine 'Comando' 'casa'

@@ -66,6 +66,7 @@ function Get-SlimeHomeReport { 'colheu 2 frutas', 'dormiu' }
 $rnd=[Random]::new(1); $mind=$null; $brain=@{channel=1}; $cv=@{Visibility='Visible'}; $perch=@{On=$false}
 $minX=40.0; $maxX=1500.0; $sw=1540.0; $ou=1.0
 function Reset-Body {
+    $context.sight=$null; $context.lookAt=[datetime]::MinValue; $context.blur=0
     $script:q=@{ st='idle'; h=0; x=1400.0; dir=1; quiet=$false; dormindo=$false; drag=$false; fixed=$false; toy=$null; ctx='code'
         lastInput=1; fr=1000; sayUntil=0; mood=60; hunger=10; observeTyping=$true; workshop=$null; speechDelivery='' }
     $context.memory=@(); $context.said=@{}; $states.Clear()
@@ -208,6 +209,15 @@ Check 'tela repetida não gera nova chamada' (-not $sent)
 Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$false; $sent=$null; Update-SlimeContext
 Check 'desligado, não lê' (-not $sent)
 
+# ---- campo de visão: perto é nítido, longe some
+$line={ param($text,$x,$y) @{ text=$text; x=$x; y=$y; w=100; h=10 } }
+Check 'perto lê inteiro' ((Limit-SlimeSight @((& $line 'relatorio do mes' 0 0)) 50 5) -eq 'relatorio do mes')
+Check 'longe demais não vê nada' ((Limit-SlimeSight @((& $line 'relatorio do mes' 2000 0)) 0 0) -eq '')
+$mid=Limit-SlimeSight @((& $line 'um dois tres quatro cinco seis sete oito' 400 0)) 0 0
+Check 'no meio do caminho embaça e diz o lado' ($mid -match '▒' -and $mid -match '[a-z]' -and $mid -match 'não distingo à direita')
+Check 'o mais perto vem primeiro' ((Limit-SlimeSight @((& $line 'longe' 150 100),(& $line 'perto' 0 0)) 0 0) -eq 'perto longe')
+Check 'dado sensível sai antes de embaçar' ((Limit-SlimeSight @((& $line 'ola 1234 5678 9012' 0 0)) 0 0) -eq 'ola [número]')
+
 # ---- proteger a leitura
 $terms=Get-SlimeBlockedTerms 'arquivo-que-nao-existe'
 Check 'banco, senha, janela privada e mensagem não são lidos' ((Test-SlimeBlocked 'chrome' 'Internet Banking - Itaú' $terms) -and (Test-SlimeBlocked 'bitwarden' 'Cofre' $terms) -and
@@ -222,7 +232,7 @@ Check 'a leitura começa sem esperar' ($null -eq (Receive-SlimeBackground $fast 
 Start-Sleep -Milliseconds 400
 Check 'e chega na passada seguinte' ((Receive-SlimeBackground $fast @('a') $t0.AddSeconds(1)) -eq 'oi a')
 $clock=[Diagnostics.Stopwatch]::StartNew(); [void](Receive-SlimeBackground $slow @() $t0)
-Check 'leitura demorada é abandonada sem travar' ((Receive-SlimeBackground $slow @() $t0.AddSeconds(1)) -eq '' -and $clock.ElapsedMilliseconds -lt 2000)
+Check 'leitura demorada é abandonada sem travar' ((Receive-SlimeBackground $slow @() $t0.AddSeconds(2)) -eq '' -and $clock.ElapsedMilliseconds -lt 2000)
 Start-Sleep -Seconds 4
 
 # a leitura de verdade, numa janela do próprio teste (nunca a da pessoa)
@@ -230,7 +240,8 @@ Add-Type -AssemblyName PresentationFramework
 function Read-TestWindow([string]$title) {
     $form=[Windows.Window]::new(); $form.Title=$title; $form.Width=300; $form.Height=100; $form.ShowActivated=$false
     $box=[Windows.Controls.TextBox]::new(); $box.Text='texto de prova'; $form.Content=$box; $form.Show()
-    $job=[PowerShell]::Create().AddScript((Get-SlimeReadScript)).AddArgument([Windows.Interop.WindowInteropHelper]::new($form).Handle).AddArgument($terms).AddArgument($title)
+    $at=$box.PointToScreen([Windows.Point]::new(0,0))
+    $job=[PowerShell]::Create().AddScript((Get-SlimeReadScript)).AddArgument([Windows.Interop.WindowInteropHelper]::new($form).Handle).AddArgument($terms).AddArgument($title).AddArgument($at.X).AddArgument($at.Y)
     $async=$job.BeginInvoke(); $limit=[datetime]::Now.AddSeconds(20)
     while (-not $async.IsCompleted -and [datetime]::Now -lt $limit) {
         [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 10
@@ -244,9 +255,13 @@ Check 'janela de banco volta vazia' ((Read-TestWindow 'Meu banco') -eq '')
 
 $script:reads=0; $script:text=$null; function Get-SlimeScreenText { $script:reads++; $script:text }
 Reset-Body; $context.lastHome=$context.lastExplore=[datetime]::Now; $context.next=[datetime]::Now.AddMinutes(5); $q.pomo=''; $q.lerTela=$true; $context.said=@{}; $context.away=0; $context.home=$null; Update-SlimeContext
-Check 'sem hora de pensar, não lê' ($reads -eq 0)
+Check 'sem hora de pensar, só olha' ($reads -eq 1 -and -not $sent)
 $context.next=[datetime]::Now.AddMinutes(-1); $sent=$null; Update-SlimeContext
-Check 'enquanto a leitura não chega, espera' ($reads -eq 1 -and -not $sent)
+Check 'enquanto a leitura não chega, espera' ($reads -eq 2 -and -not $sent)
 $script:text='relatório'; $script:emo=''; Update-SlimeContext
 Check 'quando chega, pensa sobre ela e mostra que leu' ($sent.estado.na_tela -eq 'relatório' -and $emo)
+$script:text='(há algo que não distingo à esquerda) ola'; $context.lookAt=[datetime]::MinValue; Update-SlimeSight ([datetime]::Now)
+Check 'o que vê fica na memória de trabalho e aponta o lado borrado' ($context.sight -match 'ola' -and $context.blur -eq -1)
+$q.lerTela=$false; Update-SlimeSight ([datetime]::Now)
+Check 'sem poder ler, esquece o que via' (-not $context.sight -and -not $context.blur)
 

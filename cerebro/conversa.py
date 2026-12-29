@@ -83,6 +83,8 @@ class Conversa:
                     self._falar(resposta, self.local.fonte or 'você me perguntou localmente', pedido=id)
                 if not valido():
                     self.local.limpar()
+                    return None
+                return resposta
             else:
                 resposta = self._trocar(id, texto, modo, valido)
                 if resposta and valido():

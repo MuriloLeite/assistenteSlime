@@ -499,8 +499,15 @@ function Send-SlimeTalk([string]$text, [string]$mode='conversa') {
         $json=ConvertTo-Json -InputObject $message -Compress -Depth 5
         if ([Text.Encoding]::UTF8.GetByteCount($json) -ge 65535) { Say 'Texto longo demais para o canal.' 240 1; return }
     }
-    if ($message.modo -eq 'local' -and $mind) { $message.contexto=@{ personalidade=@($mind.Traits()) } }
-    if ($q.chatting) { Add-SlimeChatLine 'Você' $text }
+    if ($message.modo -eq 'local') {   # o que ele vê só vai para o modelo local
+        $message.contexto=@{}
+        if ($mind) { $message.contexto.personalidade=@($mind.Traits()) }
+        if ($context.sight) { $message.contexto.na_tela=[string]$context.sight }
+    }
+    if ($q.chatting) {
+        Add-SlimeChatLine 'Você' $text
+        if (Get-Command Add-SlimeMemory -ErrorAction SilentlyContinue) { Add-SlimeMemory "a pessoa me disse: $($text.Substring(0, [math]::Min(120, $text.Length)))" }
+    }
     $brain.talks[$message.id]=$true
     Set-SlimeThinking $true
     Send-Brain $message

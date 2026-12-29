@@ -1,6 +1,6 @@
 ﻿# Falas por situação e passagem entre telas. As funções Get-* são puras (tests/Test-Context.ps1).
 $context = @{ said=@{}; input=-1; lastActive=$null; since=$null; away=0; next=[datetime]::Now.AddMinutes(3); asked=$null
-              hiddenAt=$null; home=$null; selfHome=$null; going=$null; goingUntil=[datetime]::MinValue; lastHome=[datetime]::Now; lastExplore=[datetime]::Now; memory=@(); plan=@(); planUntil=[datetime]::MinValue; wait=[datetime]::MinValue; toyUntil=$null }
+              hiddenAt=$null; home=$null; selfHome=$null; going=$null; goingUntil=[datetime]::MinValue; lastHome=[datetime]::Now; lastExplore=[datetime]::Now; memory=@(); plan=@(); planUntil=[datetime]::MinValue; wait=[datetime]::MinValue; toyUntil=$null; sight=$null; lookAt=[datetime]::MinValue; blur=0 }
 
 # $facts: home (minutos em casa, se acabou de voltar para a tela), away (minutos de ausência que acabou agora), work (minutos sem pausa), sees (a pessoa está ao alcance da vista).
 function Get-SlimeRemark($facts, $said, [datetime]$now) {
@@ -214,6 +214,7 @@ function Set-SlimeWillPlan([string]$will, [datetime]$now) {
         $context.lastExplore = $now
         $far = 'ir_esquerda'; if ($q.x -lt ($minX + $maxX)/2) { $far = 'ir_direita' }
         if (@(Get-SlimeSides).Count) { $far = 'ir_outra_tela' }
+        if ($context.blur) { $far = @{ -1='ir_esquerda'; 1='ir_direita' }[[int]$context.blur] }   # para perto do que não distinguiu
         $context.plan = @($far, ('espiar','farejar','espiar')[$rnd.Next(3)])
     }
     $context.planUntil = $now.AddMinutes(2); $context.wait = [datetime]::MinValue
@@ -250,6 +251,43 @@ function Limit-SlimeScreenText([string]$text) {
     $clean.Substring(0, [math]::Min(600, $clean.Length))
 }
 
+# Campo de visão, em pixels da tela: até 250 ele lê; daí até 700 as palavras vão sumindo; além, nada.
+function Limit-SlimeSight($lines, [double]$eyeX, [double]$eyeY) {
+    $seen=@(); $blurred=0; $blurX=0.0
+    foreach ($line in $lines) {
+        $text=Limit-SlimeScreenText $line.text; if (-not $text) { continue }
+        $words=$text.Split(' '); $at=0; $out=@(); $near=[double]::MaxValue
+        $dy=[math]::Max(0.0, [math]::Max($line.y - $eyeY, $eyeY - $line.y - $line.h))
+        foreach ($word in $words) {
+            $x=$line.x + $line.w*($at + $word.Length/2.0)/$text.Length
+            $at+=$word.Length+1
+            $d=[math]::Sqrt(($x-$eyeX)*($x-$eyeX) + $dy*$dy)
+            $near=[math]::Min($near, $d)
+            $lost=($d-250)/450
+            # sorteio fixo por palavra: a mesma vista dá o mesmo texto
+            if ($lost -le 0 -or ((($at*0.618034) % 1) -ge $lost)) { $out+=$word; continue }
+            if ($lost -lt 1) { $blurred++; $blurX+=$x-$eyeX; $out+='▒' }
+        }
+        if ($out.Count) { $seen+=[pscustomobject]@{ near=$near; text=($out -join ' ') } }
+    }
+    $result=(@($seen | Sort-Object near | ForEach-Object { $_.text }) -join ' ')
+    if ($blurred) { $result="(há algo que não distingo à $(if ($blurX -lt 0) { 'esquerda' } else { 'direita' })) $result" }
+    $result.Substring(0, [math]::Min(600, $result.Length)).Trim()
+}
+
+# Olha de tempos em tempos e guarda só na memória o que está vendo agora.
+function Update-SlimeSight([datetime]$now) {
+    if (-not $q.lerTela -or $q.ctx -in 'meet','video' -or $cv.Visibility -eq 'Collapsed' -or -not (Test-SlimeSees)) {
+        $context.sight=$null; $context.blur=0; return
+    }
+    if ($now -lt $context.lookAt) { return }
+    $text=Get-SlimeScreenText
+    if ($null -eq $text) { return }   # ainda lendo
+    $context.sight=$text; $context.lookAt=$now.AddSeconds(4)
+    $context.blur=0
+    if ($text -match 'não distingo à (esquerda|direita)') { $context.blur=$(if ($Matches[1] -eq 'esquerda') { -1 } else { 1 }) }
+}
+
 # Programas e janelas que ele nunca lê. A pessoa acrescenta os dela em nunca-ler.txt, um por linha.
 function Get-SlimeBlockedTerms([string]$file) {
     'banco','bank','banking','nubank','itaú','itau','bradesco','santander','sicredi','sicoob','caixa econômica','mercado pago','paypal',
@@ -273,7 +311,7 @@ function Receive-SlimeBackground([string]$script, $arguments, [datetime]$now) {
     if ($r.job) {
         if (-not $r.async.IsCompleted) {
             if ($r.gaveUp) { return '' }   # presa ainda: não empilha outra
-            if (($now - $r.since).TotalMilliseconds -lt 500) { return $null }
+            if (($now - $r.since).TotalMilliseconds -lt 1500) { return $null }
             $r.gaveUp = $true; [void]$r.job.BeginStop($null, $null)
             return ''
         }
@@ -304,17 +342,28 @@ function Read-SlimeWindowText([IntPtr]$handle, $terms, [string]$title) {
         $element = $window.FindFirst([Windows.Automation.TreeScope]::Subtree, $text)
         if (-not $element -or $element.Current.IsPassword -or -not $element.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) { return '' }
     }
-    @($pattern.GetVisibleRanges() | ForEach-Object { $_.GetText(1500) }) -join ' '
+    $unit=[Windows.Automation.Text.TextUnit]::Line
+    $start=[Windows.Automation.Text.TextPatternRangeEndpoint]::Start; $end=[Windows.Automation.Text.TextPatternRangeEndpoint]::End
+    $count=0
+    foreach ($visible in $pattern.GetVisibleRanges()) {
+        $range=$visible.Clone(); $range.MoveEndpointByRange($end, $range, $start); $range.ExpandToEnclosingUnit($unit)
+        while ($count -lt 80 -and $range.CompareEndpoints($start, $visible, $end) -lt 0) {
+            $count++
+            $box=@($range.GetBoundingRectangles())[0]
+            if ($box) { @{ text=$range.GetText(300); x=$box.X; y=$box.Y; w=$box.Width; h=$box.Height } }
+            if ($range.Move($unit, 1) -eq 0) { break }
+        }
+    }
 }
 
 # Só a janela da frente, e só se ela estiver na tela dele.
 # As funções de leitura viajam para a outra linha junto com o pedido.
 function Get-SlimeReadScript {
-    $code = 'param($handle,$terms,$title)' + "`n"
-    foreach ($name in 'Test-SlimeBlocked','Limit-SlimeScreenText','Read-SlimeWindowText') {
+    $code = 'param($handle,$terms,$title,$eyeX,$eyeY)' + "`n"
+    foreach ($name in 'Test-SlimeBlocked','Limit-SlimeScreenText','Limit-SlimeSight','Read-SlimeWindowText') {
         $code += (Get-Item "function:$name").ScriptBlock.Ast.Extent.Text + "`n"
     }
-    $code + 'Limit-SlimeScreenText (Read-SlimeWindowText $handle $terms $title)'
+    $code + 'Limit-SlimeSight @(Read-SlimeWindowText $handle $terms $title) $eyeX $eyeY'
 }
 
 function Get-SlimeScreenText {
@@ -323,7 +372,10 @@ function Get-SlimeScreenText {
         if ([Windows.Forms.Screen]::FromHandle($handle).DeviceName -ne $q.monitorName) { return '' }
         $terms = @(Get-SlimeBlockedTerms (Join-Path $PSScriptRoot 'nunca-ler.txt'))
         $title = [Text.StringBuilder]::new(300); [void][W]::GetWindowText($handle, $title, 300)
-        Receive-SlimeBackground (Get-SlimeReadScript) @($handle, $terms, "$title") ([datetime]::Now)
+        # escrevendo para ele, a janela da frente é a conversa: ele continua com o que via antes
+        if ("$title" -eq 'Conversa com os Slimes') { return [string]$context.sight }
+        $eye=$win.PointToScreen([Windows.Point]::new($q.x, $gy0 - $q.h - 12*$S))
+        Receive-SlimeBackground (Get-SlimeReadScript) @($handle, $terms, "$title", $eye.X, $eye.Y) ([datetime]::Now)
     } catch { '' }
 }
 
@@ -389,6 +441,7 @@ function Update-SlimeContext {
     Start-SlimeWill $now
     if (Get-Command Request-SlimeInvention -ErrorAction SilentlyContinue) { Request-SlimeInvention $now }
     Request-SlimeOutfit $now
+    Update-SlimeSight $now
     if ($context.input -ne $q.lastInput) {
         if ($context.lastActive) {
             $gap = ($now - $context.lastActive).TotalMinutes
@@ -412,8 +465,8 @@ function Update-SlimeContext {
     }
     $screen = ''
     if ($sees -and $q.lerTela -and $q.ctx -notin 'meet','video') {
-        $screen = Get-SlimeScreenText
-        if ($null -eq $screen) { return }   # ainda lendo: pensa na próxima passada
+        if ($null -eq $context.sight) { return }   # ainda lendo: pensa na próxima passada
+        $screen = $context.sight
         if ($screen -and $screen -ceq $context.lastScreenTopic) { $screen='' }
     }
     if (-not $remark -and -not $screen) {

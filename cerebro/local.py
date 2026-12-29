@@ -149,9 +149,9 @@ class ConversaLocal:
             fato = match[1].strip()
             self.conversa.ultimo_fato = self.conversa.fatos.anotar(fato, 'voce', 'disse')
             self.fonte = 'Você me contou agora.'
-            return 'Guardei na memória local. ' + fato
+            return self.dialogar(texto)
         if re.search(r'\b(?:lembra|lembre|recorda|recorde|memoria)\b', frase):
-            return self.lembrar(texto) or 'Não encontrei essa lembrança. O que você quer que eu guarde?'
+            return self.lembrar(texto) or self.dialogar(texto)
         self.assunto = None
         if re.search(r'\b(?:meu|minha|meus|minhas|gosto|prefiro|moro|estudo|trabalho)\b', frase) and '?' in texto:
             return self.lembrar(texto) or 'Não encontrei essa informação na minha memória.'

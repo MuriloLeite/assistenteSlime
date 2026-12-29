@@ -38,7 +38,8 @@ function Receive-SlimeInvite([double]$chance) {
 }
 function Update-SlimeInvite {
     if ((Test-SlimeBusy) -or $q.fixed -or $context.plan.Count) { return }
-    $step=Receive-SlimeInvite (Get-SlimeWillingness $false)
+    $step=Receive-SlimeInvite 1.0
+    if ($step -and $rnd.NextDouble() -ge (Get-SlimeWillingness $false $step)) { return }
     if (-not $step) { return }
     $context.plan=@($step); $context.planUntil=[datetime]::Now.AddSeconds(60); $context.wait=[datetime]::MinValue; $context.origin='convite'
     Add-SlimeEpisode 'o outro me chamou para ir junto'

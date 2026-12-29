@@ -210,7 +210,6 @@ function Invoke-SlimeWill {
     if (-not $mind) { return $false }
     Sync-SlimeMood
     if ($mind.Sleeping) { $script:mindAct = 'sleep'; Set-State 'yawn'; return $true }
-    $mind.Personality = $q.personality
     $mind.PhysicalHops=[bool]$q.routine
     if ($q.keySeen -or $mind.Typing -or $q.ctx -in 'meet','video') {
         if ($review) { $review.Block() }

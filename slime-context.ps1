@@ -255,7 +255,7 @@ function Set-SlimeWillPlan([string]$will, [datetime]$now) {
         $far = 'ir_esquerda'; if ($q.x -lt ($minX + $maxX)/2) { $far = 'ir_direita' }
         if (@(Get-SlimeSides).Count) { $far = 'ir_outra_tela' }
         if ($context.blur) { $far = @{ -1='ir_esquerda'; 1='ir_direita' }[[int]$context.blur] }   # para perto do que não distinguiu
-        $context.plan = @($far, ('espiar','farejar','espiar')[$rnd.Next(3)])
+        $context.plan = @($far)   # o que fazer lá, ele decide lá
     }
     $context.planUntil = $now.AddMinutes(2); $context.wait = [datetime]::MinValue
 }
@@ -421,8 +421,11 @@ function Get-SlimeScreenText {
 
 # Seus pedidos de brincadeira são sugestões: cansado ou com fome ele recusa mais, e insistir pesa a favor.
 $asked = @{ kind=''; at=[datetime]::MinValue }
-function Get-SlimeWillingness([bool]$insisting) {
+function Get-SlimeWillingness([bool]$insisting, [string]$step='') {
     $p = 1.0 - [math]::Max(0, $q.sleepy - 40)/80.0 - [math]::Max(0, $q.hunger - 60)/80.0
+    # o que ele já sentiu indo lá pesa na resposta
+    $slot=@{ ir_para_casa=36; ir_outra_tela=37 }[$step]
+    if ($slot -and $mind) { $p += $mind.EffectAdjustment($slot) }
     if ($q.mood -lt 30) { $p -= .3 }
     if ($q.quarto -and $q.quarto.CurrentStudy -and $q.quarto.StudyChoice -ge 0) {
         if ($q.quarto.CurrentStudy.State -eq 'Em execução') { return 0.0 }

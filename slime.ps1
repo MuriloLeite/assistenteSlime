@@ -171,7 +171,7 @@ function Save-State {
         ('bday=' + $q.bday), ('weather=' + [int]$q.weather), ('last=' + $q.lastDay), ('mood=' + $q.mood.ToString([Globalization.CultureInfo]::InvariantCulture)),
         ('manualQuiet=' + [int]$q.manualQuiet), ('dormindo=' + [int]$q.dormindo), ('claude=' + [int]$q.claude), ('internet=' + [int]$q.internet), ('privacidade=' + $q.privacidade), ('contrato=' + [int]$q.contract),
         ('observeWindow=' + [int]$q.observeWindow), ('observeTyping=' + [int]$q.observeTyping), ('observeCopy=' + [int]$q.observeCopy),
-        ('observeDownloads=' + [int]$q.observeDownloads), ('name=' + $q.name), ('personality=' + $q.personality), ('baseHue=' + $q.baseHue), ('outfitAt=' + $q.outfitAt),
+        ('observeDownloads=' + [int]$q.observeDownloads), ('name=' + $q.name), ('baseHue=' + $q.baseHue), ('outfitAt=' + $q.outfitAt),
         ('announcedLevel=' + $q.announcedLevel), ('fontSize=' + $q.fontSize), ('reducedMotion=' + [int]$q.reducedMotion),
         ('accessory=' + $q.accessory),
         ('world=' + (ConvertTo-Json $q.world -Compress -Depth 4)),
@@ -199,7 +199,6 @@ if ($sv.mood) { $q.mood = [FX]::Clamp([double]$sv.mood, 0, 100) }
 $q.dormindo = ($sv.dormindo -eq '1'); $q.claude = ($sv.claude -eq '1'); $q.internet = ($sv.internet -eq '1'); $q.privacidade = if ($sv.privacidade) { $sv.privacidade } else { 'fechado' }; $q.contract = ($sv.contrato -eq '1'); $q.fuel = 1.0; $q.manualQuiet = ($sv.manualQuiet -eq '1'); $q.contextQuiet = $false; $q.quiet = $q.manualQuiet
 foreach ($setting in 'observeWindow','observeTyping','observeCopy','observeDownloads') { $q[$setting] = ($sv[$setting] -ne '0') }
 $q.name = if ($sv.name) { $sv.name } else { 'Slime' }
-$q.personality = if ($sv.personality -in 'carinhoso','curioso','sonolento') { $sv.personality } else { 'curioso' }
 $q.outfitAt = [long]$sv.outfitAt
 $q.baseHue = if ($sv.baseHue -match '^[0-9]$') { [int]$sv.baseHue } elseif ($env:MASCOTE_PERFIL) { 3 } else { 0 }
 $q.hue = $q.baseHue; $q.speechPriority = 0; $q.commandSpeech = $false
@@ -771,7 +770,6 @@ function Open-Preferences {
     }
     foreach ($entry in @(
         @{label='Nome (até 32 caracteres)'; key='name'; values=$null},
-        @{label='Personalidade'; key='personality'; values=@('carinhoso','curioso','sonolento')},
         @{label='Tamanho do texto'; key='fontSize'; values=@(12,16,20)},
         @{label='Escala do Slime'; key='scale'; values=@(1.5,2.0,2.5,3.0)},
         @{label='Duração dos balões'; key='speechDuration'; values=@(1.0,2.0,3.0)},
@@ -813,7 +811,6 @@ function Open-Preferences {
                 param($sender,$eventArgs)
                 switch ($sender.Tag) {
                     'fontSize' { $q.fontSize = [int]$sender.SelectedItem; $bt.FontSize = $q.fontSize }
-                    'personality' { $q.personality = [string]$sender.SelectedItem }
                     'scale' { Set-SlimeScale ([double]$sender.SelectedItem) }
                     'speechDuration' { $q.speechDuration=[double]$sender.SelectedItem }
                     'gelIntensity' { $q.gelIntensity=[int]$sender.SelectedIndex }
@@ -898,7 +895,6 @@ function Run-Cmd($t) {
     Save-State; Say 'Preferência salva.' 180
   }
   elseif ($t -match '^nome\s+(.{1,32})$') { $q.name = $Matches[1]; Save-State; Say ('Nome: ' + $q.name + '.') 180 }
-  elseif ($t -match '^personalidade\s+(carinhoso|curioso|sonolento)$') { $q.personality = $Matches[1]; Save-State; Say 'Personalidade trocada.' 180 }
   elseif ($t -match '^cor\s+(verde|azul|roxo|rosa|amarelo|laranja|turquesa|vermelho|grafite|neve)$') { $q.baseHue = @{verde=0;azul=1;roxo=2;rosa=3;amarelo=4;laranja=5;turquesa=6;vermelho=7;grafite=8;neve=9}[$Matches[1]]; $q.hue = $q.baseHue; $q.hueUntil = 0; $q.outfitAt = [datetime]::Now.AddDays(1).Ticks; Save-State; Say 'Cor trocada.' 180 }
   elseif ($t -match '^texto\s+(12|16|20)$') { $q.fontSize = [int]$Matches[1]; $bt.FontSize = $q.fontSize; Save-State; Say 'Tamanho do texto atualizado.' 180 }
   elseif ($t -match '^movimento\s+(reduzido|normal)$') { $q.reducedMotion = ($Matches[1] -eq 'reduzido'); Save-State; Say 'Preferência de movimento salva.' 180 }
@@ -976,8 +972,8 @@ function Check-Window {
 function Check-Battery {
   $pw = [Windows.Forms.SystemInformation]::PowerStatus; if ([int]$pw.BatteryChargeStatus -band 128) { return }
   $pct = [int]($pw.BatteryLifePercent*100); $on = ($pw.PowerLineStatus -eq 'Online')
-  if (-not $on -and $pct -le 20 -and ($q.fr - $q.batAt) -gt 36000) { $q.batAt = $q.fr; Queue-Alert ('Bateria em ' + $pct + '%. O carregador existe por um motivo.') 'weak' }
-  if ($on -and $q.wasOff -and $pct -lt 95) { Queue-Alert 'Carregando. Finalmente.' 'cheer' }
+  if (-not $on -and $pct -le 20 -and ($q.fr - $q.batAt) -gt 36000) { $q.batAt = $q.fr; Queue-Alert ('Bateria em ' + $pct + '%.') 'weak' }
+  if ($on -and $q.wasOff -and $pct -lt 95) { Queue-Alert 'Carregando.' 'cheer' }
   $q.wasOff = -not $on }
 function Check-Downloads {
   if (-not (Test-Path $dlDir)) { return }
@@ -991,7 +987,7 @@ function Check-Downloads {
   $seen.Clear(); $seen.UnionWith($current)
   if ($q.seededDl -and $new.Count -gt 0) { Queue-Alert $(if ($new.Count -gt 1) { [string]$new.Count + ' downloads concluídos.' } else { 'Download concluído: ' + $(if ($new[0].Length -gt 30) { $new[0].Substring(0,30) + '...' } else { $new[0] }) }) 'cheer' }
   $q.seededDl = $true }
-function LevelUp($level) { $nm = @('','','Mago','Fada','Dragão','Unicórnio','Fantasma','Cogumelo')[[math]::Min(7,$level)]; Say ('Nível ' + $level + '. Forma nova: ' + $nm + '. Não se acostume.') 450 1; Play-SlimeSound 880; $q.announcedLevel = $level; Save-State }
+function LevelUp($level) { $nm = @('','','Mago','Fada','Dragão','Unicórnio','Fantasma','Cogumelo')[[math]::Min(7,$level)]; Say ('Nível ' + $level + '. Forma nova: ' + $nm + '.') 450 1; Play-SlimeSound 880; $q.announcedLevel = $level; Save-State }
 function Get-Special($n) { $md = $n.Month*100 + $n.Day
   if ($q.bday -and ('{0:00}/{1:00}' -f $n.Day, $n.Month) -eq $q.bday) { return 'aniv' }
   if ($md -ge 1220 -and $md -le 1226) { return 'natal' }
@@ -1035,7 +1031,7 @@ function Tick-Assistant {
   if ($h -eq 12 -and -not $done.ContainsKey('l' + $key)) { $done['l' + $key] = 1; }
   if (($h -ge 23 -or $h -lt 4) -and -not $q.quiet -and -not $done.ContainsKey('n' + $now.AddHours(-4).ToString('yyyyMMdd')) -and $q.fr -gt 1800) { $done['n' + $now.AddHours(-4).ToString('yyyyMMdd')] = 1; }
   $sp = Get-Special $now; $mo = $now.Month; $q.special = $sp
-  $q.cap = $(if ($sp -eq 'natal') { 2 } elseif ($sp -eq 'halloween') { 3 } elseif ($sp -in 'aniv','anonovo') { 4 } elseif ($h -ge 22 -or $h -lt 5) { 1 } elseif ($mo -in 12,1,2) { 5 } elseif ($mo -in 3,4,5) { 8 } elseif ($mo -in 6,7,8) { 6 } else { 7 })
+  $q.cap = 0   # chapéu é escolha dele, não da data
   $q.amb = $(if (-not $q.weather) { '' } elseif ($sp -eq 'natal' -or $mo -in 6,7,8) { 'snow' } elseif ($mo -in 3,4,5) { 'leaf' } elseif ($mo -in 9,10,11) { 'petal' } else { '' })
   if ($sp -and -not $done.ContainsKey($sp + $now.Year)) { $done[$sp + $now.Year] = 1; }
   $q.hunger = $q.routine.Hunger(($now - $q.fedAt).TotalMinutes)
@@ -1064,8 +1060,6 @@ function Next-State {
   if ($q.quiet -or $q.fixed -or $ledgeSpec) { Set-State 'idle'; return }   # com bordas de teste ele fica parado
   if (Invoke-SlimeWill) { return }
   $r = $rnd.Next(100)
-  if ($q.personality -eq 'sonolento' -and $r -lt 35) { Set-State 'yawn'; return }
-  if ($q.personality -eq 'carinhoso' -and $r -lt 35) { Set-State ('wave','kiss')[$rnd.Next(2)]; return }
   if ($r -lt 20) { Set-State 'hop' } elseif ($r -lt 26) { Set-State 'idle' } elseif ($r -lt 33) { Set-State 'wave' }
   elseif ($r -lt 39) { Set-State 'stretch' } elseif ($r -lt 45) { Set-State 'excited' } elseif ($r -lt 52) { Set-State 'look' }
   elseif ($r -lt 56) { Set-State 'kiss' } elseif ($r -lt 59) { Set-State 'sneeze' } elseif ($r -lt 67) { Set-State 'dance' }

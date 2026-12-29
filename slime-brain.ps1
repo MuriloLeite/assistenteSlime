@@ -777,6 +777,6 @@ function Invoke-SlimeBrainCommand([string]$text) {
     if ($t -match '^local\s+(.+)$') { Send-SlimeTalk $Matches[1] 'local'; return $true }
     if ($t.Contains('?') -or $t -match '^(?:lembre que|lembra que|guarde que|memorize que)\s+') { Send-SlimeTalk $t; return $true }
     if ($t -match '^dorme$') { Set-SlimeBrainSleep $true; Say 'Cérebro dormindo. O corpo continua.' 240; return $true }
-    if ($t -match '^acorda$') { Set-SlimeBrainSleep $false; Say 'Acordado. Infelizmente, lembro de tudo.' 240; return $true }
+    if ($t -match '^acorda$') { Set-SlimeBrainSleep $false; Say 'Acordado.' 240; return $true }
     $false
 }

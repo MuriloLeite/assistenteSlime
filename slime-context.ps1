@@ -124,6 +124,7 @@ function Complete-SlimeDoing([datetime]$now) {
 # Verdadeiro quando o passo terminou de ser iniciado; falso quando ainda precisa chegar perto e tentar de novo.
 function Invoke-SlimeStep([string]$step, [datetime]$now) {
     if ($step -eq 'esperar') { $context.wait = $now.AddSeconds(4) }
+    elseif ($slimeHats.Contains($step) -or $slimeTrims.Contains($step) -or $slimeColors.Contains($step)) { Set-SlimeLook $step }
     elseif ($slimeSteps[$step]) {
         if ($step -eq 'acenar' -and $mind -and -not $mind.CanContact([SlimeMind+Contact]::Gesture)) { return $true }
         Set-State $slimeSteps[$step]
@@ -456,7 +457,6 @@ function Update-SlimeContext {
     if ($context.doing -and $q.st -eq 'idle' -and ($now - $context.doing.at).TotalSeconds -ge 3) { Complete-SlimeDoing $now }
     Start-SlimeWill $now
     if (Get-Command Request-SlimeInvention -ErrorAction SilentlyContinue) { Request-SlimeInvention $now }
-    Request-SlimeOutfit $now
     Update-SlimeSight $now
     if ($context.input -ne $q.lastInput) {
         if ($context.lastActive) {
@@ -504,6 +504,7 @@ function Update-SlimeContext {
         posicao=(Get-SlimePlace $q.x $minX $maxX); outras_telas=@(Get-SlimeSides).Count -gt 0
         brinquedo_aberto=$(if ($q.toy) { [string]$slimeToyNames[$q.toy.kind] } else { '' })
         na_tela=$screen
+        corpo=(Get-SlimeSelf); vestindo=@(Get-SlimeWorn)
         personalidade=@(if ($mind) { $mind.Traits() })
         memoria=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) $now) }
     if ($remark) {
@@ -514,16 +515,32 @@ function Update-SlimeContext {
     Send-Brain @{ tipo='espontaneo'; estado=$state; falas=@($context.memory | Where-Object { $_.line } | ForEach-Object { $_.line }) }
 }
 
-# A roupa é escolha dele; a que a pessoa puser no guarda-roupa vale por um dia.
-function Request-SlimeOutfit([datetime]$now) {
-    if ($now.Ticks -lt $q.outfitAt -or $q.quiet -or $q.dormindo -or $q.preferences) { return }
-    $q.baseHue = Get-Random -Maximum 10; $q.hue = $q.baseHue
-    $q.hatChoice = (Get-Random -Maximum 10) - 1
-    $q.accessory = Get-Random -Maximum 3
-    $q.outfitAt = $now.AddHours(3).Ticks
+# ---- o que ele é agora, e o que pode mudar em si
+$slimeHats=[ordered]@{ chapeu_nenhum='nada'; chapeu_sono='touca de dormir'; chapeu_natal='gorro de Natal'; chapeu_abobora='abóbora'; chapeu_festa='chapéu de festa'; chapeu_palha='chapéu de palha'; chapeu_inverno='touca de inverno'; chapeu_flores='flores'; chapeu_folha='folha' }
+$slimeTrims=[ordered]@{ enfeite_nenhum='nenhum'; enfeite_laco='laço'; enfeite_coroa='coroa' }
+$slimeColors=[ordered]@{ cor_verde='verde'; cor_azul='azul'; cor_roxo='roxo'; cor_rosa='rosa'; cor_amarelo='amarelo'; cor_laranja='laranja'; cor_turquesa='turquesa'; cor_vermelho='vermelho'; cor_grafite='grafite'; cor_neve='neve' }
+function Get-SlimeWorn {
+    $hat=$(if ($blob) { $blob.cap } else { [math]::Max(0,$q.hatChoice) })
+    @($slimeHats.Keys)[$hat]; @($slimeTrims.Keys)[[int]$q.accessory]; @($slimeColors.Keys)[[int]$q.hue]
+}
+function Get-SlimeSelf {
+    $worn=@(Get-SlimeWorn)
+    $parts=@("na cabeça: $($slimeHats[$worn[0]])", "enfeite: $($slimeTrims[$worn[1]])", "cor: $($slimeColors[$worn[2]])")
+    $now=@{ idle='parado'; hop='pulando'; fall='caindo'; drag='sendo carregado'; sleep='dormindo'; cochilar='cochilando' }[[string]$q.st]
+    if ($now) { $parts+="agora: $now" }
+    $act=$(if ($context.doing) { $context.doing.act } elseif ($context.plan.Count) { $context.plan[0] })
+    if ($act -and $slimeDid[$act]) { $parts+="o que fiz por último: $($slimeDid[$act])" }
+    if ($q.hunger -ge 50) { $parts+='com fome' }
+    if ($q.sleepy -ge 60) { $parts+='com sono' }
+    $parts -join '; '
+}
+function Set-SlimeLook([string]$id) {
+    if ($slimeHats.Contains($id)) { $q.hatChoice=@($slimeHats.Keys).IndexOf($id) }
+    elseif ($slimeTrims.Contains($id)) { $q.accessory=@($slimeTrims.Keys).IndexOf($id) }
+    else { $q.baseHue=@($slimeColors.Keys).IndexOf($id); $q.hue=$q.baseHue; $q.hueUntil=0 }
     Save-State
 }
-
+foreach ($id in @($slimeHats.Keys)+@($slimeTrims.Keys)+@($slimeColors.Keys)) { $slimeDid[$id]='mudei minha aparência' }
 
 # O modelo sugere; o que ele aprendeu a evitar, não faz.
 function Select-SlimeSteps($passos) {

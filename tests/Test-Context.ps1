@@ -93,7 +93,7 @@ Reset-Body; Send-Impulse @('pular'); $cv.Visibility='Collapsed'; Update-SlimeCon
 Check 'para tudo ao ser escondido' (-not $states.Count -and -not $context.plan.Count)
 $context.hiddenAt=[datetime]::Now.AddMinutes(-50); $cv.Visibility='Visible'; $sent=$null; Update-SlimeContext
 Check 'ao voltar para a tela, pensa no que fez em casa' ($sent.estado.fato -match 'na minha casa' -and $sent.estado.em_casa -eq 'colheu 2 frutas; dormiu')
-Check 'só vão ao modelo os campos previstos' (-not (@($sent.estado.Keys) | Where-Object { $_ -notin 'fato','luz','humor_de_0_a_100','fome_de_0_a_100','minutos_sem_pausa','atividade_da_pessoa','posicao','outras_telas','brinquedo_aberto','memoria','em_casa','personalidade','na_tela' }))
+Check 'só vão ao modelo os campos previstos' (-not (@($sent.estado.Keys) | Where-Object { $_ -notin 'fato','luz','humor_de_0_a_100','fome_de_0_a_100','minutos_sem_pausa','atividade_da_pessoa','posicao','outras_telas','brinquedo_aberto','memoria','em_casa','personalidade','na_tela','corpo','vestindo' }))
 Check 'não sabe o relógio; vê a claridade' ($sent.estado.luz -in 'manhã','tarde','noite','madrugada' -and $sent.estado.atividade_da_pessoa -eq 'programando')
 Reset-Body; $sees=$false; $context.next=[datetime]::Now.AddMinutes(-1); $sent=$null; Update-SlimeContext
 Check 'sem assunto, não chama o modelo' (-not $sent -and $context.silence -eq 'sem assunto novo')
@@ -208,6 +208,14 @@ Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela
 Check 'tela repetida não gera nova chamada' (-not $sent)
 Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$false; $sent=$null; Update-SlimeContext
 Check 'desligado, não lê' (-not $sent)
+
+# ---- ele se conhece e muda a própria aparência
+Reset-Body; $q.hatChoice=3; $blob.cap=3; $q.accessory=0; $q.hue=2; $q.hunger=70; $q.sleepy=10; $q.st='hop'; $context.doing=$null; $context.plan=@()
+$self=Get-SlimeSelf
+Check 'sabe o que veste, o que faz e o que sente' ($self -match 'na cabeça: abóbora' -and $self -match 'cor: roxo' -and $self -match 'pulando' -and $self -match 'com fome')
+Check 'sabe o nome do que está usando' ((Get-SlimeWorn) -join ' ' -eq 'chapeu_abobora enfeite_nenhum cor_roxo')
+[void](Invoke-SlimeStep 'chapeu_palha' ([datetime]::Now)); [void](Invoke-SlimeStep 'cor_verde' ([datetime]::Now))
+Check 'troca por vontade própria' ($q.hatChoice -eq 5 -and $q.hue -eq 0 -and $q.baseHue -eq 0 -and $slimeDid.ContainsKey('chapeu_palha'))
 
 # ---- o que a ação fez com o corpo dele
 Reset-Body; $q.hunger=60; $q.sleepy=20; $q.mood=50; $sent=$null; $context.doing=$null

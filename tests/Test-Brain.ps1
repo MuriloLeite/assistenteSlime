@@ -243,9 +243,9 @@ try {
     $context=@{ sight='relatorio de vendas' }; $q.chatting=$true; Send-SlimeTalk 'o que você vê?'; $q.chatting=$false
     Check 'na conversa ele leva o que está vendo' ($sent[-1].contexto.na_tela -eq 'relatorio de vendas' -and $sent[-1].modo -eq 'local')
     $context=$null; Clear-SlimeTalks
-    $blob=@{ cap=3; accessory=0 }; $q.chatting=$true; Send-SlimeTalk 'por que o chapéu?'; $q.chatting=$false
-    Check 'na conversa ele sabe o que está vestindo' ($sent[-1].contexto.corpo -eq 'na cabeça: abóbora')
-    $blob=$null; Clear-SlimeTalks
+    function Get-SlimeSelf { 'na cabeça: abóbora' }; $q.chatting=$true; Send-SlimeTalk 'por que o chapéu?'; $q.chatting=$false
+    Check 'na conversa ele sabe como está' ($sent[-1].contexto.corpo -eq 'na cabeça: abóbora')
+    Clear-SlimeTalks
     Send-SlimeTalk 'Conte uma história'
     $slow=$sent[-1].id
     Send-SlimeTalk 'O que tenho hoje?'

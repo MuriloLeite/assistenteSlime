@@ -81,6 +81,13 @@ class Espontaneo(unittest.TestCase):
         self.assertIn('já fiz: a fome diminuiu', pedido['pular'])
         self.assertIn('nunca fiz', pedido['acenar'])
 
+    def test_pode_mudar_a_aparencia_menos_para_o_que_ja_usa(self):
+        possiveis = espontaneo.acoes(dict(ESTADO, vestindo=['chapeu_abobora', 'cor_roxo']))
+        self.assertIn('chapeu_palha', possiveis)
+        self.assertNotIn('chapeu_abobora', possiveis)
+        self.assertNotIn('cor_roxo', possiveis)
+        self.assertIn('como estou: na cabeça: abóbora', espontaneo.situacao(dict(ESTADO, corpo='na cabeça: abóbora')))
+
     def test_conversa_leva_o_que_ele_ve(self):
         vistos = []
         local = Local.__new__(Local)

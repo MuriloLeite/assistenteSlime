@@ -503,10 +503,7 @@ function Send-SlimeTalk([string]$text, [string]$mode='conversa') {
         $message.contexto=@{}
         if ($mind) { $message.contexto.personalidade=@($mind.Traits()) }
         if ($context.sight) { $message.contexto.na_tela=[string]$context.sight }
-        $worn=@()
-        if ($blob -and $blob.cap -gt 0) { $worn+='na cabeça: ' + @('','touca de dormir','gorro de Natal','abóbora','chapéu de festa','chapéu de palha','touca de inverno','flores','folha')[$blob.cap] }
-        if ($blob -and $blob.accessory -gt 0) { $worn+='enfeite: ' + @('','laço','coroa')[$blob.accessory] }
-        if ($worn) { $message.contexto.corpo=$worn -join '; ' }
+        if (Get-Command Get-SlimeSelf -ErrorAction SilentlyContinue) { $message.contexto.corpo=Get-SlimeSelf }
     }
     if ($q.chatting) {
         Add-SlimeChatLine 'Você' $text

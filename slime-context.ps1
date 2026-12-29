@@ -432,6 +432,7 @@ function Update-SlimeContext {
         posicao=(Get-SlimePlace $q.x $minX $maxX); outras_telas=@(Get-SlimeSides).Count -gt 0
         brinquedo_aberto=$(if ($q.toy) { [string]$slimeToyNames[$q.toy.kind] } else { '' })
         na_tela=$screen
+        personalidade=@(if ($mind) { $mind.Traits() })
         memoria=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) $now) }
     if ($remark) {
         if ($remark.key -eq 'casa' -and $context.home.did) { $state.em_casa = $context.home.did }

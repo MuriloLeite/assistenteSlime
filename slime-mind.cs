@@ -120,6 +120,20 @@ public sealed partial class SlimeMind {
     new SlimeAct("explorar", "explorar a tela", V(0,0,0,.07,.15,0,0),      .2, D(0,0,0), 600, 5, false, 240) };
   static SlimeAct Gesture(string name, string text, double[] g, double cost, double dur) {
     return new SlimeAct(name, text, g, cost, D(0,0,0), 300, dur, false, 45); }
+  // até três palavras sobre o jeito dele: os dois extremos do temperamento e, se houver, o que a vida puxou
+  public string[] Traits() {
+    string[,] words = { {"curioso","cauteloso"}, {"constante","imprevisível"}, {"expansivo","reservado"}, {"afetuoso","ranzinza"}, {"inquieto","sossegado"} };
+    int a = 0, b = -1;
+    for (int i = 1; i < 5; i++) {
+      double d = Math.Abs(Genome.U(i+3) - 0.5);
+      if (d > Math.Abs(Genome.U(a+3) - 0.5)) { b = a; a = i; }
+      else if (b < 0 || d > Math.Abs(Genome.U(b+3) - 0.5)) b = i;
+    }
+    var list = new List<string> { words[a, Genome.U(a+3) >= 0.5 ? 0 : 1], words[b, Genome.U(b+3) >= 0.5 ? 0 : 1] };
+    int c = Math.Abs(Character[0] - 50) >= Math.Abs(Character[1] - 50) ? 0 : 1;
+    if (Math.Abs(Character[c] - 50) >= 2) list.Add(c == 0 ? (Character[c] > 50 ? "brincalhão" : "sério") : (Character[c] > 50 ? "falante" : "calado"));
+    return list.ToArray();
+  }
   static double[] V(double a, double b, double c, double d, double e, double f, double g) { return new double[] { a, b, c, d, e, f, g }; }
   static double[] D(double p, double a, double d) { return new double[] { p, a, d }; }
 

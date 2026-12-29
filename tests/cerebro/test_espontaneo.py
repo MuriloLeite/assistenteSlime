@@ -57,6 +57,19 @@ class Espontaneo(unittest.TestCase):
         self.assertEqual(texto, 'a pessoa está há muito tempo sem pausa; em casa: colheu frutas; tarde; estou com fome; '
                                 'estou de mau humor')
 
+    def test_o_jeito_vem_do_estado_e_nao_do_programa(self):
+        for texto in (espontaneo.DECIDIR, espontaneo.FALAR):
+            self.assertNotRegex(texto, 'irônic|seco|sem fofura|entusiasmo|animação')
+        vistos = []
+        def modelo(mensagens, formato=False, temperatura=0.8):
+            vistos.append(mensagens)
+            return '{"vontade":"ver","passos":[],"falar":10}' if formato else 'Oi.'
+        espontaneo.pensar(dict(ESTADO, personalidade=['ranzinza', 'inquieto']), [], modelo, sorte=lambda: 0)
+        self.assertEqual(len(vistos), 2)
+        for mensagens in vistos:
+            self.assertIn('ranzinza, inquieto', mensagens[0]['content'])
+            self.assertEqual([m['role'] for m in mensagens], ['system', 'user'])   # sem falas de amostra
+
 
 if __name__ == '__main__':
     unittest.main()

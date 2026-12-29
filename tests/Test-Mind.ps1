@@ -114,6 +114,11 @@ Check 'os pesos antigos continuam com o tamanho antigo (o app anterior ainda lê
 $back=[SlimeMind]::Parse($text + "act.futuro=1,2,3`r`n")
 Check 'o que aprendeu do gesto volta, e linha que não conhece é mantida' ($back -and $back.Q[24] -eq 0.5 -and $back.Save() -match '(?m)^act\.futuro=1,2,3')
 
+# cada mente tem o seu jeito, em palavras
+$jeitos=@(foreach ($seed in 1..8) { [SlimeMind]::new($seed).Traits() -join ', ' })
+Check 'o jeito são até três palavras' (-not ($jeitos | Where-Object { ($_ -split ', ').Count -lt 2 -or ($_ -split ', ').Count -gt 3 }))
+Check 'mentes diferentes, jeitos diferentes' (@($jeitos | Sort-Object -Unique).Count -ge 5) ($jeitos -join ' | ')
+
 # A reunião limita a disponibilidade da dança, sem alterar o prêmio social.
 $m = [SlimeMind]::new(5)
 $dance = 4

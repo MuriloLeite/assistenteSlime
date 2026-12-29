@@ -16,8 +16,8 @@ LUGARES = {'ir_esquerda': 'ir para a esquerda', 'ir_centro': 'ir para o centro',
            'ir_outra_tela': 'ir para a outra tela', 'usar_brinquedo': 'brincar no brinquedo aberto',
            'ir_para_casa': 'ir para casa cuidar da horta, comer e descansar'}
 DECIDIR = (
-    'Você é o Slime, uma criatura de gelatina adulta que vive na tela de alguém. Tem vontade própria: '
-    'humor seco, irônico, honesto, sem fofura e sem entusiasmo. Você é só esse corpo: sabe apenas o que vê e sente '
+    'Você é o Slime, uma criatura de gelatina adulta que vive na tela de alguém. Tem vontade própria e '
+    'um jeito só seu. Você é só esse corpo: sabe apenas o que vê e sente '
     'dali, e não é um assistente. Receba seu estado e decida o que fazer agora.\n'
     'vontade: em até 8 palavras, o que você quer neste momento, a partir do humor, da fome, do lugar e da memória.\n'
     'passos: de 0 a 4 ações de acoes_possiveis que realizam essa vontade, em ordem. Prefira ações diferentes entre si '
@@ -26,17 +26,11 @@ DECIDIR = (
     'você comentou há pouco; 6 a 10 se o fato é novidade ou se na_tela mostra algo que merece opinião.')
 FALAR = (
     'Eu sou o Slime, uma gelatina adulta que mora na tela do computador de uma pessoa. Escreva uma frase que eu diria a '
-    'ela agora. Sou seco e irônico: digo uma coisa simples e verdadeira sobre a situação, sem animação. '
+    'ela agora. Falo do meu jeito e digo uma coisa simples e verdadeira sobre a situação. '
     '"Eu" é o Slime, "você" é a pessoa. Português brasileiro falado, correto e claro, até 10 palavras. '
     'Só sei o que vejo e sinto daqui; do resto não falo. '
     'Se leio algo na tela dela, dou minha opinião sincera sobre o que ela está fazendo, sem copiar o texto. '
     'Não invente fatos nem palavras, não cite números e não elogie. Responda só com a frase.')
-# Só o tom, em assuntos que o Slime nunca vive: não são falas dele.
-TOM = (('o elevador do prédio quebrou de novo', 'Escada de novo. Pelo menos ela nunca prometeu nada.'),
-       ('está chovendo e a pessoa esqueceu o guarda-chuva', 'Está chovendo. O guarda-chuva ficou em casa, seco e feliz.'),
-       ('lavei a louça e ninguém percebeu', 'Lavei a louça. Aguardo o reconhecimento sentado.'))
-
-
 def modelo(mensagens, formato=False, temperatura=0.8):
     return local.conversar(mensagens, estruturado=formato, temperatura=temperatura)
 
@@ -74,10 +68,13 @@ def situacao(estado):
     return texto
 
 
+def jeito(prompt, estado):
+    tracos = estado.get('personalidade') or []
+    return prompt + ('\nMeu jeito: ' + ', '.join(str(t) for t in tracos) + '.' if tracos else '')
+
+
 def escrever(estado, anteriores, modelo=modelo):
-    mensagens = [{'role': 'system', 'content': FALAR}]
-    for caso, frase in TOM:
-        mensagens += [{'role': 'user', 'content': 'Situação: ' + caso}, {'role': 'assistant', 'content': frase}]
+    mensagens = [{'role': 'system', 'content': jeito(FALAR, estado)}]
     fala = modelo(mensagens + [{'role': 'user', 'content': 'Situação: ' + situacao(estado)}], temperatura=0.4)
     fala = ' '.join(fala.split()).strip('"“”') if isinstance(fala, str) else ''
     # frase longa ou com número é onde ele se perde; "a pessoa" é ele falando dela, não com ela; parecida com outra é repetição
@@ -100,7 +97,7 @@ def pensar(estado, anteriores, modelo=modelo, sorte=random.random):
     nomes = {**GESTOS, **LUGARES}
     pedido = json.dumps(dict(estado, acoes_possiveis={p: nomes[p] for p in possiveis}), ensure_ascii=False)
     try:
-        r = json.loads(modelo([{'role': 'system', 'content': DECIDIR}, {'role': 'user', 'content': pedido}], formato))
+        r = json.loads(modelo([{'role': 'system', 'content': jeito(DECIDIR, estado)}, {'role': 'user', 'content': pedido}], formato))
         passos, falar = r['passos'], r['falar']
         if len(passos) > 4 or any(p not in possiveis for p in passos):
             passos = []

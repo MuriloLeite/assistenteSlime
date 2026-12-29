@@ -91,7 +91,7 @@ Reset-Body; Send-Impulse @('pular'); $cv.Visibility='Collapsed'; Update-SlimeCon
 Check 'para tudo ao ser escondido' (-not $states.Count -and -not $context.plan.Count)
 $context.hiddenAt=[datetime]::Now.AddMinutes(-50); $cv.Visibility='Visible'; $sent=$null; Update-SlimeContext
 Check 'ao voltar para a tela, pensa no que fez em casa' ($sent.estado.fato -match 'na minha casa' -and $sent.estado.em_casa -eq 'colheu 2 frutas; dormiu')
-Check 'só vão ao modelo os campos previstos' (-not (@($sent.estado.Keys) | Where-Object { $_ -notin 'fato','luz','humor_de_0_a_100','fome_de_0_a_100','minutos_sem_pausa','atividade_da_pessoa','posicao','outras_telas','brinquedo_aberto','memoria','em_casa','na_tela' }))
+Check 'só vão ao modelo os campos previstos' (-not (@($sent.estado.Keys) | Where-Object { $_ -notin 'fato','luz','humor_de_0_a_100','fome_de_0_a_100','minutos_sem_pausa','atividade_da_pessoa','posicao','outras_telas','brinquedo_aberto','memoria','em_casa','personalidade','na_tela' }))
 Check 'não sabe o relógio; vê a claridade' ($sent.estado.luz -in 'manhã','tarde','noite','madrugada' -and $sent.estado.atividade_da_pessoa -eq 'programando')
 Reset-Body; $sees=$false; $context.next=[datetime]::Now.AddMinutes(-1); $sent=$null; Update-SlimeContext
 Check 'sem assunto, não chama o modelo' (-not $sent -and $context.silence -eq 'sem assunto novo')

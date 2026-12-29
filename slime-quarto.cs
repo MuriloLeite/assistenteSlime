@@ -79,6 +79,15 @@ public sealed class SlimeQuarto {
         return true;
     }
 
+    // O que cada objeto faz muda de uma vida para outra; o que não faz nada continua assim.
+    public void Reshuffle(int life) {
+        var r = new Random(life);
+        var map = new int[Effects.Length];
+        for (int i = 0; i < map.Length; i++) map[i] = i;
+        for (int i = map.Length - 1; i > 1; i--) { int j = 1 + r.Next(i); int x = map[i]; map[i] = map[j]; map[j] = x; }
+        foreach (var t in things) for (int i = 0; i < 4; i++) if (t.Effects[i] > 0) t.Effects[i] = map[t.Effects[i]];
+    }
+
     static string Pair(string name, int verb) { return name + "|" + verb; }
     string Own(int obj, int verb) { return Pair(things[obj].Name, verb) + "|" + Body; }
     IEnumerable<string> Features(int obj, int verb) {

@@ -16,6 +16,11 @@ $table=@(
     @('vaga-lume','amarelo brilha mole','nada ruim brilhou brilhou'),
     @('meia velha','cinza áspero azedo','ruim ruim nada nada'),
     @('caixa surpresa','cinza áspero liso','? ? ? ?'))
+# cada vida tem o próprio mundo: o que um objeto faz é sorteado
+$lives=@(foreach ($life in 1..6) { $x=[SlimeQuarto]::new(1); [void]$x.Add('bola',[string[]]@('azul'),[string[]]@('nada','gostoso','ruim','queimou')); $x.Reshuffle($life)
+    (@(foreach ($v in 0..3) { $x.Do(0,$v) }) -join ',') })
+if (@($lives | Sort-Object -Unique).Count -lt 2) { throw 'o mundo é igual em toda vida' }
+if ($lives | Where-Object { $_ -notmatch '^0,' }) { throw 'o que não faz nada continua sem fazer' }
 function New-Room([int]$seed=7,[string[]]$skip=@()) {
     $r=[SlimeQuarto]::new($seed)
     foreach ($o in $table) { if ($o[0] -notin $skip) { $null=$r.Add($o[0],[string[]]($o[1] -split ' '),[string[]]($o[2] -split ' ')) } }
@@ -154,7 +159,7 @@ Check 'json ruim não derruba a casa' ($null -eq (New-SlimeQuarto '{'))
 $two=New-SlimeQuarto '[{"nome":"brasa","artigo":"a","aparencia":["vermelho"],"efeitos":["nada","queimou","queimou","queimou"]},{"nome":"x","artigo":"o","aparencia":["azul"],"efeitos":["voou","nada","nada","nada"]}]'
 Check 'objeto com efeito desconhecido é ignorado, os outros entram' ($two.Count -eq 1)
 $real=Get-SlimeQuarto
-Check 'o arquivo tem os dez' ($real.Count -eq 10)
+Check 'o arquivo tem os dez e os quatro sem nome conhecido' ($real.Count -eq 14)
 $q.quarto=$two
 $null=$two.Do(0,1); $null=$two.Do(0,1)
 $page=Format-SlimeNotebook

@@ -12,6 +12,7 @@ function New-SlimeQuarto([string]$json) {
             $slimeQuartoThings[[string]$t.nome] = @{ article=$(if ($t.artigo -eq 'o') { 'o' } else { 'a' }); looks=@($t.aparencia) }
         }
     }
+    if ($mind -and $null -ne $mind.Seed) { $room.Reshuffle($mind.Seed) }
     if ($room.Count) { $room }
 }
 function Get-SlimeQuarto {

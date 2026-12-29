@@ -8,5 +8,9 @@
  {"nome":"cola","artigo":"a","aparencia":["branco","mole","azedo"],"efeitos":["ruim","ruim","grudou","grudou"]},
  {"nome":"vaga-lume","artigo":"o","aparencia":["amarelo","brilha","mole"],"efeitos":["nada","ruim","brilhou","brilhou"]},
  {"nome":"meia velha","artigo":"a","aparencia":["cinza","áspero","azedo"],"efeitos":["ruim","ruim","nada","nada"]},
- {"nome":"caixa surpresa","artigo":"a","aparencia":["cinza","áspero","liso"],"efeitos":["?","?","?","?"]}
+ {"nome":"caixa surpresa","artigo":"a","aparencia":["cinza","áspero","liso"],"efeitos":["?","?","?","?"]},
+ {"nome":"coisa torta","artigo":"a","aparencia":["branco","áspero","brilha"],"efeitos":["nada","gostoso","brilhou","grudou"]},
+ {"nome":"bolha parda","artigo":"a","aparencia":["cinza","mole","brilha"],"efeitos":["nada","molhou","ruim","gostoso"]},
+ {"nome":"lasca","artigo":"a","aparencia":["azul","áspero","doce"],"efeitos":["ruim","gelou","nada","queimou"]},
+ {"nome":"nó","artigo":"o","aparencia":["amarelo","áspero","liso"],"efeitos":["nada","grudou","nada","brilhou"]}
 ]

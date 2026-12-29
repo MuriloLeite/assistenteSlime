@@ -56,6 +56,7 @@ function Save-State {}
 function Log-Err($where,$e) { throw "$where $e" }
 function Try-SlimeCross([int]$side) { $script:crossed=$side; $q.st='hop'; $true }
 function Get-SlimeSides { -1 }
+function Send-SlimeInvite($step) {}
 function Get-SlimeScreenText { 'planilha de vendas' }
 function Test-SlimeSees { $script:sees }
 function Emo($text,$color,$frames) { $script:emo=$text }

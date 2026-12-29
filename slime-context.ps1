@@ -47,7 +47,9 @@ function Try-SlimeCross([int]$side) {
     $screen = Get-SlimeNeighbor ([Windows.Forms.Screen]::AllScreens) $q.monitorName $side
     if (-not $screen) { return $false }
     $edge = [double]::MaxValue; if ($side -gt 0) { $edge = 0 }
-    Move-SlimeAcross $screen $edge $false
+    # no chão ele atravessa por uma passagem; arremessado, segue direto
+    if ($q.h -lt 2 -and -not $q.reducedMotion) { $q.passage=@{ screen=$screen; edge=$edge }; Set-State 'passar' }
+    else { Move-SlimeAcross $screen $edge $false }
     return $true
 }
 
@@ -120,12 +122,13 @@ function Invoke-SlimeStep([string]$step, [datetime]$now) {
         $side = Get-SlimeSides | Sort-Object { [math]::Abs($q.x - $(if ($_ -lt 0) { $minX } else { $maxX })) } | Select-Object -First 1
         if (-not $side -or $perch.On) { return $true }
         if (Start-SlimeWalk $(if ($side -lt 0) { $minX + 70 } else { $maxX - 70 })) { return $false }
-        if (Try-SlimeCross $side) { $q.dir = $side }
+        if (Try-SlimeCross $side) { $q.dir = $side; if ($context.origin -ne 'convite') { Send-SlimeInvite $step } }
     }
     elseif ($step -eq 'ir_para_casa') {
         if ($perch.On) { return $true }
         if (Start-SlimeWalk ($maxX - 20)) { return $false }   # a casa fica no canto direito
         Set-State 'entrar'
+        if ($context.origin -ne 'convite') { Send-SlimeInvite $step }
     }
     elseif ($step -eq 'usar_brinquedo') {
         $toy = $q.toy

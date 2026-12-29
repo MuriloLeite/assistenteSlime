@@ -22,6 +22,16 @@ try {
     $a=[SlimeMind]::new(7); $b=[SlimeMind]::new(7); $b.Diverge()
     Check 'o segundo nasce diferente' (($a.Genome.B -join ',') -ne ($b.Genome.B -join ','))
 
+    $slimeInviteFile="$work\chama.txt"; $slimeInviteSeen=0
+    $env:MASCOTE_PERFIL=$null; Send-SlimeInvite 'ir_para_casa'
+    Check 'quem chamou não atende a si mesmo' (-not (Receive-SlimeInvite 1.0))
+    $env:MASCOTE_PERFIL='2'
+    Check 'o outro pode ir junto' ((Receive-SlimeInvite 1.0) -eq 'ir_para_casa')
+    Check 'o mesmo chamado não se repete' (-not (Receive-SlimeInvite 1.0))
+    $env:MASCOTE_PERFIL=$null; Send-SlimeInvite 'ir_outra_tela'; $env:MASCOTE_PERFIL='2'
+    Check 'e pode recusar' (-not (Receive-SlimeInvite 0.0))
+    $env:MASCOTE_PERFIL=$null
+
     Check 'sabe se o primeiro está aberto' (Test-SlimeParentAlive $PID)
     $done=Start-Process cmd.exe '/c exit' -WindowStyle Hidden -PassThru; $done.WaitForExit()
     Check 'e quando já fechou' (-not (Test-SlimeParentAlive $done.Id))

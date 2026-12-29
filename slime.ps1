@@ -472,7 +472,9 @@ function Set-State($new) {
     'provar'  { $q.left = 110 }
     'cochilar' { $q.left = 300 }
     'respirar' { $q.left = 200 }
-    'entrar'  { $q.left = 30 }
+    'entrar'  { $q.left = 30; Add-SlimeGate $q.x $gy0 'porta' }
+    'passar'  { $q.left = 24; Add-SlimeGate $q.x $gy0 'portal' }
+    'sair'    { $q.left = 24; Add-SlimeGate $q.x $gy0 $(if ($q.fromHome) { 'porta' } else { 'portal' }); $q.fromHome=$false }
     'stretch' { $q.left = 110 }
     'cast'    { $q.mct = 1.0 }
     'flutter' { $q.fh = 90 + $rnd.Next(140); $q.left = 300 + $rnd.Next(150); $q.vh = 1.0; if ($rnd.Next(2)) { $q.dir = -$q.dir } }
@@ -560,6 +562,25 @@ function Tear($px, $py) { if ($q.reducedMotion) { return }; $e = [Windows.Shapes
   [void]$drops.Add(@{ el=$e; x=$px; y=$py; vx=0.0; vy=0.2; life=45; ret=$false; on=$false }) }
 function Ring($px, $py, $color, $mw, $fl) { if ($q.reducedMotion) { return }; $e = [Windows.Shapes.Ellipse]::new(); $e.Stroke = Brush $color; $e.StrokeThickness = 3; [void]$cv.Children.Add($e)
   [void]$rings.Add(@{ el=$e; x=$px; y=$py; mw=$mw; fl=$fl; life=26 }) }
+# Passagem do tamanho dele: portinha para casa, anel para a outra tela. Some sozinha.
+function Add-SlimeGate([double]$px,[double]$py,[string]$kind) {
+  if ($q.reducedMotion) { return }
+  $w=34*$S; $h=42*$S
+  if ($kind -eq 'porta') {
+    $e=[Windows.Controls.Border]::new(); $e.CornerRadius=[Windows.CornerRadius]::new($w/2,$w/2,0,0)
+    $e.Background=Brush '#6B4A2F'; $e.BorderBrush=Brush '#C99A63'; $e.BorderThickness=[Windows.Thickness]::new(3*$S)
+  } else {
+    $e=[Windows.Shapes.Ellipse]::new(); $e.Fill=Brush '#664A2C7A'; $e.Stroke=Brush '#B79CF2'; $e.StrokeThickness=3*$S
+  }
+  $e.Width=$w; $e.Height=$h; $e.IsHitTestVisible=$false
+  [Windows.Controls.Canvas]::SetLeft($e,$px-$w/2); [Windows.Controls.Canvas]::SetTop($e,$py-$h)
+  $cv.Children.Insert(0,$e)
+  $fade=[Windows.Media.Animation.DoubleAnimation]::new(1.0,0.0,[Windows.Duration]::new([TimeSpan]::FromMilliseconds(500)))
+  $fade.BeginTime=[TimeSpan]::FromMilliseconds(600)
+  $canvas=$cv
+  $fade.Add_Completed({ $canvas.Children.Remove($e) }.GetNewClosure())
+  $e.BeginAnimation([Windows.UIElement]::OpacityProperty,$fade)
+}
 function Start-Pop {
   $cxp = $q.x; $cyp = $gy0 - $q.h - (11 + 10*$q.ball)*$S
   Droplets 10 $cxp $cyp $splashBrush $false $true; Droplets 8 $cxp $cyp $splashLight $false $true; Ring $cxp $cyp $splashLight 150 1.0
@@ -992,7 +1013,7 @@ function Tick-Assistant {
   $q.refuge.Goals.Paused=[bool]($q.quiet -or $mind.Focus -or $mind.Concentrated -or $q.ctx -in 'meet','video')
   $q.refuge.Advance([datetime]::UtcNow)
   try { Update-SlimeWorkshop } catch { Log-Err 'Atividades do Refúgio' $_ }
-  try { Update-SlimeContext } catch { Log-Err 'Update-SlimeContext' $_ }
+  try { Update-SlimeContext; Update-SlimeInvite } catch { Log-Err 'Update-SlimeContext' $_ }
   $now = [DateTime]::Now; $h = $now.Hour; $key = $now.ToString('yyyyMMdd')
   Move-SlimeMonitor $q.monitorName
   if ($q.observeWindow) { try { Check-Window } catch { Log-Err 'Check-Window' $_ } }
@@ -1371,6 +1392,8 @@ $timer.Add_Tick({ try {
     'sol' { $syT=0.74+0.03*[math]::Sin($q.t/16); $eye=1; $mouth=3; $blush=1; $leanT=0.1; if ($q.t -gt $q.left) { Next-State } }
     'tremer' { $syT=0.86; $eye=2; $mouth=5; $leanT=0.07*[math]::Sin($q.t*2.4); if ($q.t -gt $q.left) { Next-State } }
     'entrar' { $syT=1.15; $eye=1; $mouth=3; $q.scl=[math]::Max(0.05, 1 - $q.t/$q.left); if ($q.t -ge $q.left) { Set-State 'idle'; Enter-SlimeHome ([datetime]::Now) } }
+    'passar' { $syT=1.2; $eye=1; $q.scl=[math]::Max(0.05, 1 - $q.t/$q.left); if ($q.t -ge $q.left) { $q.vx=0.0; $q.vh=0.0; Move-SlimeAcross $q.passage.screen $q.passage.edge $false; Set-State 'sair' } }
+    'sair' { $syT=1.1; $mouth=3; $q.scl=[math]::Min(1.0, 0.05 + $q.t/$q.left); if ($q.t -ge $q.left) { $q.scl=1.0; Set-State 'idle' } }
     'pensar' { $eye=0; $mouth=0; $eyeDx=1.5; $eyeDy=-1.0; $leanT=0.08; $syT=1.04+0.02*[math]::Sin($q.t/20); if ($q.t -eq 20) { Emo '...' '#9FF4FF' 90 }; if ($q.t -gt $q.left) { Next-State } }
     'ver' { $eye=0; $mouth=0; $eyeDx=2.5*[math]::Sign($mx-$cx); $eyeDy=-0.6*[int]($my -lt $baseY-60*$S); $leanT=0.14*[math]::Sign($mx-$cx); $syT=1.12; if ($q.t -gt $q.left) { Next-State } }
     'tocar' { $p=[math]::Max(0.0, [math]::Sin($q.t/12.0)); $eye=0; $mouth=1; $eyeDx=2*$q.dir; $leanT=0.5*$p*$q.dir; $syT=1.0-0.12*$p; if ($q.t -eq 19 -or $q.t -eq 94) { Ring ($cx + 15*$S*$q.dir) ($baseY - 8*$S) '#CFF3FF' 40 .5 }; if ($q.t -gt $q.left) { Next-State } }
@@ -1898,6 +1921,7 @@ function Show-Slime {
     $menuHide.Text = 'Esconder'
     Update-Silence
     Close-SlimeHome
+    if (-not $q.reducedMotion) { $q.fromHome=$true; Set-State 'sair' }
 }
 # Some da tela e continua ativo, até ser chamado de volta: Ctrl+Alt+H, ícone da bandeja, comando "aparecer" ou abrir o Slime de novo.
 function Hide-Slime([switch]$self) {

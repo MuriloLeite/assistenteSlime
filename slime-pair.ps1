@@ -22,6 +22,28 @@ function Start-SlimeCompanion {
     } catch { Log-Err 'segundo Slime' $_ }
 }
 
+# Quem resolve ir para casa ou mudar de tela chama o outro; ir ou não é com ele.
+$slimeInviteFile=Join-Path $(if ($env:MASCOTE_PERFIL) { Split-Path (Split-Path $PSScriptRoot) } else { $PSScriptRoot }) 'chama.txt'
+$slimeInviteSeen=[datetime]::Now.Ticks
+function Send-SlimeInvite([string]$step) {
+    try { [IO.File]::WriteAllText($slimeInviteFile,"$(1+[int][bool]$env:MASCOTE_PERFIL)`t$step`t$([datetime]::Now.Ticks)") } catch {}
+}
+function Receive-SlimeInvite([double]$chance) {
+    try { $p=[IO.File]::ReadAllText($slimeInviteFile).Split("`t") } catch { return }
+    if ($p.Count -ne 3 -or $p[0] -eq [string](1+[int][bool]$env:MASCOTE_PERFIL)) { return }
+    $ticks=[long]$p[2]
+    if ($ticks -le $slimeInviteSeen -or [datetime]::Now.Ticks-$ticks -gt 300000000) { return }   # vale por 30 s
+    $script:slimeInviteSeen=$ticks
+    if ((Get-Random -Maximum 1000)/1000.0 -lt $chance) { $p[1] }
+}
+function Update-SlimeInvite {
+    if ((Test-SlimeBusy) -or $q.fixed -or $context.plan.Count) { return }
+    $step=Receive-SlimeInvite (Get-SlimeWillingness $false)
+    if (-not $step) { return }
+    $context.plan=@($step); $context.planUntil=[datetime]::Now.AddSeconds(60); $context.wait=[datetime]::MinValue; $context.origin='convite'
+    Add-SlimeMemory 'o outro me chamou para ir junto'
+}
+
 function Test-SlimeParentAlive([int]$id) {
     try { -not [Diagnostics.Process]::GetProcessById($id).HasExited } catch { $false }
 }

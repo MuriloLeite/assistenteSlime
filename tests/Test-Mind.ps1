@@ -370,6 +370,8 @@ try {
     Confirm-SlimeSpeech $q.speechDelivery 'spontaneous' -1
     Write-SlimeMoment $false
     $mind.Step(1,10,$false,$false,0)
+    # um ato dos 24 que a rede conhece, para o instante poder registrá-lo: descansado e já gostando de dançar
+    foreach ($k in 0..6) { $mind.X[$k]=0 }; foreach ($k in 0..23) { $mind.Q[$k]=-1 }; $mind.Q[4]=1
     [void]$mind.Decide()
     $chosenAct=$mind.LastAct
     # A fala da primeira entrega precede o movimento. A reação física tem seu próprio ID.

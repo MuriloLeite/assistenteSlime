@@ -752,7 +752,7 @@ public sealed partial class SlimeMind {
       double remaining=Clamp(x-relief,0,1);
       double measured=W[k]*(x*x-remaining*remaining);
       double urgency=Clamp((x-.50)/.30,0,1);
-      gain+=measured-Drive(a,k)+urgency*measured*8/Math.Max(1,e.Seconds);
+      gain+=measured+urgency*measured*8/Math.Max(1,e.Seconds);
     }
     if (UseConsequences && e.Measured>=4)
       gain+=.12*Clamp(e.Net,-.5,.5);
@@ -763,12 +763,6 @@ public sealed partial class SlimeMind {
     if (a.G[k] <= 0) return 0;
     double x = X[k], y = Math.Max(0, x - a.G[k]);
     return W[k] * (x * x - y * y) * (k == AFF ? (a.Bid ? Resp : 1) * Two(Genome.U(12)) : 1);
-  }
-  double Liking(string name) {
-    if (Personality == "carinhoso" && (name == "wave" || name == "kiss")) return 0.10;
-    if (Personality == "curioso" && (name == "look" || name == "hop")) return 0.05;
-    if (Personality == "sonolento" && name == "stretch") return 0.10;
-    return 0;
   }
   int PickPlace() {
     double best = -9; int b = Pos;
@@ -795,12 +789,14 @@ public sealed partial class SlimeMind {
     }
     for (int i = 0; i < n; i++) {
       SlimeAct a = Choices[i];
-      if (a == null || (i >= FirstMovement && i < ActionSlots && (Focus || Concentrated || !Present || Ctx == "meet" || Ctx == "video"))) {
+      bool busy = Focus || Concentrated || Ctx == "meet" || Ctx == "video";
+      if (a == null || (i >= FirstMovement && i < ActionSlots && (busy || !Present)) || (i >= ActionSlots && i < ActionSlots + PauseGestures && busy)) {
         v[i] = -99;
         continue;
       }
-      double u = Liking(a.Name);
-      for (int k = 0; k < 7; k++) u += Drive(a, k);
+      // Para que serve cada ação ele não sabe: só pesa o que sentiu. Ir para casa é o reflexo que resta.
+      double u = 0;
+      if (a.Name=="casa" && (X[SLP]>.8 || X[HUN]>.8 || X[FAT]>.8)) for (int k = 0; k < 7; k++) u += Drive(a, k);
       u+=EffectAdjustment(i);
       u+=DomainAdjustment(i);
       u+=HabitAdjustment(i);
@@ -894,7 +890,8 @@ public sealed partial class SlimeMind {
   }
   void Explain(int c, int best, double mean) {
     SlimeAct a = Choices[c]; double top = 0; string why = "variar um pouco";
-    for (int k = 0; k < 7; k++) { double g = Drive(a, k); if (g > top) { top = g; why = Drives[k]; } }
+    Effect felt = effects[c,EffectContext];
+    for (int k = 0; felt != null && k < 7; k++) { double g = W[k] * X[k] * felt.Relief[k]; if (k != SLP && k != HUN && g > top) { top = g; why = Drives[k]; } }
     double ql = 0.60 * (Value(c) - mean) * (0.5 + 0.5 * X[AFF]);
     double md = 0.50 * Mood * (a.M[0] * MoodAxis[0] + a.M[1] * MoodAxis[1] + a.M[2] * MoodAxis[2]);
     if (ql > top) { top = ql; why = Value(c) - Q[c] > Math.Abs(Q[c]) ? "nesta situação costuma dar certo" : "das últimas vezes deu certo"; }
@@ -1067,7 +1064,7 @@ public sealed partial class SlimeMind {
     }
     if (RestLeft > 0.5) return Rest();
     if (SceneLeft <= 0 && ActSum > 0) {
-      double r = 0.66 + 0.10 * rg.NextDouble() + (Personality == "sonolento" ? 0.03 : 0);
+      double r = 0.68 + 0.10 * rg.NextDouble() + (Personality == "sonolento" ? 0.03 : 0);
       if (Concentrated) r = Math.Min(0.86, r + 0.10);
       if (!double.IsNaN(Prediction(0))) r = Math.Min(0.80, r);
       r=RestFraction(r);
@@ -1088,8 +1085,7 @@ public sealed partial class SlimeMind {
     for (int j = 0; j < PauseGestures; j++) {
       int i = ActionSlots + j; SlimeAct a = Choices[i];
       if (a == null) continue;
-      double u = Liking(a.Name) + 0.6 * Value(i) - 0.22 * Math.Exp(-(T - Last[i]) / a.Tau);
-      for (int k = 0; k < 7; k++) u += Drive(a, k);
+      double u = 0.6 * Value(i) + EffectAdjustment(i) - 0.22 * Math.Exp(-(T - Last[i]) / a.Tau);
       Effect evidence=effects[i,EffectContext];
       // A chance de terminar o gesto depende do contexto, sem alterar a preferência.
       if (UseConsequences && evidence!=null)

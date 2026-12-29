@@ -2,6 +2,7 @@
 $root=Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path "$root/slime-context.ps1")) { $root=$PSScriptRoot }
 . "$root/slime-context.ps1"
+$slimeLogFile=Join-Path ([IO.Path]::GetTempPath()) "decisoes-ctx-$PID.txt"
 . ([scriptblock]::Create((Select-String -Path "$root/slime-mind.ps1" -Pattern '^function Test-SlimeSpeakable').Line))
 function Check($name,$ok) { if (-not $ok) { throw $name }; "  ok   $name" }
 
@@ -208,6 +209,12 @@ Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela
 Check 'tela repetida não gera nova chamada' (-not $sent)
 Reset-Body; $context.next=[datetime]::Now.AddMinutes(-1); $q.pomo=''; $q.lerTela=$false; $sent=$null; Update-SlimeContext
 Check 'desligado, não lê' (-not $sent)
+
+# ---- registro de decisões e ações
+Add-SlimeMemory 'pulou'; Add-SlimeLog 'decidiu: ver a janela'
+$written=[IO.File]::ReadAllText($slimeLogFile)
+Check 'fica registrado o que ele faz e decide' ($written -match 'pulou' -and $written -match 'decidiu: ver a janela')
+Check 'e dá para ler com o nome dele' ((Get-SlimeLog) -match 'Slime: decidiu: ver a janela')
 
 # ---- ele se conhece e muda a própria aparência
 Reset-Body; $q.hatChoice=3; $blob.cap=3; $q.accessory=0; $q.hue=2; $q.hunger=70; $q.sleepy=10; $q.st='hop'; $context.doing=$null; $context.plan=@()

@@ -94,7 +94,7 @@ def escrever(estado, anteriores, modelo=modelo):
     return fala
 
 
-def pensar(estado, anteriores, modelo=modelo, sorte=random.random, efeitos=None):
+def pensar(estado, anteriores, modelo=modelo, sorte=random.random, efeitos=None, motivo=None):
     """Devolve (fala, passos). Primeiro ele decide; só quando quer falar é que escreve a frase."""
     fato = str(estado.get('fato') or '').strip().casefold()
     if fato in ('', 'nada de novo; momento livre') and not (estado.get('em_casa') or estado.get('na_tela')):
@@ -110,6 +110,8 @@ def pensar(estado, anteriores, modelo=modelo, sorte=random.random, efeitos=None)
     try:
         r = json.loads(modelo([{'role': 'system', 'content': jeito(DECIDIR, estado)}, {'role': 'user', 'content': pedido}], formato))
         passos, falar = r['passos'], r['falar']
+        if motivo is not None:
+            motivo['vontade'] = str(r.get('vontade', ''))[:80]
         if len(passos) > 4 or any(p not in possiveis for p in passos):
             passos = []
     except (TypeError, ValueError, KeyError):

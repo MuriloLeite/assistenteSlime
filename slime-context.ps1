@@ -65,7 +65,24 @@ function Get-SlimePlace([double]$x, [double]$left, [double]$right) {
 }
 
 # ---- memória curta, só enquanto o programa está aberto: o que ele fez e disse por vontade própria
+# Registro do que ele decidiu e fez, só neste computador.
+$slimeLogFile=Join-Path $PSScriptRoot 'decisoes.txt'
+function Add-SlimeLog([string]$text) {
+    try {
+        [IO.File]::AppendAllText($slimeLogFile, ('{0:dd/MM HH:mm:ss}  {1}{2}' -f [datetime]::Now, ($text -replace '\s+',' '), "`r`n"))
+        if ([IO.FileInfo]::new($slimeLogFile).Length -gt 200000) { [IO.File]::WriteAllLines($slimeLogFile, @([IO.File]::ReadAllLines($slimeLogFile) | Select-Object -Last 1000)) }
+    } catch {}
+}
+# os dois, em ordem
+function Get-SlimeLog {
+    $other=Join-Path (Split-Path $slimeLogFile) 'perfis\2\decisoes.txt'
+    $lines=foreach ($pair in @(@('Slime',$slimeLogFile),@('Slime 2',$other))) {
+        if ([IO.File]::Exists($pair[1])) { foreach ($l in @([IO.File]::ReadAllLines($pair[1]) | Select-Object -Last 100)) { if ($l.Length -gt 16) { "$($l.Substring(0,14))  $($pair[0]): $($l.Substring(16))" } else { $l } } }
+    }
+    if ($lines) { (@($lines) | Sort-Object) -join "`r`n" } else { 'Nada registrado ainda.' }
+}
 function Add-SlimeMemory([string]$text, [string]$line='') {
+    Add-SlimeLog $text
     $context.memory = @(@($context.memory) + @{ at=[datetime]::Now; text=$text; line=$line } | Select-Object -Last 24)
 }
 function Get-SlimeMemory($memory, [datetime]$now) {
@@ -557,6 +574,7 @@ function Receive-SlimeImpulse($m) {
     if (-not $context.asked -or ([datetime]::Now - $context.asked).TotalMinutes -gt 2) { return }
     $context.asked = $null
     if ((Test-SlimeBusy) -or $q.ctx -in 'meet','video' -or $q.st -in 'focus','type' -or $q.keySeen) { return }
+    if ($m.vontade -or @($m.passos).Count) { Add-SlimeLog "decidiu: $($m.vontade) [$(@($m.passos) -join ', ')]" }
     if ($m.fala -and (-not $mind -or $mind.MaySpeak()) -and (Test-SlimeSpelling ([string]$m.fala))) {
         $before = $q.speechDelivery
         Say ([string]$m.fala) 320 0 -generated

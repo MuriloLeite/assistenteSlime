@@ -83,7 +83,7 @@ function Receive-SlimeMessage($m) {
     elseif ($m.tipo -eq 'espontaneo') { Receive-SlimeImpulse $m }
     elseif ($m.tipo -eq 'saber') { Receive-SlimeFinding $m }
     elseif ($m.tipo -eq 'obra') { Receive-SlimeBuild $m }
-    elseif ($m.tipo -eq 'saber_lista') { Open-SlimeText 'Histórico do computador' ([string]$m.texto) }
+    elseif ($m.tipo -eq 'saber_lista') { Receive-SlimeHistory ([string]$m.texto) }
     elseif ($m.tipo -eq 'emocao' -and $mind) { $mind.Feel([int]$m.tipo_emocao) }
     elseif ($m.tipo -eq 'linhagem_lista') { Open-SlimeText 'Lembranças da família' ([string]$m.texto) }
     elseif ($m.tipo -eq 'linhagem' -and $mind.Child -and $m.geracao -eq ($mind.Gen+1)) {
@@ -765,6 +765,7 @@ function Invoke-SlimeBrainCommand([string]$text) {
         Send-Brain @{ tipo='memoria'; que='limpar' }
         Run-Cmd 'memorias limpar agora'
         Clear-SlimeChat
+        if ($slimeLogFile) { try { [IO.File]::Delete($slimeLogFile) } catch {} }
         return $true
     }
     if ($ask) {

@@ -112,6 +112,11 @@ $q.worldUI.homeHost.Child=$null; $q.worldUI=$null; $q.finding=$null
 $q.worldUI=@{}; $null=New-SlimeHomePanel $q.worldUI; $script:sent=@()
 $q.worldUI.history.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
 Check 'o botão pede o histórico do computador' (@($sent).Count -eq 1 -and $sent[0].tipo -eq 'saber' -and $sent[0].acao -eq 'listar')
+function Get-SlimeLog { '10:00 pulou' }
+Receive-SlimeHistory 'Assuntos: nada ainda.'
+Check 'o histórico aparece dentro da casa, sem abrir outra janela' ($q.worldUI.historyBox.Visibility -eq 'Visible' -and $q.worldUI.historyBox.Text -match 'Assuntos' -and -not $q.mindWindow)
+$q.worldUI.log.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+Check 'o registro do que decidiram e fizeram também' ($q.worldUI.historyBox.Text -match 'pulou')
 $q.worldUI.homeHost.Child=$null; $q.worldUI=$null
 
 # obras: a proposta é só desenho, conferido de novo aqui

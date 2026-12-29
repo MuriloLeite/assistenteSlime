@@ -628,9 +628,23 @@ function New-SlimeHomePanel($ui) {
     $ui.history=[Windows.Controls.Button]::new(); $ui.history.Content='Histórico do computador'
     $ui.history.HorizontalAlignment='Left'; $ui.history.Padding=[Windows.Thickness]::new(10,3,10,3); $ui.history.Margin=[Windows.Thickness]::new(0,8,0,0)
     $ui.history.Add_Click({ if ($brain -and $brain.channel) { Send-Brain @{ tipo='saber'; acao='listar' } } })
-    [void]$panel.Children.Add($ui.homeHost); [void]$panel.Children.Add($ui.fridge); [void]$panel.Children.Add($ui.history)
+    $ui.log=[Windows.Controls.Button]::new(); $ui.log.Content='Decisões e ações'
+    $ui.log.HorizontalAlignment='Left'; $ui.log.Padding=$ui.history.Padding; $ui.log.Margin=$ui.history.Margin
+    $ui.log.Add_Click({ Show-SlimeHouseText (Get-SlimeLog) })
+    $ui.historyBox=[Windows.Controls.TextBox]::new(); $ui.historyBox.IsReadOnly=$true; $ui.historyBox.TextWrapping='Wrap'
+    $ui.historyBox.Height=200; $ui.historyBox.VerticalScrollBarVisibility='Auto'; $ui.historyBox.Margin=$ui.history.Margin; $ui.historyBox.Visibility='Collapsed'
+    foreach ($item in $ui.homeHost,$ui.fridge,$ui.history,$ui.log,$ui.historyBox) { [void]$panel.Children.Add($item) }
     Sync-SlimeHomePanel
     $panel
+}
+
+# Dentro da própria casa: outra janela por cima parecia fechá-la.
+function Show-SlimeHouseText([string]$text) {
+    $box=$q.worldUI.historyBox; if (-not $box) { return }
+    $box.Text=$text; $box.Visibility='Visible'; $box.ScrollToEnd()
+}
+function Receive-SlimeHistory([string]$text) {
+    if ($q.worldUI.historyBox) { Show-SlimeHouseText $text } else { Open-SlimeText 'Histórico do computador' $text }
 }
 
 # A simulação usa passos de 100 ms de tempo ativo. Só o último estado é desenhado.
@@ -650,6 +664,7 @@ function Invoke-SlimeHomeStep($view,[datetime]$now) {
         }
         $view.free=Select-SlimeHomeActivity $taste $view.free ((Get-Random -Maximum 1000)/1000.0) $study @{ hour=$now.Hour; hunger=$q.hunger; sleepy=$q.sleepy; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; rain=$view.weather -eq 'rain' }
         $view.freeUntil=$now.AddSeconds(90)
+        if (Get-Command Add-SlimeLog -ErrorAction SilentlyContinue) { Add-SlimeLog "em casa, escolheu: $($view.free)" }
     }
     if ($view.free -eq 'brincar' -and -not (Get-SlimeQuarto)) { $view.free='descansar' }
     $plan=Get-SlimeHomePlan @{ hour=$now.Hour; minute=$now.Minute; hunger=$q.hunger; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; sleepy=$q.sleepy; rain=$view.weather -eq 'rain'; free=$view.free; study=($q.quarto -and $q.quarto.StudyChoice -ge 0) }

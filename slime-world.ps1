@@ -38,7 +38,7 @@ function Update-SlimeMorning([DateTime]$now) {
     $day = $now.ToString('yyyyMMdd')
     if (-not $q.world.morning -or $q.world.lastMorning -eq $day -or $now.Hour -ge 12) { return }
     if ($senses.IdleSeconds -ge 300 -or $senses.Typing -or $q.fr -le $q.sayUntil -or (Test-SlimeOpinionBusy)) { return }
-    $lines = @('Bom dia.')
+    $lines = @()
     if ($brain.discovery) {
         $lines += $brain.discovery
         $brain.discovery = ''
@@ -46,6 +46,7 @@ function Update-SlimeMorning([DateTime]$now) {
         $degrees = [math]::Round($q.cityWeather.temperatura)
         $lines += "Na sua cidade, $degrees °C" + $(if ($q.cityWeather.chuva) { ' e chuva.' } else { '.' })
     }
+    if (-not $lines.Count) { return }   # sem nada novo, não há o que avisar
     Say ($lines -join "`n") 420 1
     $q.world.lastMorning = $day
     Save-State

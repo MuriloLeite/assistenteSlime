@@ -533,7 +533,7 @@ function Start-BlenderEscape {
     $q.dir = if ($q.x -lt $q.blenderX -and $q.blenderX - $floorMinX -gt 155*$ou) { -1 } else { 1 }
     $q.fleeTarget = [FX]::Clamp($q.blenderX + $q.dir * 175*$ou, $floorMinX, $floorMaxX)
     Set-State 'flee'
-    Say 'Vou manter distância daqui.' 100
+
 }
 
 function Reset-ShakeGesture {
@@ -774,7 +774,7 @@ function Show-SlimeMorphReveal([int]$form, [double]$x, [double]$ground) {
         Ring $x ($ground-2) $profile.color (30*$S) .19
     }
     Play-SlimeSound $profile.sound
-    Say $profile.text 90
+
 }
 
 function New-WallImpact([int]$side, [double]$y, [int]$strength) {

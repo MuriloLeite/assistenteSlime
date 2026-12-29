@@ -40,8 +40,8 @@ function Check-Volume {
     catch { $script:audioPrev = $null; if (++$script:audioFails -ge 10) { $script:audioOk = $false; Log-Err 'Check-Volume' $_ }; return }
     $prev = $script:audioPrev; $script:audioPrev = @{ v = $v; m = $m }
     if (-not $prev -or $q.quiet) { return }
-    if ($m -and -not $prev.m) { Say 'Mudo. Finalmente um pouco de paz.' 110 1; Main-React 'yawn' }
-    elseif (-not $m -and $prev.m) { Say 'O som voltou. Eu estava gostando do silêncio.' 110 1 }
-    elseif (-not $m -and ($v - $prev.v) -ge .35 -and $v -ge .8) { Say 'Esse volume está agressivo.' 110 1; Main-React 'startle' }
-    elseif (-not $m -and ($prev.v - $v) -ge .35 -and $v -le .1) { Say 'Quase mudo. Tudo bem, eu respeito.' 100 1 }
+    if ($m -and -not $prev.m) { Main-React 'yawn' }
+    elseif (-not $m -and $prev.m) { }
+    elseif (-not $m -and ($v - $prev.v) -ge .35 -and $v -ge .8) { Main-React 'startle' }
+    elseif (-not $m -and ($prev.v - $v) -ge .35 -and $v -le .1) { }
 }

@@ -198,9 +198,13 @@ try {
     Update-SlimeMorning $am
     Check 'manhã espera uma pausa' (-not $said.Count)
     $senses.Typing=$false
+    $q.cityWeather=$null; $brain.discovery=''
+    Update-SlimeMorning $am
+    Check 'sem novidade, não há saudação' (-not $said.Count)
+    $brain.discovery='Achei algo.'
     Update-SlimeMorning $am
     Update-SlimeMorning $am.AddMinutes(30)
-    Check 'manhã uma vez por dia' ($said.Count -eq 1 -and $said[0] -match 'Bom dia')
+    Check 'manhã uma vez por dia' ($said.Count -eq 1 -and $said[0] -match 'Achei algo' -and $said[0] -notmatch 'Bom dia')
     $said.Clear(); $senses=$null
 
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'slime.ps1'), [ref]$null, [ref]$null)

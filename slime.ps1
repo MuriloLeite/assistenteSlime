@@ -483,7 +483,7 @@ function Set-State($new) {
     'portal'  { $q.pA = [FX]::Clamp($q.x + $q.dir*130, $minX, $maxX); if ([math]::Abs($q.pA - $q.x) -lt 70) { $q.pA = [FX]::Clamp($q.x - $q.dir*130, $minX, $maxX) }
                 $q.pB = $(if ($q.x -lt $sw/2) { $sw*0.55 + $rnd.NextDouble()*($sw*0.4-60) } else { 60 + $rnd.NextDouble()*($sw*0.4-60) }); $q.pB = [FX]::Clamp($q.pB, $minX, $maxX); $q.pAt = 1.0; $q.pBt = 0.0 }
     'startle' { $q.hops = 1; $q.hopV = 10; $q.hopVx = 2.8; $q.happy = $false; Emo '!' '#FF5C7A' 50 }
-    'giggle'  { $q.left = 80; $q.shake = 14; Mood 4; Play-SlimeSound 740; Say (@('Engraçado. Só um pouco.','Hm. Isso teve graça.','Ri por dentro, relaxa.')[$rnd.Next(3)]) 60 }
+    'giggle'  { $q.left = 80; $q.shake = 14; Mood 4; Play-SlimeSound 740; }
     'look'    { $q.left = 150 }
     'kiss'    { $q.left = 100 }
     'dance'   { $q.left = 260 }
@@ -566,7 +566,7 @@ function Start-Pop {
   $cxp = $q.x; $cyp = $gy0 - $q.h - (11 + 10*$q.ball)*$S
   Droplets 10 $cxp $cyp $splashBrush $false $true; Droplets 8 $cxp $cyp $splashLight $false $true; Ring $cxp $cyp $splashLight 150 1.0
   $q.ball = 0.0; $q.sy = 0.55; $q.sv = 0.0; $q.wob = 1.0; $q.shake = 8; $q.vx = ($rnd.NextDouble()-0.5)*3; $q.vh = 1.5
-  Set-State 'fall'; Say 'Estourou. Era previsível.' 45 }
+  Set-State 'fall'; }
 function Poof($px, $py, $cols, $n) { foreach ($i in 1..$n) { $a = $rnd.NextDouble()*6.283; $sp = 1.5 + 3*$rnd.NextDouble()
   $motes.Add($px, $py, [math]::Cos($a)*$sp, [math]::Sin($a)*$sp, 30 + $rnd.Next(16), 6 + 5*$rnd.NextDouble(), $cols[$rnd.Next($cols.Count)], 0.04, $rnd.Next(3) -eq 0) } }
 function Fantasy {
@@ -880,9 +880,9 @@ function Run-Cmd($t) {
     if ($setting -eq 'observeDownloads') { $seen.Clear(); $q.seededDl = $false; if (-not $q.observeDownloads) { Stop-DownloadWatcher } }
     Save-State; Say 'Preferência salva.' 180
   }
-  elseif ($t -match '^nome\s+(.{1,32})$') { $q.name = $Matches[1]; Save-State; Say ('Agora me chamo ' + $q.name + '. Se insiste.') 180 }
-  elseif ($t -match '^personalidade\s+(carinhoso|curioso|sonolento)$') { $q.personality = $Matches[1]; Save-State; Say 'Personalidade trocada. Veremos se dura.' 180 }
-  elseif ($t -match '^cor\s+(verde|azul|roxo|rosa|amarelo|laranja|turquesa|vermelho|grafite|neve)$') { $q.baseHue = @{verde=0;azul=1;roxo=2;rosa=3;amarelo=4;laranja=5;turquesa=6;vermelho=7;grafite=8;neve=9}[$Matches[1]]; $q.hue = $q.baseHue; $q.hueUntil = 0; $q.outfitAt = [datetime]::Now.AddDays(1).Ticks; Save-State; Say 'Cor nova. A anterior já estava gasta.' 180 }
+  elseif ($t -match '^nome\s+(.{1,32})$') { $q.name = $Matches[1]; Save-State; Say ('Nome: ' + $q.name + '.') 180 }
+  elseif ($t -match '^personalidade\s+(carinhoso|curioso|sonolento)$') { $q.personality = $Matches[1]; Save-State; Say 'Personalidade trocada.' 180 }
+  elseif ($t -match '^cor\s+(verde|azul|roxo|rosa|amarelo|laranja|turquesa|vermelho|grafite|neve)$') { $q.baseHue = @{verde=0;azul=1;roxo=2;rosa=3;amarelo=4;laranja=5;turquesa=6;vermelho=7;grafite=8;neve=9}[$Matches[1]]; $q.hue = $q.baseHue; $q.hueUntil = 0; $q.outfitAt = [datetime]::Now.AddDays(1).Ticks; Save-State; Say 'Cor trocada.' 180 }
   elseif ($t -match '^texto\s+(12|16|20)$') { $q.fontSize = [int]$Matches[1]; $bt.FontSize = $q.fontSize; Save-State; Say 'Tamanho do texto atualizado.' 180 }
   elseif ($t -match '^movimento\s+(reduzido|normal)$') { $q.reducedMotion = ($Matches[1] -eq 'reduzido'); Save-State; Say 'Preferência de movimento salva.' 180 }
   elseif ($t -match '^tamanho\s+(pequeno|normal|grande|gigante)$') { Set-SlimeScale (@{pequeno=1.5;normal=2;grande=2.5;gigante=3}[$Matches[1]]); Save-State; Say 'Tamanho ajustado.' 160 }
@@ -963,13 +963,13 @@ function Check-Window {
         $q.errorProgram=$pn; $q.lastErrorFrame=$q.fr
         if ($q.errorRepeats -ge 3) { $mind.Feel(4) }
     }
-    $q.lastErrWin = $h; Say (@('Apareceu um erro. Respire antes de clicar.','Esse erro não vai se resolver sozinho.','Erro. Previsível, mas ainda irritante.')[$rnd.Next(3)]) 160; Mood (-1)
+    $q.lastErrWin = $h; Mood (-1)
     if ($q.h -lt 2 -and $q.st -in 'idle','hop','wave','stretch','look','kiss','dance') { Set-State 'startle' } }
   if ($ctx -ne $q.ctx) { $q.ctx = $ctx; $q.glasses = [int]($ctx -eq 'sheet'); $q.snack = [int]($ctx -eq 'video'); $q.contextQuiet = ($ctx -in 'video','meet'); Update-Silence
     $point.Stop()
     if ($ctx -and (-not $q.ctxAt.ContainsKey($ctx) -or ($q.fr - $q.ctxAt[$ctx]) -gt 10800)) { $q.ctxAt[$ctx] = $q.fr
       $wasSpeaking=$q.sayUntil
-      Say (@{ sheet=@('Planilha. Que a fórmula esteja do seu lado.','Números. Tente não quebrar a coluna F.'); video=@('Filme? Eu fico quieto.','Intervalo merecido. Vou calar a boca.'); meet=@('Reunião. Vou fingir que não existo.','Reunião de novo? Fico mudo.'); code=@('Código. Quando der erro, a culpa é do cache.','Terminal aberto. Isso vai dar trabalho.'); doc=@('Documento novo. A página em branco olha de volta.','Escrevendo? Eu não revisaria isso às pressas.'); chat=@('Conversando? Eu não vi nada.','Mensagens. Cuidado com o que manda de cabeça quente.') }[$ctx][$rnd.Next(2)]) 160
+
       if ($q.sayUntil -gt $wasSpeaking) { Start-SlimePoint $h }
     }
   }
@@ -1008,7 +1008,7 @@ function Spawn-Fruit([int]$harvest=-1) {
     $fsc.ScaleX = 1.0; $fsc.ScaleY = 1.0; Start-FruitFall (-14)
     if ($q.reducedMotion) { $q.fy=$gy0-14; $q.fruitFalling=$false }
     $why=if ($harvest -ge 0) { 'Esta veio da minha horta.' } elseif ($mind -and $q.routine) { $q.routine.FoodReason } else { 'Tem comida aí.' }
-    Say "$why Arraste até mim." 300
+    Say 'Comida na tela: arraste até o Slime.' 300
 }
 function Tick-Assistant {
   $q.refuge.Goals.Paused=[bool]($q.quiet -or $mind.Focus -or $mind.Concentrated -or $q.ctx -in 'meet','video')
@@ -1032,13 +1032,13 @@ function Tick-Assistant {
     } catch { Log-Err 'Read-SlimeInbox' $_ }
   }
   if (-not $q.quiet -and $q.fr -gt $q.sayUntil -and $q.announcedLevel -lt $q.lvl) { LevelUp ($q.announcedLevel + 1) }
-  if (-not $q.greeted -and $q.fr -gt 240) { $q.greeted = $true; Queue-Alert ($(if ($h -lt 5) { 'Madrugada. Dormir também é uma opção.' } elseif ($h -ge 18) { 'Boa noite. Vamos acabar logo com isso?' } elseif ($h -lt 12) { 'Bom dia. Café primeiro, pendências depois.' } else { 'Boa tarde. O dia ainda rende.' }) + ' (Botão do meio em mim ou Ctrl+Alt+L: lembretes e mais.)') 'cheer' }
-  if ($h -eq 12 -and -not $done.ContainsKey('l' + $key)) { $done['l' + $key] = 1; Queue-Alert 'Meio-dia. Almoço não é opcional.' 'cheer' }
-  if (($h -ge 23 -or $h -lt 4) -and -not $q.quiet -and -not $done.ContainsKey('n' + $now.AddHours(-4).ToString('yyyyMMdd')) -and $q.fr -gt 1800) { $done['n' + $now.AddHours(-4).ToString('yyyyMMdd')] = 1; Queue-Alert (@('Já passou da hora de dormir. Só constatando.','Trabalhar a essa hora rende pouco. Eu avisei.','Madrugada. O que sobrar pode esperar amanhã.')[$rnd.Next(3)]) 'stretch' }
+  if (-not $q.greeted -and $q.fr -gt 240) { $q.greeted = $true; }
+  if ($h -eq 12 -and -not $done.ContainsKey('l' + $key)) { $done['l' + $key] = 1; }
+  if (($h -ge 23 -or $h -lt 4) -and -not $q.quiet -and -not $done.ContainsKey('n' + $now.AddHours(-4).ToString('yyyyMMdd')) -and $q.fr -gt 1800) { $done['n' + $now.AddHours(-4).ToString('yyyyMMdd')] = 1; }
   $sp = Get-Special $now; $mo = $now.Month; $q.special = $sp
   $q.cap = $(if ($sp -eq 'natal') { 2 } elseif ($sp -eq 'halloween') { 3 } elseif ($sp -in 'aniv','anonovo') { 4 } elseif ($h -ge 22 -or $h -lt 5) { 1 } elseif ($mo -in 12,1,2) { 5 } elseif ($mo -in 3,4,5) { 8 } elseif ($mo -in 6,7,8) { 6 } else { 7 })
   $q.amb = $(if (-not $q.weather) { '' } elseif ($sp -eq 'natal' -or $mo -in 6,7,8) { 'snow' } elseif ($mo -in 3,4,5) { 'leaf' } elseif ($mo -in 9,10,11) { 'petal' } else { '' })
-  if ($sp -and -not $done.ContainsKey($sp + $now.Year)) { $done[$sp + $now.Year] = 1; Queue-Alert (@{ natal='Feliz Natal. Sim, eu também ganho presente.'; anonovo='Feliz Ano Novo. As metas de antes continuam valendo.'; halloween='Halloween. Doce ou travessura, escolha com cuidado.'; namorados='Dia dos Namorados. Eu estou bem sozinho.'; aniv='Parabéns. Mais um ano e a lista de tarefas só cresce.' }[$sp]) 'cheer' }
+  if ($sp -and -not $done.ContainsKey($sp + $now.Year)) { $done[$sp + $now.Year] = 1; }
   $q.hunger = $q.routine.Hunger(($now - $q.fedAt).TotalMinutes)
   $canAskForFood = -not $q.refuge.Goals.Paused -and $q.st -notin 'eat','nest','sleep','wake','focus'
   if ($q.hunger -ge 60 -and $canAskForFood -and -not $q.fruit -and -not $q.fdrag -and $cv.Visibility -ne 'Collapsed') {
@@ -1048,7 +1048,7 @@ function Tick-Assistant {
   if ($q.hunger -ge 60) { $d = if ($q.hunger -ge 80) { -0.1 } else { -0.05 }; Send-SlimeMood $d; $q.mood = [FX]::Clamp($q.mood + $d, 0, 100) }
   $q.sleepy = Get-SlimeSleepy $mind (Test-SlimeAsleep)
   if ($q.sleepy -ge 60) { Send-SlimeMood -0.05; $q.mood = [FX]::Clamp($q.mood - 0.05, 0, 100) }
-  $dk = $now.ToString('yyyyMMdd'); if ($q.lastDay -ne $dk) { if ($q.lastDay) { Queue-Alert 'Novo dia.' 'cheer' }; $q.lastDay = $dk; Save-State }
+  $dk = $now.ToString('yyyyMMdd'); if ($q.lastDay -ne $dk) { if ($q.lastDay) { }; $q.lastDay = $dk; Save-State }
   if ($now -ge $q.nextSave) { Save-State; $q.nextSave = $now.AddMinutes(1) }
   if ($now -ge $q.nextBattery) { $q.nextBattery = $now.AddSeconds(10); try { Check-Battery } catch { Log-Err 'Check-Battery' $_ } }
   $downloadsChanged=Update-DownloadWatcher
@@ -1157,7 +1157,7 @@ $timer.Add_Tick({ try {
       $typing = $false
       $msp = 0
   }
-  if ($hov -and ($fr - $q.lastHover) -gt 72000 -and $q.lvl -ge 2 -and $q.st -in 'idle','hop','wave','stretch','excited') { Say (@('Voltou. Achei que tinha me esquecido.','Ah, você existe.','Sumiu um bom tempo, hein.')[$rnd.Next(3)]) 180 }
+  if ($hov -and ($fr - $q.lastHover) -gt 72000 -and $q.lvl -ge 2 -and $q.st -in 'idle','hop','wave','stretch','excited') { }
   if ($hov) { $q.lastHover = $fr }
   $fhov = $q.fruit -and $q.st -ne 'eat' -and ([math]::Abs($mx-$q.fx) -lt 20) -and ([math]::Abs($my-$q.fy) -lt 20)
   if ($menuOpen) { $fhov = $false }
@@ -1213,7 +1213,7 @@ $timer.Add_Tick({ try {
   }
   elseif ($click -and $hov -and -not $q.drag -and -not $q.fdrag -and $st0 -notin 'type','portal','morph','eat') {
     if ($st0 -eq 'ceil') { $q.h = $gy0 - 19*$q.sy*$S; $baseY = $gy0 - $q.h }
-    $q.drag = $true; $q.dox = $mx - $q.x; $q.doy = $my - $baseY; $q.moved = 0.0; $q.vx = 0.0; $q.vh = 0.0; Reset-ShakeGesture; $win.Cursor = [Windows.Input.Cursors]::SizeAll; Set-State 'drag'; Say ($(if ($q.mood -ge 70) { 'Pode levar.' } elseif ($q.mood -lt 30) { 'Me solta.' } else { 'Ok, fui pego.' })) 40 }
+    $q.drag = $true; $q.dox = $mx - $q.x; $q.doy = $my - $baseY; $q.moved = 0.0; $q.vx = 0.0; $q.vh = 0.0; Reset-ShakeGesture; $win.Cursor = [Windows.Input.Cursors]::SizeAll; Set-State 'drag'; }
   elseif ($q.drag) { }
   elseif ($st0 -eq 'flee') { }
   elseif ($q.blenderOpen -and (Test-BlenderFear)) { Start-BlenderEscape }
@@ -1284,24 +1284,24 @@ $timer.Add_Tick({ try {
     }
     'cast'  { $armT=1.0; $mouth=3; $eye=0; $q.mct = $(if ($q.t -lt 95) { 1.0 } else { 0.0 })
               $armA = $(if ($q.t -lt 20) { 0.5 + 0.9*($q.t/20) } else { 1.4 + 0.18*[math]::Sin($q.t/4) })
-              if ($q.t -eq 20) { Say 'Truque barato, mas funciona.' 80 }
+              if ($q.t -eq 20) { }
               if ($q.t -ge 20 -and $q.t -lt 90 -and $q.t % 2 -eq 0) { $motes.Add($fxs, $fys, ($rnd.NextDouble()-0.5)*3, -2 - 2*$rnd.NextDouble(), 40, 5, @('#FFD84A','#B58CFF','#FFFFFF')[$rnd.Next(3)], 0.04, $rnd.Next(2) -eq 0)
                 $motes.Add($cx + ($rnd.NextDouble()-0.5)*110, $gy0 - 6, 0, -1.5 - 1.5*$rnd.NextDouble(), 45, 4, '#D9C2FF', -0.01, $false) }
               if ($q.t -eq 55) { if ($rnd.Next(2)) { foreach ($i in 1..22) { $motes.Add($rnd.NextDouble()*$sw, -10, 0, 1.5 + 2*$rnd.NextDouble(), 150, 6, @('#FFD84A','#FFFFFF','#B58CFF','#FF8FB3')[$rnd.Next(4)], 0.03, $true) } } else { foreach ($i in 1..9) { Heart ($cx + $rnd.Next(-90,90)) ($baseY - $rnd.Next(20,130)) } } }
               if ($q.t -gt 105) { Next-State } }
     'spores' { $eye=1; $mouth=3; $syT=1+0.08*[math]::Sin($q.t/5)
-               if ($q.t -eq 1) { Say 'Esporos. Não respire fundo.' 100 }
+               if ($q.t -eq 1) { }
                if ($q.t % 3 -eq 0) { $motes.Add($cx+($rnd.NextDouble()-0.5)*34, $baseY-24*$S, ($rnd.NextDouble()-0.5)*2, -1.4, 75, 4, '#FFF2A8', -0.01, $true) }
                if ($q.t -gt 115) { Next-State } }
     'flutter' { $eye=1; $mouth=3; $blush=1; $syT=1.05
               if ($q.t -lt $q.left) { $tgt = $q.fh + 12*[math]::Sin($q.t/20); $q.vh = $q.vh*0.93 + ($tgt-$q.h)*0.0008; $q.h += $q.vh
                 $q.vx += (($q.dir*1.1 + 0.5*[math]::Sin($q.t/50)) - $q.vx)*0.04; $q.x += $q.vx; if ($q.x -gt $maxX-30) { $q.dir = -1 } elseif ($q.x -lt $minX+30) { $q.dir = 1 }; $leanT = $q.vx*0.1 }
               else { $q.vx *= 0.95; $q.x += $q.vx; $q.vh = [math]::Max(-1.6, $q.vh - 0.05); $q.h += $q.vh
-                if ($q.h -le 0) { $q.h = 0; $q.vh = 0; $q.sy = 0.8; $q.sv = 0.0; $q.wob = 1.0; Say 'Pouso concluído. Sem aplausos.' 60; Set-State 'idle' } }
+                if ($q.h -le 0) { $q.h = 0; $q.vh = 0; $q.sy = 0.8; $q.sv = 0.0; $q.wob = 1.0; Set-State 'idle' } }
               if ($q.t % 3 -eq 0) { $motes.Add($fxs, $fys, ($rnd.NextDouble()-0.5)*0.8, 0.3, 45, 5, @('#FFB8F0','#BFFFE0','#FFFFFF','#FFF2A8')[$rnd.Next(4)], 0.02, $rnd.Next(3) -eq 0) } }
     'breath' { $mouth=5; $eye=2
               if ($q.t -lt 30) { $syT=1.4; $tipT=0.3; if ($q.t % 6 -eq 0) { $motes.Add($cx - 6, $baseY - 8*$S, -0.4, -0.8, 30, 7, '#B8B8B8', -0.01, $false); $motes.Add($cx + 6, $baseY - 8*$S, 0.4, -0.8, 30, 7, '#B8B8B8', -0.01, $false) } }
-              elseif ($q.t -lt 78) { $syT=0.85; $eye=3; $mouth=10; if ($q.t -eq 30) { Say 'Rawr. Pronto, assustei.' 50; $q.shake = 10 }
+              elseif ($q.t -lt 78) { $syT=0.85; $eye=3; $mouth=10; if ($q.t -eq 30) { $q.shake = 10 }
                 foreach ($i in 1..3) { $motes.Add($mxs + $q.dir*10, $mys, $q.dir*(4 + 3*$rnd.NextDouble()), -0.6 + 1.2*$rnd.NextDouble(), 20 + $rnd.Next(12), 10 + 6*$rnd.NextDouble(), @('#FF5A1F','#FF8A3D','#FFD84A','#FFF2A8')[$rnd.Next(4)], -0.03, $false) } }
               else { $eye=0; $mouth=0 }
               if ($q.t -gt 95) { Mood 1; Next-State } }
@@ -1309,11 +1309,11 @@ $timer.Add_Tick({ try {
               if ($q.x -gt $maxX) { if (-not ($rnd.Next(2) -and (Try-SlimeCross 1))) { $q.x = $maxX; $q.dir = -1 } } elseif ($q.x -lt $minX) { if (-not ($rnd.Next(2) -and (Try-SlimeCross -1))) { $q.x = $minX; $q.dir = 1 } }
               if ($q.t % 2 -eq 0) { $rb4 = @('#FF6B6B','#FFD84A','#7BE88B','#6BB8FF'); foreach ($j in 0..3) { $motes.Add($cx - $q.dir*14, $baseY - 10*$S - $q.h*0.3 + ($j-1.5)*7, 0, -0.1, 40, 8, $rb4[$j], 0.0, $false) } }
               if ($q.t % 7 -eq 0) { $motes.Add($fxs, $fys, ($rnd.NextDouble()-0.5)*2, -1, 35, 5, '#FFFFFF', 0.03, $true) }
-              if ($q.t -gt $q.left) { $q.h = 0; Set-State 'excited'; Say 'Ok, já deu.' 70 } }
+              if ($q.t -gt $q.left) { $q.h = 0; Set-State 'excited'; } }
     'potion' { $armT=1.0; $eye=0; $mouth=0; $pc4 = @('#FFFFFF','#5BA8F0','#9B6FE0','#FF8FB3','#FFD84A')[$q.pcol]
               if ($q.t -lt 20) { $armA = 0.4 + 0.9*($q.t/20) }
               elseif ($q.t -lt 55) { $armA = 1.3 + 0.12*[math]::Sin($q.t*0.7); $mouth=1; $eye=2; if ($q.t % 7 -eq 0) { $motes.Add($cx + 8*$S, $baseY - 26*$S, 0.3, -1.2, 28, 5, '#CFF3FF', -0.02, $false) } }
-              if ($q.t -eq 55) { $q.bottle = 0; $q.hue = $q.pcol; $q.hueUntil = $fr + 1300 + $rnd.Next(800); $q.sy = 1.6; $q.sv = 0.0; $q.wob = 1.0; $q.shake = 10; Poof $cx ($baseY - 20*$S) @($pc4,'#FFFFFF') 22; Say 'Gosto duvidoso. Mudei de cor, aparentemente.' 80 }
+              if ($q.t -eq 55) { $q.bottle = 0; $q.hue = $q.pcol; $q.hueUntil = $fr + 1300 + $rnd.Next(800); $q.sy = 1.6; $q.sv = 0.0; $q.wob = 1.0; $q.shake = 10; Poof $cx ($baseY - 20*$S) @($pc4,'#FFFFFF') 22; }
               if ($q.t -gt 55) { $eye=3; $mouth=3 }
               if ($q.t -gt 90) { Set-State 'excited' } }
     'portal' { $eye=3; $mouth=1
@@ -1322,7 +1322,7 @@ $timer.Add_Tick({ try {
               elseif ($q.t -eq 70) { $q.scl = 0.02; $q.pAt = 0.0; $q.x = $q.pB; $q.pBt = 1.0 }
               elseif ($q.t -lt 100) { $q.scl = 0.02 }
               elseif ($q.t -lt 150) { $u = ($q.t-100)/50; $e3 = $u*$u*(3-2*$u); $q.scl = [math]::Max(0.02, $e3); $q.spin = -(1-$e3)*540; $eye=3; $mouth=3 }
-              else { $q.scl = 1.0; $q.spin = 0.0; $q.pBt = 0.0; Set-State 'excited'; Say 'Cheguei. Andar é opcional.' 70; $q.shake = 8 } }
+              else { $q.scl = 1.0; $q.spin = 0.0; $q.pBt = 0.0; Set-State 'excited'; $q.shake = 8 } }
     'focus' {
         $tp=2; $eyeDx=1.2; $eyeDy=.65; $syT=.93+.5*$air*($life.Breath-.4)
         $hb=[int](-not $q.reducedMotion -and $q.t%150 -ge 136)
@@ -1359,7 +1359,7 @@ $timer.Add_Tick({ try {
             if ($bite -eq 2) { Complete-SlimeMeal $fruit }
             else { Set-SlimeFruitBite ($bite+1) }
         }
-        if ($q.t -eq $meal.finish) { if ($meal.text) { Say $meal.text 82 }; Heart $cx ($baseY-30*$S) }
+        if ($q.t -eq $meal.finish) { if ($meal.text) { }; Heart $cx ($baseY-30*$S) }
         if ($q.t -ge $meal.finish+20) { Set-State 'idle' }
     }
     'yawn'  {
@@ -1380,7 +1380,7 @@ $timer.Add_Tick({ try {
     'kiss'  { $eye=0; $wink=1; $mouth=4; $blush=1; if ($q.t -eq 30) { Heart ($cx + 10*$S) ($baseY - 30*$S); Heart ($cx + 16*$S) ($baseY - 38*$S); Mood 1 }
               if ($q.t -gt $q.left) { Next-State } }
     'sneeze' { if ($q.t -lt 45) { $syT=1.0+0.4*($q.t/45); $eye=2; $mouth=5; $tipT=0.2*($q.t/45) }
-              elseif ($q.t -eq 45) { $q.sy=0.5; $q.sv=0.0; $q.wob=1.0; $eye=2; $mouth=1; $q.shake=10; Say 'Atchim. Perdão.' 50; Droplets 8 ($cx + $q.dir*14*$S) ($baseY - 16*$S) '#CFF3FF' $false }
+              elseif ($q.t -eq 45) { $q.sy=0.5; $q.sv=0.0; $q.wob=1.0; $eye=2; $mouth=1; $q.shake=10; Droplets 8 ($cx + $q.dir*14*$S) ($baseY - 16*$S) '#CFF3FF' $false }
               else { $eye = if ($q.t -lt 75) { 2 } else { 0 }; $mouth = if ($q.t -lt 75) { 1 } else { 0 }; if ($q.t -lt 60) { $q.x = [FX]::Clamp($q.x - $q.dir*1.5, $minX, $maxX) } }
               if ($q.t -gt 95) { Set-State 'idle' } }
     'dance' { $eye=1; $mouth=3; $blush=1; $leanT=0.35*[math]::Sin($q.t/9); $syT=0.88+0.14*[math]::Sin($q.t/4.5+1.0); $q.x = [FX]::Clamp($q.x + 0.9*[math]::Cos($q.t/18), $minX, $maxX)
@@ -1453,14 +1453,14 @@ $timer.Add_Tick({ try {
                     $gel.pokeAt=$fr
                     Send-SlimeEvent 'poke'
                     if ($gel.pokes -ge 3) { Set-State 'flinch'; Invoke-GelDistress ([math]::Min(2,$gel.pokes-2)) 'poke'
-                        if ($gel.pokes -eq 6) { Mood (-4); Say 'Última vez que aviso. Depois eu me mudo para outro canto.' 120 2 }
-                        elseif ($gel.pokes -ge 9) { Mood (-2); Say 'Ok. Pode continuar. Não vou reagir.' 120 2 } }
+                        if ($gel.pokes -eq 6) { Mood (-4); }
+                        elseif ($gel.pokes -ge 9) { Mood (-2); } }
                     else { Set-State 'boing' }
                 }
                 else { $q.vx = [FX]::Clamp($q.vx, -24, 24); $q.vh = [FX]::Clamp($q.vh, -24, 24); if ($q.h -lt 40) { $q.vh = [math]::Max($q.vh, 4 + [math]::Abs($q.vx)*0.2) }
                   $spd = [math]::Abs($q.vx)+[math]::Abs($q.vh); Set-State 'fall'
-                  if ($spd -gt 14) { Send-SlimeEvent 'throw'; if ($q.mood -ge 60) { Mood 1; Say 'Velocidade respeitável.' 50 } else { Mood (-2); Say 'Isso foi desnecessário.' 50 } }
-                  elseif ($spd -lt 6 -and $q.h -lt 60) { Send-SlimeEvent 'gentle'; Mood 3; Say ($(if ($q.mood -ge 60) { 'Passeio aprovado.' } else { 'Pelo menos foi gentil.' })) 60 } } } }
+                  if ($spd -gt 14) { Send-SlimeEvent 'throw'; if ($q.mood -ge 60) { Mood 1; } else { Mood (-2); } }
+                  elseif ($spd -lt 6 -and $q.h -lt 60) { Send-SlimeEvent 'gentle'; Mood 3; } } } }
     'flinch' {
         $syT=Get-GelCompression $(if ($q.t -lt 11) {.48} else {.83})
         $eye=if ($q.t -lt 9) {8} elseif ($q.t -lt 21) {7} else {0}
@@ -1513,7 +1513,7 @@ $timer.Add_Tick({ try {
                 $q.sv=0; $eye=8; $mouth=11; $brow=-1
                 if ($pose.beat -in 0,5,9,13,16) {
                     $cries=@('Não.','Isso é geleia minha.','Tire-me daqui.','As lâminas, sério?','Péssima ideia.')
-                    Say $cries[@(0,5,9,13,16).IndexOf($pose.beat)] 24 2
+
                 }
             }
             $q.wob=if ($q.reducedMotion) { 0 } else { .6 + 2.0*$pose.hit }
@@ -1533,7 +1533,7 @@ $timer.Add_Tick({ try {
             $q.h=if ($q.reducedMotion) {0} else {14*[math]::Abs([math]::Sin($q.t*.36))}
             if ([math]::Abs($q.fleeTarget-$q.x) -lt 1) {
                 $q.h=0; $q.vx=0; $q.vh=0; Set-State 'idle'
-                Say 'Longe daquele liquidificador. Decisão sensata.' 130
+
             }
         }
     }
@@ -1570,7 +1570,7 @@ $timer.Add_Tick({ try {
         $pose=Get-SlimeLandingPose $q.t
         $syT=$pose.stretch; $eye=$pose.eye; $mouth=$pose.mouth; $eyeDy=$pose.gaze
         $q.x=[FX]::Clamp($q.landing.origin+$q.landing.slide*$pose.slideProgress, $minX, $maxX)
-        if ($q.st -eq 'splat' -and $q.t -eq 54) { Say (@('Remontado. Sem ajuda, aliás.','Continuo inteiro. Quase.','Isso não foi agradável.')[$rnd.Next(3)]) 53 }
+        if ($q.st -eq 'splat' -and $q.t -eq 54) { }
         if ($q.t -ge $q.landing.length) { Set-State 'idle' }
     }
     'wall'  { $eye=0; $mouth=2; $impact=$q.wallImpact; $strength=$impact.strength
@@ -1589,7 +1589,7 @@ $timer.Add_Tick({ try {
                     $q.h = [math]::Max(0.0,$gy0 - $q.py - 9*$S)
                     $q.dox = $mx - $q.x; $q.doy = $my - ($gy0 - $q.h); $q.vx = 0.0; $q.vh = 0.0
                     $impact.pull = 0
-                    Set-State 'drag'; Say 'Ok, de novo.' 30; Play-SlimeSound 370
+                    Set-State 'drag'; Play-SlimeSound 370
                   }
                 } else {
                   $q.drag = $false; $impact.pull = 0
@@ -1629,7 +1629,7 @@ $timer.Add_Tick({ try {
               if ($q.drag) {
                 if ($down) { $q.hold++; $q.t = [math]::Min($q.t, 35); $syT = 0.34; $eye = if ($q.hold -lt 40) { 4 } else { 3 }; $mouth = 1
                   $q.x += (([FX]::Clamp($mx + $q.woff, 40, $sw - 40)) - $q.x)*0.35
-                  if ($my -gt 19*$q.sy*$S + 90) { $q.h = $gy0 - 19*$q.sy*$S; $q.dox = $mx - $q.x; $q.doy = $my - ($gy0 - $q.h); $q.vx = 0.0; $q.vh = 0.0; Set-State 'drag'; Say 'Ok, de novo.' 30 } }
+                  if ($my -gt 19*$q.sy*$S + 90) { $q.h = $gy0 - 19*$q.sy*$S; $q.dox = $mx - $q.x; $q.doy = $my - ($gy0 - $q.h); $q.vx = 0.0; $q.vh = 0.0; Set-State 'drag'; } }
                 else { $q.drag = $false; $win.Cursor = [Windows.Input.Cursors]::Hand; $q.t = [math]::Max($q.t, 30) } }
               elseif ($q.t -lt 40) { $syT = 0.34; $eye = 4; $leanT = 0 }
               else { $syT = 0.34 + ($q.t-40)*0.028; $tipT = 0.6; $eye = 3; $mouth = 1; $q.wob = 0.6
@@ -1639,7 +1639,7 @@ $timer.Add_Tick({ try {
               if ($q.t -gt 85) { Set-State 'idle' } }
     'type'  { $tp=1; $eyeDx=1.0; $mouth=1; $hb = if (([int]([math]::Floor($q.t/4)) % 2) -eq 0) {1} else {0}
               if ($q.h -gt 0) { $q.vh -= 0.6; $q.h += $q.vh; if ($q.h -le 0) { $q.h=0; $q.vh=0 } }
-              if (-not $typing) { Mood 3; Set-State 'excited'; Say 'Terminou de digitar. Eu esperei.' 70 } }
+              if (-not $typing) { Mood 3; Set-State 'excited'; } }
   }
   # saltos (hop / excited / boing)
   if ($q.st -in 'hop','excited','boing','startle') {
@@ -1668,7 +1668,7 @@ $timer.Add_Tick({ try {
             $q.sy=$syT; $q.sv=0; $eye=3; $mouth=1; $brow=1
             if ($q.st -eq 'boing') {
                 Play-SlimeSound 660
-                Say ($(if ($q.mood -ge 70) {'Gostei.'} elseif ($q.mood -lt 30) {'Hm?'} else {'Boing. Pronto.'})) 60
+
             }
         }
       }

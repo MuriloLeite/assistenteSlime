@@ -2,37 +2,9 @@
 # Carregado por slime.ps1 (dot-source). Usa as variáveis e funções globais do programa principal.
 
 $twin = $null
-$twinLines = @{
-    born  = @('Surpresa. Agora somos dois.', 'Dividido ao meio. Foi tranquilo.', 'Pronto, duplicado.')
-    near  = @('Vem cá um instante.', 'Preciso de companhia.', 'Ei, você aí.')
-    hug   = @('Tá, um abraço rápido.', 'Sem drama, só um abraço.', 'Isso é meio estranho, mas ok.')
-    five  = @('Toca aqui.', 'Boa, parceiro.')
-    bump  = @('Sai do meu espaço.', 'Foi sem querer. Talvez.', 'Opa.')
-    scare = @('Eita.', 'Isso doeu em mim também.', 'Você tá bem?')
-    nap   = @('Zzz...', 'Cochilo estratégico.')
-    press = @('Prensa. Experiência única.', 'Isso aperta mais do que parece.')
-    tug   = @('Segura firme.', 'Cabo de guerra. Eu puxo.', 'Não solta.')
-    snap  = @('Arrebentou. Culpa sua.', 'Era elástico demais.', 'Isso foi a física, não eu.')
-    win   = @('Ganhei. Sem surpresa.', 'Cheguei primeiro.')
-    lose  = @('Perdi. Anotado.', 'Você trapaceou. Não sei como.')
-    half  = @('Metade para cada. Justo.', 'Dividimos. Eu fiquei com a parte boa.')
-    cheer = @('Boa.', 'Mais alto.', 'Quase.')
-    blend = @('Isso não vai acabar bem.', 'Eu fico olhando daqui.')
-    tag   = @('Te peguei. Agora é com você.', 'Corre.', 'Pega-pega. Não vale chorar.')
-    tired = @('Perdi o fôlego.', 'Eu não tenho pulmão e ainda assim estou cansado.')
-    steal = @('Dividimos. Fiquei com tudo.', 'Alguém precisava comer.')
-    leap  = @('Com licença.', 'Só passando por cima.', 'Hop.')
-    stack = @('Vou subir aí.', 'Segura firme.', 'Isso vai dar errado.')
-    boom  = @('Colisão. Voltamos a ser um.', 'Fusão por impacto.', 'Era inevitável.')
-    ouch  = @('Ai. Cuidado.', 'Quase nos fundimos.', 'Rebatemos.')
-    chat  = @('Você acha que ele repara na gente?', 'Já pensou em ficar quieto por um dia?', 'Esse usuário trabalha demais.', 'Tem comida por aqui ou só promessa?')
-    reply = @('Ele repara. Finge que não.', 'Não. Uma tragédia.', 'Concordo. Mas ninguém pergunta.', 'Só promessa, como sempre.')
-    sulk  = @('Esquece.', 'Não é comigo.', 'Tá, pode ficar com o espaço todo.')
-    sorry = @('Foi mal. Volta aqui.', 'Eu exagerei. Um pouco.')
-    taunt = @('Bem feito.', 'Eu avisei que ele cutuca.', 'Isso foi comigo? Não, foi com você.')
-}
+$twinLines = @{}   # o gêmeo não tem mais falas prontas
 function Log-Twin($what) { if ($env:MASCOTE_FORCE) { Add-Content "$env:TEMP\slime-force.log" "$($q.fr) twin:$what" } }
-function Pick-TwinLine($k) { $l = $twinLines[$k]; $l[$rnd.Next($l.Count)] }
+function Pick-TwinLine($k) { '' }
 
 function New-Twin([double]$x) {
     $bmp = [Windows.Media.Imaging.WriteableBitmap]::new($FW,$FH,96,96,[Windows.Media.PixelFormats]::Pbgra32,$null)
@@ -109,7 +81,7 @@ function Split-Slime([switch]$Resume) {
 function Join-Slime {
     if (-not $twin) { Say 'Só tem um de mim.' 80 1; return }
     $twin.mode = 'merge'; $twin.until = $q.fr + 200; $twin.drag = $false
-    Twin-Say 'Hora de juntar.' 70
+    
 }
 
 function Finish-Join([bool]$crash = $false) {

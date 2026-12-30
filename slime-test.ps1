@@ -72,6 +72,7 @@ function Invoke-ForcedStep {
             'hidetyping' {   # escondido os quadros param: "digitando" tem de vencer pelo relógio
                 $q.lastKey = $q.fr; Run-Cmd 'esconder'
                 if ($senses) { $senses.Tick(1, $true, ''); foreach ($i in 1..20) { $senses.Tick(1, $false, '') } }
+                $q.keySeen = $false   # tecla real apertada durante o teste não conta
                 Update-SlimeMind
                 Add-Content "$env:TEMP\slime-force.log" "$fr hidetyping:digitando=$($mind.Typing)"
                 Run-Cmd 'aparecer'; break

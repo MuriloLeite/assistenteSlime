@@ -110,6 +110,8 @@ function Step-SlimeHit($mine, [double]$force) {
     if ($q.h -lt 2) { $q.vh=[math]::Max($q.vh, 2 + $force*.3) }   # no chão, sai do chão
     $q.x=[FX]::Clamp($q.x+$mine.dx, $minX, $maxX)
     if ($context) { $context.doing=$null }
+    $q.hurled=$true
+    if (Get-Command Note-SlimeImpact -ErrorAction SilentlyContinue) { Note-SlimeImpact 'outro' $force }
     Set-State 'fall'
     $q.wob=[math]::Min(1.25, .5+$force/16); if ($force -ge 8) { $q.shake=8 }
 }

@@ -505,6 +505,7 @@ function Set-State($new) {
 function Start-Ceil {
   $power=[math]::Abs($q.vh); $tangent=$q.vx
   $force=if ($power -lt 6) {0} elseif ($power -lt 14) {1} else {2}
+  if (Get-Command Note-SlimeImpact -ErrorAction SilentlyContinue) { Note-SlimeImpact 'teto' $power }
   $q.hold=0; $q.woff=$q.x-$q.pmx
   $q.vx=0; $q.vh=0; $q.sy=@(.48,.32,.20)[$force]; $q.sv=0
   $q.wob=if ($q.reducedMotion) {0} else {@(.22,.61,1.05)[$force]}
@@ -521,6 +522,7 @@ function Start-Wall($side) {
   $side = [int]$side
   if (Try-SlimeCross $side) { return }
   $speed = [math]::Abs($q.vx)
+  if (Get-Command Note-SlimeImpact -ErrorAction SilentlyContinue) { Note-SlimeImpact 'parede' $speed }
   $tangent=-$q.vh
   $impact = if ($speed -lt 6) { 0 } elseif ($speed -lt 14) { 1 } else { 2 }
   $q.side = $side; $q.py = [FX]::Clamp($gy0 - $q.h - 12*$S, 70, $gy0 - 50); $q.vx = 0.0; $q.vh = 0.0; $q.vs = 0.0
@@ -1431,6 +1433,7 @@ $timer.Add_Tick({ try {
                 $shaken=Update-ShakeGesture ($nx-$q.x) ($nh-$q.h) ([DateTime]::Now)
                 if ($shaken) {
                     Invoke-GelDistress 2 'shake'
+                    if (Get-Command Note-SlimeImpact -ErrorAction SilentlyContinue) { Note-SlimeImpact 'sacudida' 0 }
                     $q.dizzyUntil=$fr+180
                     $eye=4; $mouth=2; $tipT=.45; $syT=.88+.18*[math]::Sin($fr*1.4); $q.wob=1.5
                     if (-not $q.reducedMotion) { $q.shake=5; $q.spin=18*[math]::Sin($fr*.8) }
@@ -1446,13 +1449,13 @@ $timer.Add_Tick({ try {
                     $gel.pokes=if ($fr-$gel.pokeAt -lt 74) {$gel.pokes+1} else {1}
                     $gel.pokeAt=$fr
                     Send-SlimeEvent 'poke'
-                    if ($gel.pokes -ge 3) { Set-State 'flinch'; Invoke-GelDistress ([math]::Min(2,$gel.pokes-2)) 'poke'
+                    if ($gel.pokes -ge 3) { if (Get-Command Note-SlimeImpact -ErrorAction SilentlyContinue) { Note-SlimeImpact 'cutucao' $gel.pokes }; Set-State 'flinch'; Invoke-GelDistress ([math]::Min(2,$gel.pokes-2)) 'poke'
                         if ($gel.pokes -eq 6) { Mood (-4); }
                         elseif ($gel.pokes -ge 9) { Mood (-2); } }
                     else { Set-State 'boing' }
                 }
                 else { $q.vx = [FX]::Clamp($q.vx, -24, 24); $q.vh = [FX]::Clamp($q.vh, -24, 24); if ($q.h -lt 40) { $q.vh = [math]::Max($q.vh, 4 + [math]::Abs($q.vx)*0.2) }
-                  $spd = [math]::Abs($q.vx)+[math]::Abs($q.vh); Set-State 'fall'
+                  $spd = [math]::Abs($q.vx)+[math]::Abs($q.vh); $q.hurled=$true; Set-State 'fall'
                   if ($spd -gt 14) { Send-SlimeEvent 'throw'; if ($q.mood -ge 60) { Mood 1; } else { Mood (-2); } }
                   elseif ($spd -lt 6 -and $q.h -lt 60) { Send-SlimeEvent 'gentle'; Mood 3; } } } }
     'flinch' {

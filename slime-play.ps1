@@ -671,6 +671,9 @@ function Get-SlimeAirPose([double]$vertical, [double]$horizontal, [double]$heigh
 }
 
 function Start-SlimeLanding([double]$speed, [switch]$jump) {
+    if ($jump) { $q.hurled=$false }
+    if (Get-Command Note-SlimeImpact -ErrorAction SilentlyContinue) { Note-SlimeImpact 'chao' $speed }
+    $q.hurled=$false
     $tangent=$q.vx
     $intensity = if ($speed -lt 7) { 0 } elseif ($speed -lt 15 -or $jump) { 1 } else { 2 }
     $compression = Get-GelCompression (@(0.76,0.51,0.24)[$intensity])

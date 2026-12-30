@@ -27,7 +27,27 @@ function New-SlimeMind {
     $m.MoodDelta(($q.mood - 50) - 50*$m.Mood)
     $m
 }
+# ---- dor: por enquanto só mede e anota, para calibrar antes de ligar
+$slimePainFile=Join-Path $PSScriptRoot 'dor.txt'; $slimePain=$null
+function Note-SlimeImpact([string]$origin, [double]$value) {
+    if (-not $slimePain) { return }
+    $now=[datetime]::Now.Ticks/1e7
+    $ready=1.0; $cap=1.0
+    if ($q.drag) { $ready=.5; $cap=.3 }   # ainda na mão
+    elseif (-not $q.hurled -and $origin -in 'chao','parede','teto') { $ready=.4 }   # o movimento foi dele
+    $e=[SlimePain]::Force($origin,$value)
+    $p=$slimePain.Hit($origin,$value,$ready,$cap,$now)
+    try {
+        [IO.File]::AppendAllText($slimePainFile, ('{0:dd/MM HH:mm:ss}`t{1}`t{2:0.0}`t{3:0.00}`t{4:0.00}`t{5:0.00}{6}' -f [datetime]::Now,$origin,$value,$e,$p,$slimePain.Felt($now),"`r`n").Replace('`t',"`t"))
+        if ([IO.FileInfo]::new($slimePainFile).Length -gt 200000) { [IO.File]::WriteAllLines($slimePainFile, @([IO.File]::ReadAllLines($slimePainFile) | Select-Object -Last 1000)) }
+    } catch {}
+}
+
 function Initialize-SlimeMind {
+    try {   # sem a dor, a mente carrega do mesmo jeito
+        if (-not ('SlimePain' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'slime-pain.cs') }
+        $script:slimePain=[SlimePain]::new()
+    } catch { $script:slimePain=$null }
     try {
         if (-not ('SlimeMind' -as [type])) {
             $files = @('slime-mind.cs','slime-senses.cs','slime-instinct.cs','slime-gate.cs','slime-trainer.cs','slime-night.cs','slime-lineage.cs','slime-review.cs','slime-dream.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
@@ -149,6 +169,7 @@ function Sync-SlimeMood {
 }
 
 function Send-SlimeEvent([string]$kind) {
+    if ($kind -in 'pet','gentle' -and $slimePain) { $slimePain.Touch([datetime]::Now.Ticks/1e7) }
     if (-not $mind) { return }
     if ($night -and $night.Running -and $kind -in 'pet','gentle','poke','throw','fruit','command') {
         $night.Wake()

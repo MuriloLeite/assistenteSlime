@@ -31,6 +31,29 @@ function ConvertFrom-SlimeState([string]$content) {
     $state
 }
 
+# Só devolve o estado que o Slime consegue abrir: valor inválido aqui derrubaria a abertura.
+function ConvertFrom-SlimeSavedState([string]$content) {
+    $state = ConvertFrom-SlimeState $content
+    if ($state.version -ne '1') { return }
+    try {
+        if ($state.xp) { $null = [double]::Parse($state.xp,[Globalization.CultureInfo]::InvariantCulture) }
+        if ($state.fed) { $null = [DateTime]::new([int64]$state.fed) }
+        $null = [double]$state.mood; $null = [long]$state.outfitAt
+        $null = Restore-SlimeWorld $state.world
+    } catch { return }
+    $state
+}
+
+# Estragado, volta da cópia. O original fica junto das cópias, onde "memorias limpar" também apaga.
+function Read-SlimeState([string]$path, [string]$folder) {
+    if (-not [IO.File]::Exists($path)) { return }
+    $state = ConvertFrom-SlimeSavedState ([IO.File]::ReadAllText($path))
+    if ($state) { return $state }
+    [void][IO.Directory]::CreateDirectory($folder)
+    [IO.File]::Copy($path, (Join-Path $folder ('estado.corrompida-' + [DateTime]::Now.ToString('yyyyMMddHHmmss') + '.txt')), $true)
+    Restore-SlimeCopy $path $folder ${function:ConvertFrom-SlimeSavedState}
+}
+
 function New-SlimeReminder([DateTime]$due, [string]$text, [string]$status, [string]$recurrence) {
     @{
         id = [guid]::NewGuid().ToString('N')

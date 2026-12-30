@@ -494,7 +494,7 @@ function Update-SlimeContext {
     Receive-SlimeGift
     if ($context.going -and $now -gt $context.goingUntil) { Hide-Slime }
     if ($cv.Visibility -eq 'Collapsed' -and $context.selfHome -and $now -ge $context.selfHome -and $q.sleepy -le 30) {
-        Show-Slime; $q.x = $maxX - 20; $context.lastHome = $now   # sai pela mesma porta
+        $q.x = $maxX - 20; Show-Slime; $context.lastHome = $now   # sai pela mesma porta
     }
     if ($cv.Visibility -eq 'Collapsed') {
         if (-not $context.hiddenAt) { $context.hiddenAt = $now; Stop-SlimePlan }

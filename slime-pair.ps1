@@ -160,6 +160,12 @@ function Watch-SlimeOther([datetime]$now) {
     if ($p.Count -eq 2 -and [long]$p[0] -gt $slimeOtherSeen.ticks) {
         $slimeOtherSeen.ticks=[long]$p[0]
         Add-SlimeEpisode $(if ($p[1] -like 'sinal_*') { "vi: o outro $($slimeDid[$p[1]])" } else { "o outro disse «$($p[1])»" })
+        # um sinal que volta logo depois do meu: o sentido, se houver, é ele quem descobre
+        if ($p[1] -like 'sinal_*' -and $context.signalSent -and ($now - $context.signalSent).TotalSeconds -le 30) {
+            Add-SlimeEpisode 'pisquei e o outro respondeu'
+            if ($brain.channel) { Send-Brain @{ tipo='efeito'; acao=$context.signalKind; respondeu=1 } }
+            $context.signalSent=$null
+        }
     }
     if ($o.gesture -lt 0 -or $o.asleep) { return }
     # o mesmo gesto só volta a chamar atenção depois de um tempo
@@ -202,9 +208,6 @@ function Sync-SlimeCompanion {
         if ($k -eq 'dormindo') { Set-SlimeBrainSleep $s[$k] }
         if ($k -in 'privacidade','internet','claude' -and $brain -and $brain.channel) { Send-Brain @{ tipo='ajuste'; chave=$k; valor=$s[$k] } }
     }
-    foreach ($line in @(Get-SlimeChatNew $chatSeen)) {
-        $script:chatSeen=$line.ticks
-        if ($line.who -eq 'Comando') { Invoke-SlimeCommand $line.text } else { Send-SlimeTalk $line.text 'local' }
-    }
+    foreach ($line in @(Get-SlimeSharedNew $chatSeen)) { $script:chatSeen=$line.ticks; Invoke-SlimeCommand $line.text }
     Update-Silence
 }

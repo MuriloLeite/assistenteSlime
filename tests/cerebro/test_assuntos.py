@@ -37,13 +37,13 @@ class TesteAssuntos(unittest.TestCase):
         self.a.sentir({'acao': 'pular', 'fome': 0, 'sono': 1, 'humor': 0})
         self.a.sentir({'acao': 'x; drop', 'fome': -40})
         efeitos = self.a.efeitos()
-        self.assertEqual(efeitos['ir_para_casa'], 'a fome diminuiu, me senti melhor')
-        self.assertEqual(efeitos['pular'], 'não senti diferença')
+        self.assertEqual(efeitos['ir_para_casa'], '2 vezes: a fome diminuiu, me senti melhor')
+        self.assertEqual(efeitos['pular'], '1 vez: não senti diferença')
         self.assertEqual(len(efeitos), 2)
 
     def test_sente_o_corpo_inteiro_e_guarda_o_marcante(self):
         self.a.sentir({'acao': 'dancar', 'tedio': -22, 'cansaco': 9})
-        self.assertEqual(self.a.efeitos()['dancar'], 'fiquei menos entediado, fiquei mais cansado')
+        self.assertEqual(self.a.efeitos()['dancar'], '1 vez: fiquei menos entediado, fiquei mais cansado')
         self.assertIn('dancar', self.a.vivido('dancar')[0])
         self.a.episodio('bati no outro')
         self.assertIn('bati no outro', self.a.vivido('outro'))
@@ -54,6 +54,33 @@ class TesteAssuntos(unittest.TestCase):
             self.hora += datetime.timedelta(minutes=1)
             self.a.episodio(f'mexi na terra {i}')
         self.assertEqual(self.a.do_outro(), ['o outro disse «olá»'])
+
+    def passar(self, texto):
+        self.hora += datetime.timedelta(minutes=1)
+        self.a.episodio(texto)
+
+    def test_o_forte_e_antigo_sobrevive_aos_fracos(self):
+        self.a.sentir({'acao': 'dancar', 'tedio': -60})
+        for i in range(400):
+            self.passar(f'coisa {i}')
+        self.assertTrue(any('dancar' in t for t in self.a.vivido('dancar', 400)))
+        self.assertFalse(any(t == 'coisa 0' for t in self.a.vivido('coisa', 500)))
+
+    def test_lembranca_no_formato_antigo_continua_valendo(self):
+        self.a._gravar('vivi:2000-01-01', 'mexi na terra')
+        self.assertIn('mexi na terra', self.a.vivido('terra'))
+
+    def test_dormindo_junta_o_repetido_sem_inventar(self):
+        for texto in ('mexi na terra', 'vi a janela', 'mexi na terra', 'mexi na terra'):
+            self.passar(texto)
+        self.a.arrumar()
+        self.a.arrumar()
+        self.assertEqual(sorted(self.a.vivido('', 10)), ['mexi na terra (3 vezes)', 'vi a janela'])
+
+    def test_resposta_ao_sinal_conta_sem_mexer_no_que_sentiu(self):
+        self.a.sentir({'acao': 'sinal_um', 'contato': -10})
+        self.a.sentir({'acao': 'sinal_um', 'respondeu': 1})
+        self.assertEqual(self.a.efeitos()['sinal_um'], '1 vez: me senti menos só; o outro respondeu 1 vez')
 
     def buscar(self, tema):
         self.saiu.append(tema)

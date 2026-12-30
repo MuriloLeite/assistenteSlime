@@ -234,6 +234,26 @@ $sent=$null; Start-SlimeMindAct 'wave' ([datetime]::Now.AddSeconds(-20)); $q.st=
 Check 'um ato da mente também' ($sent.acao -eq 'acenar')
 $mind=$null
 
+# ---- o atalho leva os dois na mesma direção, mesmo que um já tenha ido sozinho
+$script:lines=@(); function Send-SlimeShared($text) { $script:lines+=$text }
+function Request-SlimeHideProbe {}; $real=${function:Request-SlimeHide}; $realShow=${function:Show-Slime}
+function Request-SlimeHide { $script:did='esconder' }; function Show-Slime { $script:did='aparecer' }
+$cv.Visibility='Visible'; Switch-SlimeBoth
+Check 'com o primeiro fora, os dois vão para casa' ($did -eq 'esconder' -and $lines[-1] -eq 'esconder')
+$cv.Visibility='Collapsed'; Switch-SlimeBoth
+Check 'com o primeiro em casa, os dois saem' ($did -eq 'aparecer' -and $lines[-1] -eq 'aparecer')
+${function:Request-SlimeHide}=$real; if ($realShow) { ${function:Show-Slime}=$realShow }
+$context.selfHome=[datetime]::Now.AddMinutes(10); Request-SlimeHide
+Check 'quem já estava em casa por conta própria fica' ($null -eq $context.selfHome)
+$cv.Visibility='Visible'
+
+# ---- dormindo, pede para arrumar as lembranças, uma vez por sono
+$q.st='sleep'; $script:homeView=$null; $sent=$null; $context.tidied=$false; Request-SlimeTidy
+Check 'ao dormir pede a arrumação' ($sent.tipo -eq 'arrumar')
+$sent=$null; Request-SlimeTidy
+Check 'uma vez só' (-not $sent)
+$q.st='idle'; Request-SlimeTidy
+
 # ---- cada vida reage do seu jeito à comida e ao chão
 $mind=[pscustomobject]@{ Seed=7; X=[double[]]::new(7) }
 $a=Get-SlimeFoodSecret 4; Check 'a mesma comida faz sempre o mesmo nele' ("$(Get-SlimeFoodSecret 4 | Out-String)" -eq "$($a | Out-String)")

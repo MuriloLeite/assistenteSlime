@@ -105,28 +105,51 @@ class Assuntos:
                       + (f' (eu via algo sobre {assunto})' if assunto else ''))
 
     # O que aconteceu com ele (uma batida, uma descoberta), também só neste computador.
-    def episodio(self, texto):
+    def episodio(self, texto, forca=0):
         texto = filtro.limpar(' '.join(str(texto).split())[:160])[0]
         if texto:
-            self._lembrar(f'vivi:{self.agora().isoformat()}', texto)
+            self._lembrar(f'vivi:{self.agora().isoformat()}', texto, forca)
 
-    def _lembrar(self, chave, texto):
-        self._gravar(chave, texto)
-        self.banco.executar("delete from estado where chave like 'vivi:%' and chave not in "
-                            "(select chave from estado where chave like 'vivi:%' order by chave desc limit 400)")
+    def _lembrancas(self):
+        """Da mais nova à mais antiga: (chave, texto, força do que sentiu, vezes)."""
+        linhas = self.banco.executar("select chave,valor from estado where chave like 'vivi:%' order by chave desc")
+        valores = [(c, json.loads(v)) for c, v in linhas.fetchall()]
+        return [(c, v, 0, 1) if isinstance(v, str) else (c, *v) for c, v in valores]   # str: formato antigo
+
+    @staticmethod
+    def _dizer(lembranca):
+        _, texto, _, vezes = lembranca
+        return texto + (f' ({vezes} vezes)' if vezes > 1 else '')
+
+    # Dormindo, o que se repetiu vira uma lembrança só, com a contagem. Sem modelo: nada é inventado.
+    def arrumar(self):
+        iguais = {}
+        for lembranca in self._lembrancas():
+            iguais.setdefault(lembranca[1], []).append(lembranca)
+        for texto, grupo in iguais.items():
+            if len(grupo) < 2:
+                continue
+            for chave, *_ in grupo[1:]:
+                self.banco.executar('delete from estado where chave=?', (chave,))
+            self._gravar(grupo[0][0], [texto, max(g[2] for g in grupo), sum(g[3] for g in grupo)])
+
+    def _lembrar(self, chave, texto, forca=0):
+        self._gravar(chave, [texto, forca, 1] if forca else texto)
+        # passando de 400, sai primeiro o que foi fraco e antigo
+        todas = sorted(self._lembrancas(), key=lambda m: (m[2], m[0]))
+        for velha in todas[:max(0, len(todas) - 400)]:
+            self.banco.executar('delete from estado where chave=?', (velha[0],))
 
     def vivido(self, pergunta, limite=3):
-        linhas = self.banco.executar("select valor from estado where chave like 'vivi:%' order by chave desc").fetchall()
         palavras = {p for p in re.findall(r'\w+', pergunta.casefold()) if len(p) > 3}
-        # as que falam do mesmo, e entre elas as mais recentes
-        ordem = sorted((json.loads(v) for (v,) in linhas),
-                       key=lambda t: -len(palavras & set(re.findall(r'\w+', t.casefold()))))
-        return ordem[:limite]
+        # as que falam do mesmo; empatando, o que mais se sentiu, e então o mais recente
+        ordem = sorted(self._lembrancas(),
+                       key=lambda m: (-len(palavras & set(re.findall(r'\w+', m[1].casefold()))), -m[2]))
+        return [self._dizer(m) for m in ordem[:limite]]
 
     # O outro é o único igual a ele: o que viveram juntos volta mesmo sem palavra em comum na pergunta.
     def do_outro(self, limite=3):
-        linhas = self.banco.executar("select valor from estado where chave like 'vivi:%' order by chave desc").fetchall()
-        return [t for t in (json.loads(v) for (v,) in linhas) if re.search(r'\boutro\b', t)][:limite]
+        return [self._dizer(m) for m in self._lembrancas() if re.search(r'\boutro\b', m[1])][:limite]
 
     # O que cada ação fez com o corpo dele, pela média das vezes em que fez.
     def sentir(self, msg):
@@ -134,6 +157,10 @@ class Assuntos:
         if not re.fullmatch(r'[a-z_:]{1,30}', acao):
             return
         e = self._ler('efeito:' + acao, {})
+        if msg.get('respondeu'):   # o outro reagiu: conta à parte, sem mexer no que o corpo sentiu
+            e['respostas'] = e.get('respostas', 0) + 1
+            self._gravar('efeito:' + acao, e)
+            return
         e['vezes'] = e.get('vezes', 0) + 1
         agora = {}
         for chave in SENTIDOS:
@@ -142,12 +169,22 @@ class Assuntos:
             e[chave] = e.get(chave, 0) + (agora[chave] - e.get(chave, 0)) / e['vezes']
         self._gravar('efeito:' + acao, e)
         # vira lembrança o que é novo ou forte
-        if _sensacao(agora) and (e['vezes'] == 1 or max(map(abs, agora.values())) >= 15):
-            self.episodio(f"fiz {acao.replace('_', ' ').replace(':', ' ')} e {_sensacao(agora)}")
+        forca = int(max(map(abs, agora.values())))
+        if _sensacao(agora) and (e['vezes'] == 1 or forca >= 15):
+            self.episodio(f"fiz {acao.replace('_', ' ').replace(':', ' ')} e {_sensacao(agora)}", forca)
 
     def efeitos(self):
         linhas = self.banco.executar("select chave,valor from estado where chave like 'efeito:%'").fetchall()
-        return {chave[7:]: _sensacao(json.loads(valor)) or 'não senti diferença' for chave, valor in linhas}
+        def vezes(n):
+            return f"{n} vez{'es' if n != 1 else ''}"
+        saida = {}
+        for chave, valor in linhas:
+            e = json.loads(valor)
+            partes = [f"{vezes(e['vezes'])}: {_sensacao(e) or 'não senti diferença'}"] if e.get('vezes') else []
+            if e.get('respostas'):
+                partes.append('o outro respondeu ' + vezes(e['respostas']))
+            saida[chave[7:]] = '; '.join(partes)
+        return saida
 
     def apagar(self, qual):
         atuais = self.listar()

@@ -1,8 +1,10 @@
-﻿# Conversa escrita com os dois Slimes. O primeiro abre a janela; o segundo só lê o que você falou e responde.
+﻿# Conversa escrita: cada Slime tem a sua janela e o seu arquivo; um não sabe o que você disse ao outro.
 # Carregado por slime.ps1 (dot-source).
-$chatFile=Join-Path $(if ($env:MASCOTE_PERFIL) { Split-Path (Split-Path $PSScriptRoot) } else { $PSScriptRoot }) 'chat.txt'
+$chatFile=Join-Path $PSScriptRoot 'chat.txt'
+# ajustes dados ao primeiro seguem por um arquivo à parte, nunca a conversa
+$slimeCommandFile=Join-Path $(if ($env:MASCOTE_PERFIL) { Split-Path (Split-Path $PSScriptRoot) } else { $PSScriptRoot }) 'comandos.txt'
 
-# os dois escrevem no mesmo arquivo; se o outro estiver gravando, tenta de novo
+# se o arquivo estiver ocupado, tenta de novo
 function Add-SlimeChatLine([string]$who,[string]$text) {
     $line="$([datetime]::Now.Ticks)`t$who`t$($text -replace '\s+',' ')`r`n"
     foreach ($try in 1..10) {
@@ -13,7 +15,7 @@ function Read-SlimeChat {
     try { $all=[IO.File]::ReadAllLines($chatFile) } catch { return }
     if ($all.Count -gt 200) {
         $all=$all[-150..-1]
-        if (-not $env:MASCOTE_PERFIL) { try { [IO.File]::WriteAllLines($chatFile,$all,[Text.UTF8Encoding]::new($false)) } catch {} }
+        try { [IO.File]::WriteAllLines($chatFile,$all,[Text.UTF8Encoding]::new($false)) } catch {}
     }
     foreach ($l in $all) {
         $p=$l.Split("`t")
@@ -21,8 +23,21 @@ function Read-SlimeChat {
     }
 }
 # o que o segundo repete de um comando seu: só ajustes e apagamentos já confirmados
-$slimeSharedCommands='^(assuntos|computador)(\s+(on|off))?$|^assuntos\s+apagar\s+(\d+|tudo)$|^proibir pesquisa\s+.+$|^mem[oó]rias\s+limpar\s+sim$|^caderno\s+limpar$|^esquecer\s+sim$'
-function Get-SlimeChatNew([long]$since) { Read-SlimeChat | Where-Object { $_.ticks -gt $since -and ($_.who -eq 'Você' -or ($_.who -eq 'Comando' -and $_.text.Trim() -match $slimeSharedCommands)) } }
+$slimeSharedCommands='^(assuntos|computador)(\s+(on|off))?$|^assuntos\s+apagar\s+(\d+|tudo)$|^proibir pesquisa\s+.+$|^mem[oó]rias\s+limpar\s+sim$|^caderno\s+limpar$|^esquecer\s+sim$|^(esconder|ocultar|some|aparecer|mostrar|volta)$'
+function Send-SlimeShared([string]$text) {
+    if ($env:MASCOTE_PERFIL -or $text.Trim() -notmatch $slimeSharedCommands) { return }
+    try {
+        if ([IO.File]::Exists($slimeCommandFile) -and [IO.FileInfo]::new($slimeCommandFile).Length -gt 20000) { [IO.File]::Delete($slimeCommandFile) }
+        [IO.File]::AppendAllText($slimeCommandFile,"$([datetime]::Now.Ticks)`t$($text.Trim())`r`n",[Text.UTF8Encoding]::new($false))
+    } catch {}
+}
+function Get-SlimeSharedNew([long]$since) {
+    try { $all=[IO.File]::ReadAllLines($slimeCommandFile) } catch { return }
+    foreach ($l in $all) {
+        $p=$l.Split("`t")
+        if ($p.Count -eq 2 -and [long]$p[0] -gt $since -and $p[1] -match $slimeSharedCommands) { @{ ticks=[long]$p[0]; text=$p[1] } }
+    }
+}
 function Clear-SlimeChat { try { [IO.File]::Delete($chatFile) } catch {} }
 
 function Update-SlimeChatView {
@@ -35,16 +50,15 @@ function Send-SlimeChat([string]$text) {
     $asked=$brain.asked
     $q.chatting=$true
     try { Invoke-SlimeCommand $text } finally { $q.chatting=$false }
-    if ($brain.asked -eq $asked) { Add-SlimeChatLine 'Comando' $text }   # comando o segundo não repete
+    if ($brain.asked -eq $asked) { Add-SlimeChatLine 'Comando' $text; Send-SlimeShared $text }
     Update-SlimeChatView
 }
 function Open-Ask {
-    if ($env:MASCOTE_PERFIL) { return }   # uma janela só, a do primeiro
     if ($q.dlg) { [void]$q.dlg.Activate(); [void]$q.dtb.Focus(); return }
-    $d=[Windows.Window]::new(); $d.Title='Conversa com os Slimes'; $d.Width=420; $d.Height=380; $d.Topmost=$true; $d.WindowStyle='ToolWindow'; $d.ShowInTaskbar=$false
+    $d=[Windows.Window]::new(); $d.Title=$(if ($env:MASCOTE_PERFIL) { 'Conversa com o Slime 2' } else { 'Conversa com o Slime' }); $d.Width=420; $d.Height=380; $d.Topmost=$true; $d.WindowStyle='ToolWindow'; $d.ShowInTaskbar=$false
     $d.WindowStartupLocation='Manual'
     $area=[Windows.SystemParameters]::WorkArea
-    $d.Left=$area.Right-440; $d.Top=$area.Bottom-400
+    $d.Left=$area.Right-$(if ($env:MASCOTE_PERFIL) { 880 } else { 440 }); $d.Top=$area.Bottom-400
     $grid=[Windows.Controls.DockPanel]::new(); $grid.Margin=[Windows.Thickness]::new(10)
     $clear=[Windows.Controls.Button]::new(); $clear.Content='Limpar conversa'; $clear.HorizontalAlignment='Right'; $clear.Margin=[Windows.Thickness]::new(0,6,0,0)
     $clear.Add_Click({ Clear-SlimeChat; Update-SlimeChatView })

@@ -47,7 +47,7 @@ Requer Windows com PowerShell 5.1. Mantenha os arquivos `slime*.ps1` e `slime*.c
 - **Tamanho:** o liquidificador e a prensa acompanham o tamanho do Slime (`tamanho pequeno`, `grande`, etc.).
 - **Volume:** ele comenta quando você muda o som para mudo, volta o som ou deixa muito alto (respeita o modo silencioso).
 - **Dividir:** é decisão dele. De bom humor, sem sono e sem fome, ele se divide em dois de metade do tamanho e depois volta a ser um. Arrastar o pequeno para cima do outro também junta.
-- **Botão direito:** trocar skin, liquidificador, refúgio, prensa de gelatina e esconder.
+- **Botão direito:** trocar skin, liquidificador, refúgio, conversar, prensa de gelatina e esconder. Cada Slime tem a própria conversa: o que você fala com um, o outro não fica sabendo.
 - **Esconder:** ele some da tela, mas segue ativo. Volta com Ctrl+Alt+H, pela bandeja (duplo clique) ou abrindo o Slime de novo.
 - **Casa:** fora da tela ele vive dentro de casa, que você vê na aba Casa do Refúgio (comando `casa`), junto com a geladeira. Lá ele anda até os canteiros, semeia, rega e colhe nove culturas, cada uma com seu tempo (alface 20 min, morango 35, cenoura 45, tomate e frutas 60, milho 90, abóbora 120; crescem com o app aberto, mas plantar, regar e colher exigem ele em casa). Com sobra na geladeira ele experimenta misturar e descobre pratos (salada, sopa, torta, geleia), que tiram mais fome. O liquidificador e a prensa pedidos por você são sugestões: com sono ou fome ele pode recusar, e pedir de novo ajuda. Come da própria despensa quando tem fome, tira sonecas e dorme lá das 23h às 7h. Ninguém precisa cuidar de nada. Para chamá-lo de volta: Ctrl+Alt+H ou o ícone da bandeja.
 
@@ -90,7 +90,7 @@ Botão do meio sobre o Slime, ou **Ctrl+Alt+L**:
 | `som 0-100` / `silencio on` / `balao 1-3` | som, modo silencioso e tempo do balão |
 | `fixar on/off` / `monitor 2` | posição e monitor |
 | `aniversario 15/03` | data do seu aniversário |
-| `esconder` / `aparecer` | vai para casa e volta; **Ctrl+Alt+H** alterna |
+| `esconder` / `aparecer` | vai para casa e volta; **Ctrl+Alt+H** alterna os dois juntos |
 | `clima off` | desliga neve, folhas e pétalas |
 | `nivel` / `memorias` / `memorias limpar` | progresso e memórias |
 | `privacidade janela\|digitacao\|copia\|downloads on/off` | liga ou desliga cada observação |

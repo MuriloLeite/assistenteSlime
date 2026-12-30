@@ -15,6 +15,8 @@ function Get-SlimeHomeWeights($taste,$facts=@{}) {
     $w=@{}
     foreach ($a in $slimeHomeActs) { $w[$a]=[math]::Exp(2.5*[double]$taste[$a]) }
     if ($facts.stock -le 0) { $w.comer=0; $w.dar=0 }
+    # onde o outro está chama um pouco; o que dá lá, ele descobre sozinho
+    if ($facts.outro) { $there=$(if ($facts.outro -eq 'dormir') { 'cama' } else { $facts.outro }); if ($w.ContainsKey($there)) { $w[$there]*=1.4 } }
     if (-not ($facts.due -and $facts.next -eq 4)) { $w.cozinhar=0 }
     $w
 }
@@ -50,20 +52,10 @@ function Complete-SlimeHomeLeisure($view) {
         if ($mind -and $visit.x) { foreach ($s in @(@('cansaco',1),@('tedio',3),@('curiosidade',4),@('contato',5),@('receio',6))) { $felt[$s[0]]=[int](100*($mind.X[$s[1]]-$visit.x[$s[1]])) } }
         Send-Brain $felt
     }
-    $gain=switch ($visit.name) {
-        'computador' { if (-not $view.asked) { return }; [double][bool]$view.found }
-        'brincar' { if (-not $visit.tried) { return }; if ($visit.discovered) { 1.0 } else { .2 } }
-        'cama' { [math]::Min(1.0,[math]::Max(0.0,($visit.sleepy-$q.sleepy)/60.0)) }
-        'horta' { if ($q.workshop.Plot($visit.plot) -gt $visit.stage) { .6 } else { .1 } }
-        'bancada' { if ($q.workshop.LabStage -ne $visit.stage) { .5 } else { .1 } }
-        default {
-            # só o que sentiu mudar no corpo
-            $felt=($q.mood-$visit.mood)/20.0 + ($visit.hunger-$q.hunger + $visit.sleepy-$q.sleepy)/60.0
-            if ($mind -and $visit.x) { foreach ($k in 1,3,4) { $felt+=$visit.x[$k]-$mind.X[$k] } }
-            [math]::Max(-1.0,[math]::Min(1.0,$felt))
-        }
-    }
-    if ($null -eq $gain) { return }
+    # uma régua só para qualquer atividade: o que sentiu mudar no corpo
+    $gain=($q.mood-$visit.mood)/20.0 + ($visit.hunger-$q.hunger + $visit.sleepy-$q.sleepy)/60.0
+    if ($mind -and $visit.x) { foreach ($k in 1,3,4) { $gain+=$visit.x[$k]-$mind.X[$k] } }
+    $gain=[math]::Max(-1.0,[math]::Min(1.0,$gain))
     $taste=Read-SlimeHomeTaste ([string]$q.world.homeTaste)
     Step-SlimeHomeTaste $taste $visit.name $gain
     $q.world.homeTaste=Format-SlimeHomeTaste $taste
@@ -353,10 +345,37 @@ function Receive-SlimeGift {
 # O corpo de verdade: mesma cor, forma e chapéu, piscando, quicando e mastigando.
 # Os dois moram na mesma casa: o segundo avisa onde está e o primeiro desenha.
 $homeGuestFile=Join-Path $PSScriptRoot $(if ($env:MASCOTE_PERFIL) { 'em-casa.txt' } else { 'perfis\2\em-casa.txt' })
+$homeHostFile=Join-Path $PSScriptRoot $(if ($env:MASCOTE_PERFIL) { 'dono-em-casa.txt' } else { 'perfis\2\dono-em-casa.txt' })
 function Publish-SlimeHomeGuest($view) {
-    if (-not $env:MASCOTE_PERFIL) { return }
+    if (-not $env:MASCOTE_PERFIL) {
+        # o primeiro só diz o que faz quando está mesmo lá dentro
+        if ($cv.Visibility -eq 'Collapsed' -and [IO.Directory]::Exists((Split-Path $homeHostFile))) { try { [IO.File]::WriteAllText($homeHostFile,"$($view.what)") } catch {} }
+        return
+    }
     $line=([int]$view.x),$view.what,[int]$view.inside,[int]$view.walking,[int]$view.direction,[int]$q.form,[int]$q.hue,[int]$view.frame,[int]$blob.cap,[int]$blob.accessory -join "`t"
     try { [IO.File]::WriteAllText($homeGuestFile,$line) } catch {}
+}
+# o que o outro faz dentro de casa, se está lá agora
+function Get-SlimeHomeOther {
+    $file=$(if ($env:MASCOTE_PERFIL) { $homeHostFile } else { $homeGuestFile })
+    try {
+        if (((Get-Date)-[IO.File]::GetLastWriteTime($file)).TotalSeconds -ge 3) { return '' }
+        $p=[IO.File]::ReadAllText($file).Split("`t")
+        [string]$(if ($env:MASCOTE_PERFIL) { $p[0] } else { $p[1] })
+    } catch { '' }
+}
+$slimeHomeSeen=@{ dormir='dormindo'; comer='comendo'; trabalhar='mexendo na terra ou na bancada'; planta='junto da planta'; computador='junto do computador'
+                  brincar='mexendo nos objetos da mesa'; descansar='parado'; guardar='guardando coisas'; janela='junto da janela'; tapete='no pano do chão' }
+$slimeHomeSaw=@{}
+function Get-SlimeHomeOtherText {
+    $seen=$slimeHomeSeen[(Get-SlimeHomeOther)]
+    if ($seen) { "há outro corpo como o meu aqui, $seen" } else { '' }
+}
+function Watch-SlimeHomeOther([datetime]$now) {
+    $seen=$slimeHomeSeen[(Get-SlimeHomeOther)]
+    if (-not $seen -or $now -lt $slimeHomeSaw[$seen]) { return }
+    $slimeHomeSaw[$seen]=$now.AddMinutes(10)
+    if (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue) { Add-SlimeEpisode "vi o outro $seen em casa" }
 }
 function Update-SlimeHomeGuest($view) {
     if ($env:MASCOTE_PERFIL) { return }
@@ -703,8 +722,9 @@ function Update-SlimeHomeThought([datetime]$now) {
     $context.homeThink=$now.AddMinutes((Get-Random -Minimum 3 -Maximum 7))
     $stock=0; if ($q.workshop) { foreach ($i in 0..13) { $stock+=$q.workshop.Stock($i) } }
     $weights=Get-SlimeHomeWeights @{} @{ stock=$stock }
+    $other=Get-SlimeHomeOtherText
     $state=@{ fato='atravessei a porta e estou do outro lado'; corpo=(Get-SlimeSelf); humor_de_0_a_100=[int]$q.mood; fome_de_0_a_100=[int]$q.hunger
-              personalidade=@(if ($mind) { $mind.Traits() }); memoria=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) $now)
+              outro=$other; personalidade=@(if ($mind) { $mind.Traits() }); memoria=@(Get-SlimeMemory @($context.memory | Select-Object -Last 8) $now)
               atividades=@($slimeHomeActs | Where-Object { $weights[$_] -gt 0 }) }
     $context.asked=$now   # sem isto a resposta é descartada como pedido antigo
     Send-Brain @{ tipo='espontaneo'; estado=$state; falas=@() }
@@ -741,7 +761,7 @@ function Invoke-SlimeHomeStep($view,[datetime]$now) {
         if ($q.quarto -and -not $due -and $view.carry -lt 0 -and $q.hunger -lt 50 -and $q.sleepy -lt 60 -and (Test-SlimeHomeWorking $q $now.Hour)) {
             $study=$q.quarto.Opportunity()
         }
-        $view.free=Select-SlimeHomeActivity $taste $view.free ((Get-Random -Maximum 1000)/1000.0) $study @{ hour=$now.Hour; hunger=$q.hunger; sleepy=$q.sleepy; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; rain=$view.weather -eq 'rain' }
+        $view.free=Select-SlimeHomeActivity $taste $view.free ((Get-Random -Maximum 1000)/1000.0) $study @{ outro=(Get-SlimeHomeOther); hour=$now.Hour; hunger=$q.hunger; sleepy=$q.sleepy; stock=($stock | Measure-Object -Sum).Sum; due=$due; next=$work.Next; rain=$view.weather -eq 'rain' }
         $view.freeUntil=$now.AddSeconds(90)
         if (Get-Command Add-SlimeLog -ErrorAction SilentlyContinue) { Add-SlimeLog "em casa, escolheu: $($view.free)" }
     }

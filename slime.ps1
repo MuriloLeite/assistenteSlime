@@ -668,7 +668,7 @@ function New-SlimeInteractionMenu {
 </ControlTemplate>
 '@)
     foreach ($choice in @(
-        @('🎀','Trocar skin','wardrobe'), @('🌀','Liquidificador','blender'), @('🌱','Refúgio','world'),
+        @('🎀','Trocar skin','wardrobe'), @('🌀','Liquidificador','blender'), @('🌱','Refúgio','world'), @('💬','Conversar','chat'),
         @('▣','Prensa de gelatina','press'), @('🙈','Esconder','hide')
     )) {
         $item = [Windows.Controls.MenuItem]::new()
@@ -683,6 +683,7 @@ function New-SlimeInteractionMenu {
                 'wardrobe' { Open-Preferences }
                 'blender' { if ($q.blenderOpen) { Hide-Blender } else { Invoke-SlimeSuggestion 'blender' { Show-Blender } } }
                 'world' { Open-World }
+                'chat' { Open-Ask }
                 'hide' { Request-SlimeHide }
                 'press' { if ($q.toy -and $q.toy.kind -eq $sender.Tag) { Toggle-SlimeToy $sender.Tag } else { Invoke-SlimeSuggestion $sender.Tag { Toggle-SlimeToy $sender.Tag } } }
             }
@@ -1079,7 +1080,7 @@ $timer.Add_Tick({ try {
   $hk = $ctrlAlt -and (([W]::GetAsyncKeyState(0x4C) -band 0x8000) -ne 0)
   $hideKey = $ctrlAlt -and (([W]::GetAsyncKeyState(0x48) -band 0x8000) -ne 0)
   $hideClick = $hideKey -and -not $q.phide; $q.phide = $hideKey
-  if ($hideClick) { if ($cv.Visibility -eq 'Collapsed') { Show-Slime } else { Request-SlimeHide } }
+  if ($hideClick -and -not $env:MASCOTE_PERFIL) { Switch-SlimeBoth }
   $hkc=$hk -and -not $q.phk -and -not $env:MASCOTE_PERFIL; $q.phk=$hk
   if ($cv.Visibility -eq 'Collapsed') {
       if ($q.st -eq 'movement') { Set-State 'idle' }

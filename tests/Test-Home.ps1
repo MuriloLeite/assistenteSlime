@@ -130,6 +130,16 @@ Receive-SlimeGift
 Check 'o que foi deixado aparece na despensa uma vez' ($q.workshop.Stock(5) -eq 2 -and -not [IO.File]::Exists($slimeGiftIn) -and ($told -join '|') -match 'deixei Morango' -and ($told -join '|') -match 'apareceu Morango')
 $q.workshop=$null
 
+# em casa ele vê o outro, e olhar para onde o outro está atrai um pouco
+$was=$homeGuestFile; $homeGuestFile=Join-Path ([IO.Path]::GetTempPath()) ('casa-'+[guid]::NewGuid().ToString('N')+'.txt')
+[IO.File]::WriteAllText($homeGuestFile,(100,'planta',0,0,1,0,3,0,0,0 -join "`t"))
+Check 'percebe o outro em casa' ((Get-SlimeHomeOtherText) -eq 'há outro corpo como o meu aqui, junto da planta')
+$told=@(); Watch-SlimeHomeOther ([datetime]::Now); Watch-SlimeHomeOther ([datetime]::Now)
+Check 'e guarda uma vez' (@($told).Count -eq 1 -and $told[0] -eq 'vi o outro junto da planta em casa')
+Check 'o lugar onde o outro está chama um pouco' ((Get-SlimeHomeWeights @{} @{ stock=1; outro='planta' }).planta -gt (Get-SlimeHomeWeights @{} @{ stock=1 }).planta)
+[IO.File]::Delete($homeGuestFile); $homeGuestFile=$was
+Check 'sem o outro, nada' ((Get-SlimeHomeOtherText) -eq '' -or (Test-Path $homeGuestFile))
+
 # obras: a proposta é só desenho, conferido de novo aqui
 $radio=[pscustomobject]@{ nome='rádio'; blocos=@([pscustomobject]@{x=0;y=16;w=30;h=14;cor='#8A5A44'}) }
 Check 'desenho válido passa' (Test-SlimeBuild $radio)
@@ -257,21 +267,14 @@ if ($Phase0) {
         $homeView.stationMs -ge 2500 -and (Read-SlimeHomeTaste $q.world.homeTaste).brincar -eq .5)
     Close-SlimeHome
     $visit=@{spot='porta';asked=$false}
-    Start-SlimeHomeLeisure $visit 'computador'
-    $visit.visit.ticks=50
-    Complete-SlimeHomeLeisure $visit
-    Check 'sem consulta não altera o gosto por computador' (-not (Read-SlimeHomeTaste $q.world.homeTaste).ContainsKey('computador'))
-    Start-SlimeHomeLeisure $visit 'brincar'
-    $visit.visit.ticks=40; $visit.visit.tried=$true; $visit.surprised=$true
-    $previous=$q.world.homeTaste
-    Complete-SlimeHomeLeisure $visit
-    Check 'surpresa visual sozinha não confirma descoberta' ((Read-SlimeHomeTaste $q.world.homeTaste).brincar -eq .44)
-    $q.world.homeTaste=$previous
-    Start-SlimeHomeLeisure $visit 'brincar'
-    $visit.visit.ticks=40; $visit.visit.tried=$true; $visit.visit.discovered=$true
-    Complete-SlimeHomeLeisure $visit
-    Complete-SlimeHomeLeisure $visit
-    Check 'experimento efetivo recebe crédito uma vez' ((Read-SlimeHomeTaste $q.world.homeTaste).brincar -eq .6)
+    $gains=foreach ($name in 'computador','brincar','planta') {
+        $q.world.homeTaste=''; $q.mood=50; Start-SlimeHomeLeisure $visit $name; $visit.visit.ticks=50; $q.mood=60
+        Complete-SlimeHomeLeisure $visit
+        (Read-SlimeHomeTaste $q.world.homeTaste)[$name]
+    }
+    Check 'a mesma mudança no corpo ensina o mesmo em qualquer atividade' (@($gains | Sort-Object -Unique).Count -eq 1 -and $gains[0] -gt 0)
+    $q.world.homeTaste=''; Start-SlimeHomeLeisure $visit 'brincar'; $visit.visit.ticks=40; Complete-SlimeHomeLeisure $visit; Complete-SlimeHomeLeisure $visit
+    Check 'sem mudança no corpo, nada se aprende, e conta uma vez' ((Read-SlimeHomeTaste $q.world.homeTaste).brincar -eq 0)
     $q.sleepy=0
 }
 foreach ($still in $false,$true) {

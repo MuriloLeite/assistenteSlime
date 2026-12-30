@@ -206,6 +206,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
 
     nucleo.registrar('movimento', movimento)
     nucleo.registrar('efeito', assuntos.sentir)
+    nucleo.registrar('arrumar', lambda msg: assuntos.arrumar())
     nucleo.registrar('episodio', lambda msg: assuntos.episodio(msg.get('texto', '')))
     nucleo.registrar('linhagem', lambda msg: linhagem.receber(msg, canal.enviar))
     nucleo.registrar('experimento', lambda msg: experimentos.receber(msg, canal.enviar))

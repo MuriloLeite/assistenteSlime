@@ -149,7 +149,7 @@ function Complete-SlimeDoing([datetime]$now) {
 # Verdadeiro quando o passo terminou de ser iniciado; falso quando ainda precisa chegar perto e tentar de novo.
 function Invoke-SlimeStep([string]$step, [datetime]$now) {
     if ($step -eq 'esperar') { $context.wait = $now.AddSeconds(4) }
-    elseif ($step -like 'sinal_*') { $q.signal=@{ kind=$step; from=$q.fr }; $context.wait=$now.AddSeconds(2); Send-SlimeSaid $step }
+    elseif ($step -like 'sinal_*') { $q.signal=@{ kind=$step; from=$q.fr }; $context.signalSent=$now; $context.signalKind=$step; $context.wait=$now.AddSeconds(2); Send-SlimeSaid $step }
     elseif ($slimeHats.Contains($step) -or $slimeTrims.Contains($step) -or $slimeColors.Contains($step)) { Set-SlimeLook $step }
     elseif ($slimeSteps[$step]) {
         if ($step -eq 'acenar' -and $mind -and -not $mind.CanContact([SlimeMind+Contact]::Gesture)) { return $true }
@@ -274,13 +274,20 @@ function Set-SlimeWillPlan([string]$will, [datetime]$now) {
 
 # Mandado esconder, ele vai andando para casa. Sem como andar, ou pedindo de novo, some na hora.
 function Request-SlimeHide {
-    if ($cv.Visibility -eq 'Collapsed') { return }
+    if ($cv.Visibility -eq 'Collapsed') { $context.selfHome=$null; return }   # já estava em casa: agora fica
     Stop-SlimePlan
     if ($context.going -or $forceMode -or $simMode -or (Test-SlimeBusy) -or $q.fixed -or $perch.On -or $q.st -in 'blend','toy') { Hide-Slime; return }
     $context.going = $true; $context.goingUntil = [datetime]::Now.AddSeconds(15)
     $context.origin='control'
     $context.plan = @('ir_para_casa'); $context.planUntil = $context.goingUntil; $context.wait = [datetime]::MinValue
     if ($q.h -lt 2) { Set-State 'idle' }
+}
+
+# Ctrl+Alt+H: o primeiro decide a direção e o segundo vai junto. Cada um invertendo o seu, eles se desencontravam.
+function Switch-SlimeBoth {
+    $go=$cv.Visibility -ne 'Collapsed'
+    Send-SlimeShared $(if ($go) { 'esconder' } else { 'aparecer' })
+    if ($go) { Request-SlimeHide } else { Show-Slime }
 }
 
 # 0 a 100: sobe 1 a cada 6 minutos acordado, desce 2 por minuto dormindo.
@@ -425,7 +432,7 @@ function Get-SlimeScreenText {
         $terms = @(Get-SlimeBlockedTerms (Join-Path $PSScriptRoot 'nunca-ler.txt'))
         $title = [Text.StringBuilder]::new(300); [void][W]::GetWindowText($handle, $title, 300)
         # escrevendo para ele, a janela da frente é a conversa: ele continua com o que via antes
-        if ("$title" -eq 'Conversa com os Slimes') { return [string]$context.sight }
+        if ("$title" -like 'Conversa com o Slime*') { return [string]$context.sight }
         $eye=$win.PointToScreen([Windows.Point]::new($q.x, $gy0 - $q.h - 12*$S))
         Receive-SlimeBackground (Get-SlimeReadScript) @($handle, $terms, "$title", $eye.X, $eye.Y) ([datetime]::Now)
     } catch { '' }
@@ -468,8 +475,15 @@ function Enter-SlimeHome([datetime]$now) {
 }
 
 # Chamada uma vez por segundo: só pensa quando há um motivo ou de tempos em tempos.
+# uma arrumação das lembranças por sono
+function Request-SlimeTidy {
+    $asleep=[bool](Test-SlimeAsleep)
+    if ($asleep -and -not $context.tidied -and $brain.channel) { Send-Brain @{ tipo='arrumar' } }
+    $context.tidied=$asleep
+}
 function Update-SlimeContext {
     $now = [datetime]::Now
+    Request-SlimeTidy
     Step-SlimePlan $now
     Receive-SlimeGift
     if ($context.going -and $now -gt $context.goingUntil) { Hide-Slime }
@@ -478,6 +492,7 @@ function Update-SlimeContext {
     }
     if ($cv.Visibility -eq 'Collapsed') {
         if (-not $context.hiddenAt) { $context.hiddenAt = $now; Stop-SlimePlan }
+        Watch-SlimeHomeOther $now
         Update-SlimeHomeThought $now
         return
     }

@@ -230,6 +230,20 @@ Check 'sabe o nome do que está usando' ((Get-SlimeWorn) -join ' ' -eq 'chapeu_a
 [void](Invoke-SlimeStep 'chapeu_palha' ([datetime]::Now)); [void](Invoke-SlimeStep 'cor_verde' ([datetime]::Now))
 Check 'troca por vontade própria' ($q.hatChoice -eq 5 -and $q.hue -eq 0 -and $q.baseHue -eq 0 -and $slimeDid.ContainsKey('chapeu_palha'))
 
+# ---- ao decidir, ele sabe do que sente falta
+$mind=[pscustomobject]@{ X=[double[]](0,0,0,.9,.3,0,0) }; $q.hunger=70; $q.sleepy=70
+$self=Get-SlimeSelf
+Check 'sente o tédio, e não o que está fraco' ($self -match 'estou entediado' -and $self -notmatch 'curioso|cansado|me sinto só|receio')
+Check 'fome e sono continuam' ($self -match 'com fome' -and $self -match 'com sono')
+foreach ($need in @(@(1,'estou cansado'),@(3,'estou entediado'),@(4,'estou curioso'),@(5,'me sinto só'),@(6,'estou com receio'))) {
+    $mind.X=[double[]]::new(7); $mind.X[$need[0]]=.9
+    Check "sabe dizer: $($need[1])" ((Get-SlimeSelf) -match $need[1])
+}
+$mind.X=[double[]](0,0,0,.9,.9,.95,.6); $self=Get-SlimeSelf
+Check 'só as duas mais fortes; tédio e curiosidade comuns não escondem as raras' ($self -match 'me sinto só' -and $self -match 'receio' -and $self -notmatch 'entediado|curioso')
+$mind.X=[double[]]::new(7); Check 'satisfeito, não sente falta de nada' ((Get-SlimeSelf) -notmatch 'entediado|curioso|cansado|me sinto só|receio')
+$mind=$null; $q.hunger=10; $q.sleepy=10
+
 # ---- o que fizeram com ele não entra na conta do que ele fez
 $ast=[Management.Automation.Language.Parser]::ParseFile("$root/slime-mind.ps1",[ref]$null,[ref]$null)
 . ([scriptblock]::Create($ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Send-SlimeState' },$true).Extent.Text))

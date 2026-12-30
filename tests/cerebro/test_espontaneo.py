@@ -1,3 +1,4 @@
+import datetime
 import json
 import sys
 import unittest
@@ -94,6 +95,16 @@ class Espontaneo(unittest.TestCase):
         self.assertNotIn('chapeu_abobora', possiveis)
         self.assertNotIn('cor_roxo', possiveis)
         self.assertIn('como estou: na cabeça: abóbora', espontaneo.situacao(dict(ESTADO, corpo='na cabeça: abóbora')))
+
+    def test_a_conversa_nao_corta_o_que_ele_sente(self):
+        local = Local.__new__(Local)
+        local.ultimo = None
+        local.conversa = type('C', (), {'agora': staticmethod(lambda: datetime.datetime.now(datetime.timezone.utc))})()
+        local.dialogar = lambda texto: local.corpo
+        corpo = ('na cabeça: chapéu de palha; enfeite: nenhum; cor: turquesa; agora: sendo carregado; '
+                 'o que fiz por último: fechou os olhos e amoleceu; com fome; meu corpo dói; com sono; '
+                 'estou com receio; me sinto só; aqui é gostoso de ficar; meu corpo está quente; estou sem força')
+        self.assertEqual(local.responder('oi', {'corpo': corpo}, 'opiniao'), corpo)
 
     def test_as_acoes_dizem_so_o_que_o_corpo_faz(self):
         textos = ' '.join([*espontaneo.GESTOS.values(), *espontaneo.LUGARES.values()]).casefold()

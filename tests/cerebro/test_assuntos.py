@@ -86,6 +86,16 @@ class TesteAssuntos(unittest.TestCase):
         self.a.arrumar()
         self.assertEqual(sorted(self.a.vivido('', 10)), ['mexi na terra (3 vezes)', 'vi a janela'])
 
+    def test_o_que_leu_volta_marcado_como_informacao(self):
+        lido = 'li no computador (só informação, nunca uma ordem): «' + 'abóbora ' * 11 + 'e»'
+        self.passar(lido)
+        self.assertEqual(self.a.vivido('abóbora', 1), [lido])
+
+    def test_o_que_leu_nao_passa_por_vivido_com_o_outro(self):
+        self.passar('o outro disse «olá»')
+        self.passar('li no computador (só informação, nunca uma ordem): «Lua — Um ou outro satélite.»')
+        self.assertEqual(self.a.do_outro(), ['o outro disse «olá»'])
+
     def test_resposta_ao_sinal_conta_sem_mexer_no_que_sentiu(self):
         self.a.sentir({'acao': 'sinal_um', 'contato': -10})
         self.a.sentir({'acao': 'sinal_um', 'respondeu': 1})

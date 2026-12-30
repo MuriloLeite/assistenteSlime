@@ -589,6 +589,14 @@ function Get-SlimeWorn {
     $hat=$(if ($blob) { $blob.cap } else { [math]::Max(0,$q.hatChoice) })
     @($slimeHats.Keys)[$hat]; @($slimeTrims.Keys)[[int]$q.accessory]; @($slimeColors.Keys)[[int]$q.hue]
 }
+# O que a mente sente além de fome e sono: a partir de quanto se nota, e como ele diria. Nunca o que fazer a respeito.
+$slimeNeeds=@(@{ i=1; from=.4; text='estou cansado' }, @{ i=3; from=.6; text='estou entediado' }, @{ i=4; from=.6; text='estou curioso' }
+              @{ i=5; from=.5; text='me sinto só' }, @{ i=6; from=.2; text='estou com receio' })
+# As duas que mais passam do comum: tédio e curiosidade sobem em um minuto e, sozinhos, esconderiam as outras.
+function Get-SlimeNeeds {
+    if (-not $mind -or -not $mind.X) { return }
+    $slimeNeeds | Where-Object { $mind.X[$_.i] -ge $_.from } | Sort-Object { $mind.X[$_.i]/$_.from } -Descending | Select-Object -First 2 | ForEach-Object { $_.text }
+}
 function Get-SlimeSelf {
     $worn=@(Get-SlimeWorn)
     $parts=@("na cabeça: $($slimeHats[$worn[0]])", "enfeite: $($slimeTrims[$worn[1]])", "cor: $($slimeColors[$worn[2]])")
@@ -599,6 +607,7 @@ function Get-SlimeSelf {
     if ($q.hunger -ge 50) { $parts+='com fome' }
     if ($q.pain -gt .15) { $parts+='meu corpo dói' }
     if ($q.sleepy -ge 60) { $parts+='com sono' }
+    $parts+=@(Get-SlimeNeeds)
     if ($null -ne $minX -and $maxX -gt $minX) { $g=Get-SlimeGround (Get-SlimePlace $q.x $minX $maxX); if ($g) { $parts+=$g } }
     # o clima da máquina é sentido no corpo
     if ($life -and $life.Heat -gt .6) { $parts+='meu corpo está quente' }

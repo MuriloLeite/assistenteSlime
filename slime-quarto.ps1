@@ -50,6 +50,27 @@ function Clear-SlimeNotebook {
     if (Get-Command Save-State -ErrorAction SilentlyContinue) { Save-State }
 }
 
+# O corpo sente o que o objeto fez, sempre pouco: dá para gostar ou desgostar sem largar o quarto por uma vez ruim.
+function Step-SlimeNeed([int]$i,[double]$delta) { if ($mind -and $mind.X) { $mind.X[$i]=[math]::Max(0,[math]::Min(1,$mind.X[$i]+$delta)) } }
+# Devolve quanto doeu.
+function Step-SlimeQuartoFeeling([int]$effect) {
+    switch ($effect) {
+        { $_ -in 1,2 } { if (Get-Command Mood -ErrorAction SilentlyContinue) { $null=Mood $(if ($effect -eq 1) { .5 } else { -.5 }) } }
+        3 {   # como nas batidas, em reunião ou vídeo não é hora de aprender dor
+            if ($slimePain -and $mind -and $q.ctx -notin 'meet','video') {
+                $p=$slimePain.Hit('queima',1,1,1,[datetime]::Now.Ticks/1e7)
+                if ($p -gt 0) { $mind.Hurt($p) }
+                return $p
+            }
+        }
+        4 { $null=Add-SlimeSleepy -.5 }
+        5 { Step-SlimeNeed 1 -.03 }
+        6 { Step-SlimeNeed 1 .03 }
+        7 { Step-SlimeNeed 3 -.03 }
+    }
+    0.0
+}
+
 # A escolha inicia o ciclo, o resultado aparece aos 3,1 s. O desenho lê a fase.
 function Step-SlimeQuarto($view,[int]$activeMs=100) {
     $room = Get-SlimeQuarto; if (-not $room) { return }
@@ -73,13 +94,18 @@ function Step-SlimeQuarto($view,[int]$activeMs=100) {
         $view.studyId=0
         if ($view.visit) { $view.visit.tried=$true }
         $view.outcome = $room.Do($view.toy, $view.verb)
+        $hurt = Step-SlimeQuartoFeeling $view.outcome
+        if ($view.visit) { $view.visit.hurt = [math]::Max([double]$view.visit.hurt, $hurt) }
+        $does = 'não dá em nada','é gostoso','é ruim','queima','gela','molha','gruda','brilha'
+        $what = "$(Get-SlimeQuartoWhat $room.Name($view.toy) $view.verb) $($does[$view.outcome])"
+        # lembra das descobertas e da primeira surpresa de cada visita: todas encheriam a memória
+        $remember = $(if ($room.LastDiscovery) { "descobri: $what" } elseif (-not $room.LastHit -and -not $view.surprised) { "não esperava: $what" })
+        if ($remember -and (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue)) { Add-SlimeEpisode $remember $(if ($room.LastDiscovery) { 20 } else { 10 }) }
+        if ($room.LastDiscovery) { Step-SlimeNeed 4 -.1 }
         if (-not $room.LastHit) { $view.surprised = $true }
         if ($room.LastDiscovery -and $view.visit) { $view.visit.discovered=$true }
         if ($room.LastDiscovery -and (Get-Command Add-Experience -ErrorAction SilentlyContinue)) { Add-Experience 4 }
-        if ($room.LastDiscovery -and $homeLog) {
-            $does = 'não dá em nada','é gostoso','é ruim','queima','gela','molha','gruda','brilha'
-            $homeLog.discovery = "$(Get-SlimeQuartoWhat $room.Name($view.toy) $view.verb) $($does[$view.outcome])"
-        }
+        if ($room.LastDiscovery -and $homeLog) { $homeLog.discovery = $what }
         if ($q.world) { $q.world.quarto = $room.Save() }
     }
     if ($view.playMs -ge 6100) {

@@ -132,7 +132,7 @@ class ConversaLocal:
     def responder(self, texto, contexto, modo='local'):
         self.jeito = [str(t) for t in (contexto or {}).get('personalidade', [])][:3]
         self.vejo = str((contexto or {}).get('na_tela') or '')[:600]
-        self.corpo = str((contexto or {}).get('corpo') or '')[:200]
+        self.corpo = str((contexto or {}).get('corpo') or '')[:400]
         self.outro = str((contexto or {}).get('outro') or '')[:200]
         self.recente = [str(t)[:160] for t in (contexto or {}).get('vivido', [])][-8:]
         agora = self.conversa.agora().astimezone()

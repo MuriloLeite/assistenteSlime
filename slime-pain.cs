@@ -22,6 +22,7 @@ public sealed class SlimePain {
   // Força de 0 a 1. Para quedas e batidas, value é a velocidade; para cutucão, a contagem.
   public static double Force(string origin, double value) {
     if (origin == "sacudida") return 0.35;
+    if (origin == "queima") return 0.20;   // um objeto do quarto
     if (origin == "cutucao") return Math.Max(0, Math.Min(0.30, 0.08 * (value - 2)));
     double from = origin == "chao" ? 18 : origin == "outro" ? 10 : 12, to = origin == "chao" ? 40 : 30;
     return Math.Pow(Math.Max(0, Math.Min(1, (value - from) / (to - from))), 1.5);

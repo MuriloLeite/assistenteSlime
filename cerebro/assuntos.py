@@ -149,7 +149,8 @@ class Assuntos:
 
     # O outro é o único igual a ele: o que viveram juntos volta mesmo sem palavra em comum na pergunta.
     def do_outro(self, limite=3):
-        return [self._dizer(m) for m in self._lembrancas() if re.search(r'\boutro\b', m[1])][:limite]
+        return [self._dizer(m) for m in self._lembrancas()
+                if re.search(r'\boutro\b', m[1]) and not m[1].startswith('li no computador')][:limite]
 
     # O que cada ação fez com o corpo dele, pela média das vezes em que fez.
     def sentir(self, msg):

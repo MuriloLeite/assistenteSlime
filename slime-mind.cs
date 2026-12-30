@@ -1656,7 +1656,8 @@ public sealed partial class SlimeMind {
   }
 
   void SaveLearned(StringBuilder sb) {
-    Put(sb, "w", Join(Head(Wt,K)));   // os gestos vão nas linhas act. Put(sb, "now", Join(Now)); Put(sb, "actnow", Join(ActNow));
+    Put(sb, "w", Join(Head(Wt,K)));   // os gestos vão nas linhas act
+    Put(sb, "now", Join(Now)); Put(sb, "actnow", Join(ActNow));
     Put(sb, "here", Join(Here)); Put(sb, "busy", Join(Busy)); Put(sb, "seen", Join(Seen));
     Put(sb,"fastError",Join(fastError)); Put(sb,"slowError",Join(slowError)); Put(sb,"shifts",Join(shifts));
     Put(sb,"busyFast",Join(busyFast)); Put(sb,"busySlow",Join(busySlow)); Put(sb,"busyShifts",Join(busyShifts));

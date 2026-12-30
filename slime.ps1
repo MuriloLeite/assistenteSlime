@@ -536,7 +536,6 @@ function Start-Wall($side) {
   $q.wallImpact.tangent=$tangent
   $q.wallImpact.contactY=$q.py
   Set-State 'wall'
-  if ($impact -gt 0) { Mood (-3 * $impact) }
   Invoke-GelDistress $impact 'wall'
   $px=if ($side -lt 0) {1} else {$sw-1}
   Add-GelContact $px $q.py $impact ($side*$tangent) $(if ($side -lt 0) {'left'} else {'right'})
@@ -1730,6 +1729,7 @@ $timer.Add_Tick({ try {
       $syT = 1 + ($syT - 1)*$q.weatherFlex
       $q.wob *= $q.weatherFlex*0.1 + 0.9
   }
+  if ($q.pain -gt .05) { $syT *= 1 - .12*$q.pain }   # dolorido, fica mais baixo
   $q.sv = ($q.sv + ($syT - $q.sy)*0.22)*0.82; $q.sy = [FX]::Clamp($q.sy + $q.sv, 0.12, 1.9)
   $q.lv = ($q.lv + ($leanT - $q.lean)*0.18)*0.8; $q.lean += $q.lv
   $q.tip += ($tipT-$q.tip)*0.15; $q.wob *= 0.96; $q.edge *= 0.975

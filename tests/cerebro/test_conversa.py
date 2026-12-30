@@ -1,5 +1,6 @@
 import datetime
 import json
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -146,6 +147,50 @@ class TesteConversa(unittest.TestCase):
         self.assertEqual(self.banco.executar('select count(*) from fatos').fetchone()[0], 0)
         self.assertEqual(self.banco.executar('select count(*) from conversas').fetchone()[0], 0)
         self.assertEqual(self.banco.executar('select corpo,custo from envios').fetchone(), (None, 0.5))
+
+    def lembrancas(self):
+        return [v for _, v in self.banco.executar("select chave,valor from estado where chave like 'vivi:%'")]
+
+    def test_nao_guarda_vale_depois_de_conversa_vencida_e_de_reiniciar(self):
+        self.conversa(texto('a')).responder(1, 'ontem', 'conversa')
+        self.agora += datetime.timedelta(days=1)
+        c = self.conversa(texto('b'), texto('c'))
+        c.memoria('nao_guarda')
+        c.responder(2, 'segredo', 'conversa')
+        self.assertTrue(c.nao_guardar)
+        guardado = ''.join(l[0] for l in self.banco.executar('select mensagens from conversas'))
+        self.assertNotIn('segredo', guardado)
+        self.assertTrue(self.conversa().nao_guardar)          # o cérebro reiniciou
+        self.agora += datetime.timedelta(minutes=31)
+        self.assertFalse(self.conversa().nao_guardar)         # outra conversa
+
+    def test_nao_guarda_local_acaba_com_a_conversa(self):
+        c = self.conversa()
+        c.memoria('nao_guarda')
+        c.responder(1, 'Lembre que meu carro é azul', 'local', {})
+        self.assertTrue(c.nao_guardar)
+        self.agora += datetime.timedelta(minutes=31)
+        c.responder(2, 'Lembre que meu carro é verde', 'local', {})
+        self.assertFalse(c.nao_guardar)
+
+    def test_esquecer_e_corrigir_apagam_o_que_foi_dito_das_lembrancas(self):
+        import json as j
+        def viver():
+            for chave, v in (('vivi:1', 'A pessoa disse «meu gato é o Tobias» e eu respondi «ok»'),
+                             ('vivi:2', ['bati na parede e doeu', 90, 1])):
+                self.banco.executar('insert or replace into estado values(?,?)', (chave, j.dumps(v)))
+        for apagar in (lambda i: self.fatos.esquecer(i), lambda i: self.fatos.corrigir(i, 'o gato é o Tom')):
+            viver()
+            self.fatos.anotar('o gato é o Tobias', 'gato', 'disse')
+            apagar(self.fatos.buscar('Tobias')[0].id)
+            self.assertNotIn('Tobias', ''.join(self.lembrancas()))
+            self.assertIn('parede', ''.join(self.lembrancas()))   # o que ele viveu fica
+
+    def test_limpar_leva_o_banco_corrompido(self):
+        caminho = os.path.join(self.tmp.name, 'vida.corrompida-1.db')
+        open(caminho, 'w').close()
+        self.conversa().memoria('limpar')
+        self.assertFalse(os.path.exists(caminho))
 
     def test_o_que_saiu_e_quanto_gastei(self):
         c = self.conversa()

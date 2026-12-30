@@ -22,6 +22,18 @@ try {
     $a=[SlimeMind]::new(7); $b=[SlimeMind]::new(7); $b.Diverge()
     Check 'o segundo nasce diferente' (($a.Genome.B -join ',') -ne ($b.Genome.B -join ','))
 
+    # o que você mandou apagar com o segundo fechado chega quando ele abre
+    . "$root/slime-chat.ps1"
+    $slimeCommandFile="$work\comandos.txt"; $slimeSeenFile="$work\comandos-lidos.txt"; $ran=[Collections.Generic.List[string]]::new()
+    function Invoke-SlimeCommand($t) { $ran.Add($t) }
+    $brain=@{ channel=$true }
+    [IO.File]::WriteAllText($slimeSeenFile,'10')
+    [IO.File]::WriteAllText($slimeCommandFile,"5`tesquecer sim`r`n20`tmemorias limpar sim`r`n21`tesconder`r`n")
+    Start-SlimeCommands; Sync-SlimeCommands
+    Check 'recebe os apagamentos perdidos, e só eles' (($ran -join '|') -eq 'memorias limpar sim')
+    $ran.Clear(); Start-SlimeCommands; Sync-SlimeCommands
+    Check 'e não repete' ($ran.Count -eq 0)
+
     $slimeInviteFile="$work\chama.txt"; $slimeInviteSeen=0
     $env:MASCOTE_PERFIL=$null; Send-SlimeInvite 'ir_para_casa'
     Check 'quem chamou não atende a si mesmo' (-not (Receive-SlimeInvite 1.0))
@@ -79,6 +91,14 @@ try {
     Write-SlimeBody 2 @(1, 530.0, 0.0, -10.0, 0.0, 24.0, 0)
     Update-SlimeBump
     Check 'a culpa é de quem se movia' ($heard[-1] -eq 'o outro bateu em mim')
+
+    # o encolhimento do outro se vê, de perto; o que isso significa, ele não recebe
+    $heard=@(); $script:heard=@(); $slimeOtherSeen.hurt=[datetime]::MinValue; $slimeOtherSeen.ticks=[datetime]::Now.Ticks
+    Write-SlimeBody 2 @(1, 530.0, 0.0, 0.0, 0.0, 24.0, 0, -1, 0, 0.6); $q.x=100.0; $q.monitorName='1'
+    Watch-SlimeOther ([datetime]::Now)
+    Check 'vê o outro se encolher a menos de 600 px' (($heard -join '|') -match 'vi o outro se encolher')
+    $script:heard=@(); $slimeOtherSeen.hurt=[datetime]::MinValue; $q.x=-200.0; Watch-SlimeOther ([datetime]::Now)
+    Check 'longe, não' (($heard -join '|') -notmatch 'encolher')
 
     Check 'sabe se o primeiro está aberto' (Test-SlimeParentAlive $PID)
     $done=Start-Process cmd.exe '/c exit' -WindowStyle Hidden -PassThru; $done.WaitForExit()

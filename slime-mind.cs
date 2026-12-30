@@ -486,6 +486,25 @@ public sealed partial class SlimeMind {
   public Return LastMeal { get; private set; }
   public Return LastTrip { get; private set; }
   public bool UseConsequences=true;
+  // A dor vem de fora (slime-pain): quanto sente agora e quais atos já o machucaram.
+  public double Pain, PainSharp, PainDull, PainTau=90;
+  public Dictionary<string,double> Aversion;
+  public int Overcome;
+  public void Hurt(double p) { X[FEA]=Math.Min(1,X[FEA]+.4*p); MoodDelta(-6*p); Pain=Math.Max(Pain,p); PainSharp=Math.Max(PainSharp,p); PainDull=Math.Max(PainDull,.35*p); }
+  public void Echo(double fear) { X[FEA]=Math.Min(1,X[FEA]+Math.Max(0,fear)); }
+  public void Company() { X[AFF]=Math.Max(0,X[AFF]-.05); }
+  double painStart, sharpStart, dullStart;
+  // Entender também é bom: rende enquanto o erro ao prever um ato está caindo.
+  readonly Dictionary<int,double[]> grasp=new Dictionary<int,double[]>();
+  public void Understand(int slot,int context,double error) {
+    double[] g;
+    if (!grasp.TryGetValue(slot*16+context,out g)) grasp[slot*16+context]=g=new double[] { error, error };
+    g[0]+=.4*(error-g[0]); g[1]+=.1*(error-g[1]);
+  }
+  public double Progress(int slot,int context) {
+    double[] g;
+    return grasp.TryGetValue(slot*16+context,out g) ? Math.Max(0,Math.Min(.3,g[1]-g[0])) : 0;
+  }
   private double[] resting;
   private Return pendingReturn;
   private double returnStart;
@@ -499,6 +518,7 @@ public sealed partial class SlimeMind {
   void StartReturn(bool meal) {
     CensorReturn();
     resting=(double[])X.Clone();
+    painStart=Pain; sharpStart=PainSharp; dullStart=PainDull;
     mealReturn=meal;
     returnStart=T;
   }
@@ -529,6 +549,11 @@ public sealed partial class SlimeMind {
       result.Relief+=Math.Max(0,expected-actual);
       result.Effort+=Math.Max(0,actual-expected);
     }
+    // A dor entra na conta. Aliviar rende no máximo metade do que doía: machucar-se nunca compensa.
+    double s=Math.Max(0,result.Seconds-1), natural=Math.Max(sharpStart*Math.Exp(-s/8),dullStart*Math.Exp(-s/PainTau)), felt=Math.Max(Pain,natural-.5*painStart);
+    double wanted=1.3*natural*natural, got=1.3*felt*felt;
+    result.Expected+=wanted; result.Observed+=got;
+    result.Relief+=Math.Max(0,wanted-got); result.Effort+=Math.Max(0,got-wanted);
     pendingReturn=result;
     return result;
   }
@@ -583,7 +608,7 @@ public sealed partial class SlimeMind {
     if (kind=="gentle") DriftTrait(2,-.1);
     cell = cell < 0 ? 0 : (cell > 15 ? 15 : cell);
     if (kind == "pet") {
-      LastPet = T; Pets++; RewardFor(id,1); Resp += 0.5 * (1 - Resp); X[AFF] = Math.Max(0, X[AFF] - 0.2); X[FEA] *= 0.6; Mark(cell, 0.15);
+      LastPet = T; Pets++; RewardFor(id,.25+.75*X[AFF]); Resp += 0.5 * (1 - Resp); X[AFF] = Math.Max(0, X[AFF] - 0.2); X[FEA] *= 0.6; Mark(cell, 0.15);   // o carinho vale mais quando faz falta
       Outcome(OPET);
     } else if (kind == "gentle") { RewardFor(id,0.6); Mark(cell, 0.1); }
     else if (kind == "fruit") {
@@ -593,7 +618,7 @@ public sealed partial class SlimeMind {
     else if (kind == "throw") {
       Throws++; RewardFor(id,-0.15); Mark(cell, -0.3);   // a culpa é pouca do ato: foi a mão
       // maus-tratos seguidos pesam mais
-      Scare(0.35 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 1;
+      Scare(0.15 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 1;   // a batida, se houver, assusta à parte
       Outcome(OTHROW); Antecedent(ATHROW);
     }
     else if (kind == "flinch") { RewardFor(id,-0.075); Scare(0.10 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 0.5; }
@@ -735,6 +760,10 @@ public sealed partial class SlimeMind {
         e.Changes=sign==0 ? 0 : Math.Sign(e.Changes)==sign ? 2*sign : sign;
         if (UseChange && Math.Abs(e.Changes)>=2) rate=.35;
       }
+      if (e.Measured>=4) {
+        Understand(slot,context,Math.Abs(LastReturn.Net-e.Net));
+        X[CUR]=Math.Max(0,X[CUR]-.5*Progress(slot,context));
+      }
       e.Measured++;
       e.Net+=(LastReturn.Net-e.Net)*Math.Max(rate,1.0/Math.Min(12,e.Measured));
     }
@@ -818,7 +847,10 @@ public sealed partial class SlimeMind {
         u-=.45*history.Interrupted/(history.Completed+history.Interrupted+4.0);
       u += 0.60 * (values[i] - mean) * (0.5 + 0.5 * X[AFF]);
       u += 0.50 * Mood * (a.M[0] * MoodAxis[0] + a.M[1] * MoodAxis[1] + a.M[2] * MoodAxis[2]);
-      u -= (0.30 * X[FAT] + 0.25 * X[HUN] + 0.40 * X[FEA] + (Uneasy ? .16 : 0)) * a.Cost;
+      u -= (0.30 * X[FAT] + 0.25 * X[HUN] + 0.40 * X[FEA] + 0.50 * Pain + (Uneasy ? .16 : 0)) * a.Cost;
+      double averse;
+      if (Aversion!=null && Aversion.TryGetValue(a.Name,out averse)) u-=Math.Min(.35,.6*averse);
+      u+=Math.Min(.12,Progress(i,EffectContext));
       u -= (0.22-.002*(Character[2]-50)) * Math.Exp(-(T - Last[i]) / a.Tau);
       if (a.Name=="hop" || a.Name=="dance") u+=.002*(Character[0]-50);
       if (a.Name == "hop") u += 0.10 * L[Target];
@@ -893,6 +925,13 @@ public sealed partial class SlimeMind {
       }
       Why = choice == ix[0] ? "o instinto estimou o que costuma dar certo" : "experimentei outra opção permitida";
       return Begin(choice);
+    }
+    // calmo e sem dor, de vez em quando experimenta justo o que mais evita: é como se desaprende
+    if (Aversion!=null && Aversion.Count>0 && Pain<.05 && X[FEA]<.2 && rg.NextDouble()<.05) {
+      int worst=-1; double most=.1, value;
+      for (int i=0;i<Choices.Length;i++)
+        if (Choices[i]!=null && v[i]>-50 && Aversion.TryGetValue(Choices[i].Name,out value) && value>most) { most=value; worst=i; }
+      if (worst>=0) { Why="quis ver se aquilo ainda machuca"; return Begin(worst); }
     }
     double temp = 0.08 * Two(Genome.U(14)), z = 0; double[] pr = new double[3];
     for (int k = 0; k < 3; k++) { pr[k] = v[ix[k]] < -50 ? 0 : Math.Exp((v[ix[k]] - v[ix[0]]) / temp); z += pr[k]; }
@@ -1402,6 +1441,7 @@ public sealed partial class SlimeMind {
         if (firm) n++;
       }
       for (int a = 0; a < NA; a++) for (int y = 0; y < NY; y++) if (y != OTHROW && Firm(a, y)) n++;   // aprender que vem arremesso não faz crescer
+      n += Overcome;
       int slots = 0; for (int s = 0; s < SLOTS; s++) if (Seen[s] >= 3 && Here[s] >= 0.6) slots++;
       if (slots >= 4) n++;
       if (Math.Abs(Talk - 0.5) > 0.25) n++;
@@ -1607,6 +1647,7 @@ public sealed partial class SlimeMind {
     busyTime=0;
     Array.Clear(Assoc, 0, Assoc.Length); Array.Clear(AssocN, 0, NA);
     for (int a = 0; a < NA; a++) { Open[a] = -1; Hits[a] = 0; }
+    grasp.Clear();
     EndSpeech();
     Array.Clear(contactHistory,0,contactHistory.Length);
     deliveredIds.Clear();

@@ -38,3 +38,42 @@ try {
     $slimePain=[SlimePain]::new(); $q.drag=$true; Note-SlimeImpact 'parede' 60
     Check 'na mão, com teto' (([IO.File]::ReadAllLines($slimePainFile)[-1]) -match "`t0[.,]30`t")
 } finally { [IO.File]::Delete($slimePainFile) }
+
+# ---- aprender e desaprender
+$p=[SlimePain]::new(); $p.Did('dance',0); [void]$p.Hit('chao',40,1,1,3)
+$own=$p.Aversion['dance']
+Check 'o ato que machucou fica marcado' ($own -gt .1) ('{0:N2}' -f $own)
+$q2=[SlimePain]::new(); $q2.Did('dance',0); [void]$q2.Hit('parede',30,1,1,3,$true)
+Check 'pela mão, quase não culpa o ato' ($q2.Aversion['dance'] -lt .5*$own -and $q2.Places['mao'] -gt .1)
+foreach ($i in 1..3) { $p.Did('dance',100*$i); $p.Settle(100*$i+13) }
+Check 'fazer sem dor desaprende' ($p.Aversion['dance'] -lt .4*$own) ('{0:N2}' -f $p.Aversion['dance'])
+$p=[SlimePain]::new(); $p.Did('dance',1000000); [void]$p.Hit('chao',40,1,1,1000001); $p.Together=50
+$r=[SlimePain]::Load($p.Save())
+Check 'salvar e abrir preserva' ([math]::Abs($r.Aversion['dance']-$p.Aversion['dance']) -lt .001 -and $r.Places['chao'] -gt 0 -and $r.Together -eq 50)
+Check 'arquivo vazio ou estranho abre normal' ([SlimePain]::Load('lixo').Aversion.Count -eq 0)
+$p=[SlimePain]::new(); [void]$p.Hit('parede',30,1,1,0,$true)
+$f=$p.Near('mao',100); $g=$p.Near('mao',101); foreach ($t in 102..130) { [void]$p.Near('mao',$t) }
+Check 'perto de onde doeu dá receio, uma vez por minuto, e passa' ($f -gt 0 -and $g -eq 0 -and $p.Places['mao'] -lt .2)
+$p=[SlimePain]::new(); foreach ($i in 0..7) { [void]$p.Hit('parede',30,1,1,5*$i,$true) }
+Check 'maltratado sem parar, o corpo adormece' ($p.Hit('parede',30,1,1,50,$true) -eq 0)
+$slow=[SlimePain]::new(); $slow.Rest=60; [void]$slow.Hit('outro',30,1,.5,0); $jump=[SlimePain]::new(); $jump.Rest=150; [void]$jump.Hit('outro',30,1,.5,0)
+Check 'parado melhora mais depressa que pulando' ($slow.Felt(60) -lt $jump.Felt(60))
+
+# ---- o que a dor faz no resto: susto, lembrança e pico do ato
+$said=@(); function Add-SlimeEpisode($t,$f) { $script:said+="$t $f" }
+$mind=[pscustomobject]@{ felt=0.0 }; $mind | Add-Member ScriptMethod Hurt { param($p) $this.felt=$p }
+$slimePainFile=Join-Path ([IO.Path]::GetTempPath()) ('dor-'+[guid]::NewGuid().ToString('N')+'.txt')
+try {
+    $slimePain=[SlimePain]::new(); $q=@{ drag=$false; hurled=$true; x=10.0; ctx=''; painPeak=0.0 }; Note-SlimeImpact 'parede' 30
+    Check 'batida forte assusta e vira lembrança' ($mind.felt -gt .9 -and $q.painPeak -gt .9 -and $said[0] -match '^bati na parede e doeu 1?\d\d$') "$said"
+    $slimePain=[SlimePain]::new(); $mind.felt=0; $q.ctx='meet'; Note-SlimeImpact 'parede' 30
+    Check 'em reunião não ensina dor' ($mind.felt -eq 0 -and $slimePain.Places.Count -eq 0)
+} finally { [IO.File]::Delete($slimePainFile) }
+
+# ---- achados da revisão
+$p=[SlimePain]::new(); [void]$p.Hit('chao',30,1,1,3,$true,$true)
+Check 'derrubado pelo outro, o receio é do outro' ($p.Places['outro'] -gt 0 -and -not $p.Places.ContainsKey('mao'))
+$slimePain=[SlimePain]::new(); [void]$slimePain.Hit('parede',30,1,1,0,$true); $slimePainState=Join-Path ([IO.Path]::GetTempPath()) ('dor-'+[guid]::NewGuid().ToString('N')+'.txt')
+. ([scriptblock]::Create($ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Reset-SlimePain' },$true).Extent.Text))
+Reset-SlimePain
+Check 'esquecer apaga os receios' ($slimePain.Places.Count -eq 0 -and $slimePain.Aversion.Count -eq 0)

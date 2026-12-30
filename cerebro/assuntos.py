@@ -40,7 +40,7 @@ SENTIDOS = {'fome': (5, 'a fome diminuiu', 'fiquei com mais fome'), 'sono': (5, 
             'tedio': (5, 'fiquei menos entediado', 'fiquei mais entediado'),
             'curiosidade': (5, 'matei um pouco a curiosidade', 'fiquei mais curioso'),
             'cansaco': (5, 'descansei', 'fiquei mais cansado'), 'contato': (5, 'me senti menos só', 'me senti mais só'),
-            'receio': (5, 'fiquei mais tranquilo', 'fiquei com mais receio')}
+            'receio': (5, 'fiquei mais tranquilo', 'fiquei com mais receio'), 'dor': (10, 'doeu', 'doeu')}
 
 
 def _sensacao(e):

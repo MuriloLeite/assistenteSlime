@@ -27,26 +27,60 @@ function New-SlimeMind {
     $m.MoodDelta(($q.mood - 50) - 50*$m.Mood)
     $m
 }
-# ---- dor: por enquanto só mede e anota, para calibrar antes de ligar
+# ---- dor: o que bate dói, ensina e passa; dor.txt guarda os números para calibrar
 $slimePainFile=Join-Path $PSScriptRoot 'dor.txt'; $slimePain=$null
+$slimePainState=Join-Path $PSScriptRoot 'dor-estado.txt'; $slimePainSaved=0.0
 function Note-SlimeImpact([string]$origin, [double]$value) {
     if (-not $slimePain) { return }
     $now=[datetime]::Now.Ticks/1e7
     $ready=1.0; $cap=1.0
     if ($q.drag) { $ready=.5; $cap=.3 }   # ainda na mão
     elseif (-not $q.hurled -and $origin -in 'chao','parede','teto') { $ready=.4 }   # o movimento foi dele
+    $others=$q.drag -or $q.hurled -or $origin -in 'cutucao','sacudida','outro'
     $e=[SlimePain]::Force($origin,$value)
-    $p=$slimePain.Hit($origin,$value,$ready,$cap,$now)
+    # em reunião, vídeo ou fora da tela não é hora de aprender dor
+    $p=0.0
+    if ($q.ctx -notin 'meet','video' -and -not ($cv -and $cv.Visibility -eq 'Collapsed')) { $p=$slimePain.Hit($origin,$value,$ready,$cap,$now,[bool]$others,([string]$q.hurled -eq 'outro')) }
     try {
-        [IO.File]::AppendAllText($slimePainFile, ('{0:dd/MM HH:mm:ss}`t{1}`t{2:0.0}`t{3:0.00}`t{4:0.00}`t{5:0.00}{6}' -f [datetime]::Now,$origin,$value,$e,$p,$slimePain.Felt($now),"`r`n").Replace('`t',"`t"))
+        [IO.File]::AppendAllText($slimePainFile, (("{0:dd/MM HH:mm:ss}`t{1}`t{2:0.0}`t{3:0.00}`t{4:0.00}`t{5:0.00}`r`n") -f [datetime]::Now,$origin,$value,$e,$p,$slimePain.Felt($now)))
         if ([IO.FileInfo]::new($slimePainFile).Length -gt 200000) { [IO.File]::WriteAllLines($slimePainFile, @([IO.File]::ReadAllLines($slimePainFile) | Select-Object -Last 1000)) }
     } catch {}
+    if ($p -le 0) { return }
+    if ($mind) { $mind.Hurt($p) }
+    $q.painPeak=[math]::Max([double]$q.painPeak,$p)
+    if ($maxX -gt $minX) { $slimePain.Mark('regiao:'+(Get-SlimeRegion),$p) }
+    if ($p -ge .3 -and (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue)) {
+        $text=@{ chao='caí no chão e doeu'; parede='bati na parede e doeu'; teto='bati no teto e doeu'; sacudida='me sacudiram e doeu'; cutucao='me cutucaram e doeu'; outro='a trombada com o outro doeu' }[$origin]
+        Add-SlimeEpisode $text ([int](100*$p))
+    }
+}
+function Get-SlimeRegion { @('esquerda','meio','direita')[[int][math]::Max(0,[math]::Min(2,[math]::Floor(3*($q.x-$minX)/($maxX-$minX))))] }
+
+# Uma vez por segundo: a dor passa, o que deu certo desaprende e perto de onde doeu volta o receio.
+function Update-SlimePain {
+    if (-not $slimePain -or -not $mind) { return }
+    $now=[datetime]::Now.Ticks/1e7
+    $slimePain.Rest=$(if ($q.st -in 'idle','sleep','nest') { 60 } elseif ($q.st -in 'hop','boing','dance') { 150 } else { 90 })
+    $slimePain.Settle($now)
+    $q.pain=$slimePain.Felt($now)
+    $mind.Pain=$q.pain; $mind.PainSharp=$slimePain.Sharp; $mind.PainDull=$slimePain.Dull; $mind.PainTau=$slimePain.Rest; $mind.Aversion=$slimePain.Aversion; $mind.Overcome=$slimePain.Overcome
+    if ($cv.Visibility -ne 'Collapsed') {
+        $fear=0.0
+        if ([math]::Abs($q.pmx-$q.x) -lt 120) { $fear+=$slimePain.Near('mao',$now) }
+        if ((Get-Command Get-SlimeOtherBody -ErrorAction SilentlyContinue) -and (Get-SlimeOtherBody)) { $fear+=$slimePain.Near('outro',$now) }
+        if ($maxX -gt $minX) { $fear+=$slimePain.Near('regiao:'+(Get-SlimeRegion),$now) }
+        if ($fear) { $mind.Echo($fear) }
+    }
+    if (($now - $script:slimePainSaved) -ge 60) { $script:slimePainSaved=$now; try { Write-SlimeFile $slimePainState $slimePain.Save() } catch { Log-Err 'dor' $_ } }
 }
 
+function Reset-SlimePain {
+    if ($slimePain) { [IO.File]::Delete($slimePainState); $script:slimePain=[SlimePain]::new() }
+}
 function Initialize-SlimeMind {
     try {   # sem a dor, a mente carrega do mesmo jeito
         if (-not ('SlimePain' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'slime-pain.cs') }
-        $script:slimePain=[SlimePain]::new()
+        $script:slimePain=[SlimePain]::Load($(if ([IO.File]::Exists($slimePainState)) { [IO.File]::ReadAllText($slimePainState) }))
     } catch { $script:slimePain=$null }
     try {
         if (-not ('SlimeMind' -as [type])) {
@@ -81,6 +115,7 @@ function Initialize-SlimeMind {
 function Save-SlimeMind {
     if (-not $mind) { return }
     if ($night) { $night.SaveFamily() }
+    if ($slimePain) { Write-SlimeFile $slimePainState $slimePain.Save() }
     Write-SlimeFile $mindFile $mind.Save()
     Copy-SlimeDaily $mindFile $copyFolder
     Save-SlimeInstinct
@@ -146,6 +181,7 @@ function Confirm-SlimeSpeech([string]$id, [string]$mode, [int]$joke) {
 }
 
 function Send-SlimeState([string]$old, [string]$new) {
+    if ($slimePain -and $mind -and $old -ne 'drag' -and ($mind.Choices | Where-Object { $_ -and $_.Name -eq $new })) { $slimePain.Did($new,[datetime]::Now.Ticks/1e7) }
     if ($mind -and $mind.ObservingEffect -and $old -eq $mindAct) {
         if ($old -eq 'inflate' -and $new -eq 'float') { $script:mindAct='float' }
         else {
@@ -305,6 +341,7 @@ function Update-SlimeMind {
     $dt = $now - $mindAt; $script:mindAt = $now
     $gap = $dt -gt 120   # computador suspenso
     Sync-SlimeMood
+    Update-SlimePain
     $today = [DateTime]::Now
     $mind.CharacterDay($today)
     # relógio próprio: escondido os quadros param e "digitando" ficaria congelado
@@ -571,7 +608,7 @@ function Invoke-SlimeMindCommand([string]$text) {
     if ($t -match '^(placar\s+instinto|instinto)$') { Open-SlimeText 'Placar do instinto' (Get-SlimeInstinctText); return $true }
     if ($t -match '^(o\s+que\s+(voc[eê]\s+)?)?aprendeu\s*\??$') { Open-SlimeText 'O que aprendi' (Get-SlimeLearnedText); return $true }
     if ($t -match '^esquecer( sim)?$') {
-        if ($Matches[1]) { Reset-SlimeRoutine; Reset-SlimeSleepMemory; $mind.Unlearn(); Reset-SlimeInstinct; Save-SlimeMind; Say 'Esqueci o que tinha aprendido.' 240 }
+        if ($Matches[1]) { Reset-SlimeRoutine; Reset-SlimeSleepMemory; $mind.Unlearn(); Reset-SlimePain; Reset-SlimeInstinct; Save-SlimeMind; Say 'Esqueci o que tinha aprendido.' 240 }
         else { Say 'Apaga tudo o que aprendi a fazer. Confirme com: esquecer sim' 400 1 }
         return $true
     }
@@ -579,9 +616,14 @@ function Invoke-SlimeMindCommand([string]$text) {
     if ($t -match '^di[aá]rio$') { Open-SlimeText 'Diário do Slime' (Get-SlimeDiaryText); return $true }
     if ($t -match '^mente$') { Open-SlimeText 'Mente do Slime' (Get-SlimeMindText); return $true }
     if ($t -match '^mem[oó]rias\s+limpar\s+agora$') {
-        [IO.File]::Delete($mindFile); [IO.File]::Delete($diaryFile)
-        if ([IO.Directory]::Exists($copyFolder)) { [IO.Directory]::GetFiles($copyFolder,'*.txt') | ForEach-Object { [IO.File]::Delete($_) } }
-        if ([IO.Directory]::Exists($momentFolder)) { [IO.Directory]::Delete($momentFolder, $true) }
+        # um arquivo preso não impede de apagar os outros
+        $left=@($mindFile,$diaryFile,$slimePainFile,(Join-Path $PSScriptRoot 'ouvi.txt'))
+        $left+=@([IO.Directory]::GetFiles($PSScriptRoot,'vida.corrompida-*.txt'))
+        if ([IO.Directory]::Exists($copyFolder)) { $left+=@([IO.Directory]::GetFiles($copyFolder,'*.txt')) }
+        $stuck=0
+        foreach ($file in $left) { try { [IO.File]::Delete($file) } catch { $stuck++ } }
+        try { if ([IO.Directory]::Exists($momentFolder)) { [IO.Directory]::Delete($momentFolder, $true) }; Reset-SlimePain } catch { $stuck++ }
+        if ($context) { $context.memory=@() }
         Reset-SlimeRoutine
         Reset-SlimeSleepMemory
         if (Get-Command Clear-SlimeNotebook -ErrorAction SilentlyContinue) { Clear-SlimeNotebook }
@@ -595,6 +637,7 @@ function Invoke-SlimeMindCommand([string]$text) {
         $script:movementSteps = @{}
         if ($brain) { $brain.movementId = $null }
         Reset-SlimeInstinct
+        if ($stuck) { Say 'Um arquivo estava ocupado e não foi apagado. Repita: memorias limpar sim' 400 1 }
     }
     $false
 }

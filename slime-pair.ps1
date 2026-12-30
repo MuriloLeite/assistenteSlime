@@ -71,8 +71,8 @@ function Read-SlimeSlot([int]$slot, [int]$count) {
     for ($i=0; $i -lt $count; $i++) { $view.ReadDouble([long]($at+8+8*$i)) }
 }
 function Read-SlimeBody([int]$slot) {
-    $v=@(Read-SlimeSlot $slot 9)
-    if ($v.Count) { @{ monitor=$v[1]; x=$v[2]; h=$v[3]; vx=$v[4]; vh=$v[5]; r=$v[6]; held=$v[7]; gesture=$v[8]; asleep=$v[9] } }
+    $v=@(Read-SlimeSlot $slot 10)
+    if ($v.Count) { @{ monitor=$v[1]; x=$v[2]; h=$v[3]; vx=$v[4]; vh=$v[5]; r=$v[6]; held=$v[7]; gesture=$v[8]; asleep=$v[9]; hurt=$v[10] } }
 }
 
 # Choque de dois corpos redondos de mesmo peso; quem está na mão pesa como parede. $null: não encostam.
@@ -105,12 +105,14 @@ function Add-SlimeBumpMemory([double]$share, [double]$force) {
 # O efeito no meu corpo: batida forte me joga; encostão só me afasta.
 function Step-SlimeHit($mine, [double]$force) {
     if ($q.drag -or $q.st -in 'blend','toy','wall','peel','ceil','portal','passar','entrar','morph') { return }
-    if ($force -lt 3) { $q.x=[FX]::Clamp($q.x+$mine.dx*.3, $minX, $maxX); if ($force -gt .5) { $q.wob=.5 }; return }
+    if ($force -lt 3) {
+        # encostar de leve faz a dor passar mais depressa e conta como companhia
+        if ($slimePain -and [datetime]::Now -ge $slimeOtherSeen.touch) { $slimeOtherSeen.touch=[datetime]::Now.AddSeconds(10); $slimePain.Touch([datetime]::Now.Ticks/1e7); if ($mind) { $mind.Company() } } $q.x=[FX]::Clamp($q.x+$mine.dx*.3, $minX, $maxX); if ($force -gt .5) { $q.wob=.5 }; return }
     $q.vx=[FX]::Clamp($mine.vx, -18, 18); $q.vh=[FX]::Clamp($mine.vh, -14, 14)
     if ($q.h -lt 2) { $q.vh=[math]::Max($q.vh, 2 + $force*.3) }   # no chão, sai do chão
     $q.x=[FX]::Clamp($q.x+$mine.dx, $minX, $maxX)
     if ($context) { $context.doing=$null }
-    $q.hurled=$true
+    $q.hurled='outro'
     if (Get-Command Note-SlimeImpact -ErrorAction SilentlyContinue) { Note-SlimeImpact 'outro' $force }
     Set-State 'fall'
     $q.wob=[math]::Min(1.25, .5+$force/16); if ($force -ge 8) { $q.shake=8 }
@@ -123,7 +125,7 @@ function Update-SlimeBump {
     $vx=$q.x-$last.x; $vh=$q.h-$last.h; $last.x=$q.x; $last.h=$q.h
     if ([math]::Abs($vx) -gt 60 -or [math]::Abs($vh) -gt 60) { $vx=0; $vh=0 }   # pulou de tela, não voou
     $monitor=[double]("$($q.monitorName)" -replace '\D','' -replace '^$','0')
-    Write-SlimeBody $me @($monitor, $q.x, $q.h, $vx, $vh, (12*$S), [int][bool]$q.drag, [array]::IndexOf($slimeGestureStates,[string]$q.st), [int][bool]$q.dormindo)
+    Write-SlimeBody $me @($monitor, $q.x, $q.h, $vx, $vh, (12*$S), [int][bool]$q.drag, [array]::IndexOf($slimeGestureStates,[string]$q.st), [int][bool]$q.dormindo, [double]$q.pain)
     if ($me -eq 2) {
         $p=@(Read-SlimeSlot 3 5)
         if ($p.Count -and $p[0] -ne $last.push) {
@@ -151,7 +153,7 @@ $slimeGestureStates='wave','boing','look','dance','stretch','inflate','espiar','
 $slimeGestureSeen=@('acenar','pular','olhar em volta','balançar o corpo','esticar o corpo','inflar','esticar para um lado','encostar o rosto no chão','sacudir o corpo','escorrer no chão','achatar o corpo','vibrar','parar com o núcleo aceso','fixar os olhos','tocar o vidro','virar o corpo','encostar a boca no chão','fechar os olhos e amolecer','respirar devagar')
 $slimeEarFile=Join-Path $PSScriptRoot 'ouvi.txt'
 $slimeMouthFile=Join-Path $PSScriptRoot $(if ($env:MASCOTE_PERFIL) { '..\..\ouvi.txt' } else { 'perfis\2\ouvi.txt' })
-$slimeOtherSeen=@{ ticks=[datetime]::Now.Ticks; gestures=@{} }
+$slimeOtherSeen=@{ ticks=[datetime]::Now.Ticks; gestures=@{}; hurt=[datetime]::MinValue; touch=[datetime]::MinValue }
 
 function Get-SlimeOtherBody {
     $o=Read-SlimeBody $(if ($env:MASCOTE_PERFIL) { 1 } else { 2 })
@@ -179,6 +181,13 @@ function Watch-SlimeOther([datetime]$now) {
             $context.signalSent=$null
         }
     }
+    if ($slimePain) { $slimePain.Together+=1 }   # convivência: chamado uma vez por segundo
+    # ver o outro encolhido mexe um pouco, mais quanto mais conviveram; nunca vira dor própria
+    if ($o.hurt -gt .25 -and -not $q.dormindo -and $now -ge $slimeOtherSeen.hurt) {
+        $slimeOtherSeen.hurt=$now.AddMinutes(1)
+        Add-SlimeEpisode 'vi o outro se encolher'
+        if ($mind -and $slimePain) { $mind.Echo(.10*[math]::Min(1,$slimePain.Together/72000)*$o.hurt) }
+    }
     if ($o.gesture -lt 0 -or $o.asleep) { return }
     # o mesmo gesto só volta a chamar atenção depois de um tempo
     $seen=$slimeGestureSeen[[int]$o.gesture]
@@ -201,13 +210,31 @@ function Get-SlimeSharedSettings([string]$file) {
     $s
 }
 
+# O segundo guarda até onde leu: o que você mandou apagar com ele fechado chega quando abre.
+$slimeSeenFile=Join-Path $PSScriptRoot 'comandos-lidos.txt'
+function Start-SlimeCommands {
+    $script:chatStart=[datetime]::Now.Ticks; $script:chatSeen=$chatStart; $script:chatSaved=0
+    try { $script:chatSeen=[long][IO.File]::ReadAllText($slimeSeenFile) } catch {}
+}
+function Sync-SlimeCommands {
+    # espera o cérebro ligar (até 30 s) para o apagamento chegar também à memória dele
+    if (-not ($brain -and $brain.channel) -and [datetime]::Now.Ticks - $chatStart -lt 300000000) { return }
+    foreach ($line in @(Get-SlimeSharedNew $chatSeen)) {
+        $script:chatSeen=$line.ticks
+        # esconder ou aparecer antigo já não vale
+        if ($line.ticks -lt $chatStart -and $line.text -match '^(esconder|ocultar|some|aparecer|mostrar|volta)$') { continue }
+        Invoke-SlimeCommand $line.text
+    }
+    if ($chatSaved -ne $chatSeen) { try { [IO.File]::WriteAllText($slimeSeenFile,"$chatSeen"); $script:chatSaved=$chatSeen } catch {} }
+}
+
 # No segundo, a cada 2 s: fecha junto com o primeiro e segue os ajustes dele.
 function Initialize-SlimeCompanion {
     $script:pairState=Join-Path $PSScriptRoot '..\..\estado.txt'
     $script:pairTimer=[Windows.Threading.DispatcherTimer]::new()
     $pairTimer.Interval=[TimeSpan]::FromSeconds(2)
     $pairTimer.Add_Tick({ Sync-SlimeCompanion })
-    $script:chatSeen=[datetime]::Now.Ticks
+    Start-SlimeCommands
     Sync-SlimeCompanion
     $pairTimer.Start()
 }
@@ -220,6 +247,6 @@ function Sync-SlimeCompanion {
         if ($k -eq 'dormindo') { Set-SlimeBrainSleep $s[$k] }
         if ($k -in 'privacidade','internet','claude' -and $brain -and $brain.channel) { Send-Brain @{ tipo='ajuste'; chave=$k; valor=$s[$k] } }
     }
-    foreach ($line in @(Get-SlimeSharedNew $chatSeen)) { $script:chatSeen=$line.ticks; Invoke-SlimeCommand $line.text }
+    Sync-SlimeCommands
     Update-Silence
 }

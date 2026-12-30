@@ -76,6 +76,7 @@ class Fatos:
             if not linha:
                 return
             con.execute('update fatos set ate=? where id=?', (self.hoje().isoformat(), id))
+            self.banco.apagar_conversado(con)
             novo = self.anotar(texto, linha[0], 'disse')
             self.banco.atualizar_referencias(con, id, novo if seguro(texto) else None)
             return novo

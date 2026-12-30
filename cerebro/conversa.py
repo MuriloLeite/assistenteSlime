@@ -1,5 +1,6 @@
 """Uma conversa: o histórico só cresce, a memória nova entra como mensagem nova e tudo tem limite."""
 import datetime
+import glob
 import json
 import os
 import re
@@ -50,15 +51,30 @@ class Conversa:
             guardado = json.loads(linha[2])
             self.linha, self.fim = linha[0], datetime.datetime.fromisoformat(linha[1])
             self.mensagens, self.privacidade = guardado['mensagens'], guardado['privacidade']
+        marca = self.banco.executar("select valor from estado where chave='conversa:nao_guardar'").fetchone()
+        if marca:
+            quando = datetime.datetime.fromisoformat(marca[0])
+            if self.agora() - quando <= PARADA:
+                self.nao_guardar, self.fim = True, quando
 
     def _guardar(self):
         self.fim = self.agora()
+        if self.nao_guardar:
+            return self._marcar()
         dados = json.dumps({'privacidade': self.privacidade, 'mensagens': self.mensagens}, ensure_ascii=False)
         if self.linha:
             self.banco.executar('update conversas set fim=?,mensagens=? where id=?', (self.fim.isoformat(), dados, self.linha))
         else:
             self.linha = self.banco.executar('insert into conversas(inicio,fim,mensagens) values(?,?,?)',
                                              (self.fim.isoformat(), self.fim.isoformat(), dados)).lastrowid
+
+    # só a hora, para o pedido sobreviver a um reinício enquanto a conversa durar
+    def _marcar(self):
+        self.fim = self.agora()
+        self.banco.executar("insert or replace into estado values('conversa:nao_guardar',?)", (self.fim.isoformat(),))
+
+    def _vencida(self):
+        return self.fim is not None and self.agora() - self.fim > PARADA
 
     def _falar(self, texto, porque='você perguntou', quer='responder', **campos):
         self._ids += 1
@@ -72,13 +88,19 @@ class Conversa:
             self.enviar('pensando', id=id, ligado=False)
             return self._falar('Corrigido.')
         trocas = sum(1 for m in self.mensagens if m['role'] == 'user' and m['content'][-1]['type'] == 'text')
-        if ((self.fim and self.agora() - self.fim > PARADA) or trocas >= TROCAS
-                or self.privacidade != self.portao.chaves['privacidade']):
+        if self._vencida():
             self._nova()
+        elif trocas >= TROCAS or self.privacidade != self.portao.chaves['privacidade']:
+            manter = self.nao_guardar          # continua sendo a mesma conversa para você
+            self._nova()
+            self.nao_guardar = manter
         self.enviar('pensando', id=id, ligado=True)
         try:
             if contexto is not None:
                 resposta = self.local.responder(texto, contexto, modo)
+                self.fim = self.agora()
+                if self.nao_guardar:
+                    self._marcar()
                 if not self.portao.chaves['dormindo'] and valido():
                     self._falar(resposta, self.local.fonte or 'você me perguntou localmente', pedido=id)
                 if not valido():
@@ -147,7 +169,10 @@ class Conversa:
             return self._falar('; '.join(f'{f.texto} ({f.origem}, {f.certeza:.0%})' for f in fatos) or 'Nada ainda.')
         if que == 'nao_guarda':
             self.local.limpar()
+            if self._vencida() or self.privacidade != self.portao.chaves['privacidade']:
+                self._nova()
             self.nao_guardar = True
+            self._marcar()
             return self._falar('Certo. Nada desta conversa vira memória.')
         if que == 'limpar':
             for tabela in ('fatos', 'opinioes', 'projetos', 'experimentos', 'habilidades', 'acoes', 'concessoes',
@@ -158,7 +183,7 @@ class Conversa:
             self.banco.executar('update envios set corpo=null')   # o custo fica, o texto não
             self.banco.executar("insert into fatos_busca(fatos_busca) values('optimize')")
             self.banco.executar('vacuum')
-            for copia in self.banco._listar_copias():
+            for copia in self.banco._listar_copias() + glob.glob(os.path.join(self.banco.pasta, 'vida.corrompida-*.db')):
                 os.remove(copia)
             self._nova()
             return self._falar('Apagado. Não sei mais nada sobre você.')
@@ -184,4 +209,4 @@ class Conversa:
             self._nova()   # a memória apagada não pode continuar no histórico
             return self._falar('Esquecido.')
         self.apagando = self.ultimo_fato
-        return self._falar(f'Vou apagar «{texto}». Também apago o texto guardado das conversas e de `o que saiu`. Repita `esquece isso` para confirmar.')
+        return self._falar(f'Vou apagar «{texto}». Também apago o texto guardado das conversas, o que lembro delas e o de `o que saiu`. Repita `esquece isso` para confirmar.')

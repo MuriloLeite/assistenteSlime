@@ -16,7 +16,7 @@ GESTOS = {'olhar': 'virar os olhos para os lados', 'pular': 'saltar no lugar', '
           'respirar': 'encher e esvaziar o corpo devagar', 'esperar': 'ficar parado um instante',
           'sinal_um': 'piscar o núcleo uma vez', 'sinal_dois': 'piscar o núcleo duas vezes',
           'sinal_longo': 'acender o núcleo por um tempo', 'sinal_rapido': 'piscar o núcleo depressa'}
-LUGARES = {'ir_esquerda': 'ir para a esquerda', 'ir_centro': 'ir para o meio', 'ir_direita': 'ir para a direita',
+LUGARES = {'ir_ao_outro': 'ir até o outro corpo', 'ir_esquerda': 'ir para a esquerda', 'ir_centro': 'ir para o meio', 'ir_direita': 'ir para a direita',
            'ir_outra_tela': 'ir para a outra tela', 'usar_brinquedo': 'entrar no objeto aberto',
            'ir_para_casa': 'ir até a porta do canto e atravessar'}
 CASA = {'casa:descansar': 'ficar parado junto à mesa', 'casa:computador': 'mexer na caixa que acende',
@@ -58,6 +58,8 @@ def acoes(estado):
         random.shuffle(casa)
         return casa
     ir = ['ir_' + lugar for lugar in ('esquerda', 'centro', 'direita') if lugar != estado.get('posicao')]
+    if estado.get('outro'):
+        ir.append('ir_ao_outro')
     if estado.get('outras_telas') is True:
         ir.append('ir_outra_tela')
     if estado.get('brinquedo_aberto'):

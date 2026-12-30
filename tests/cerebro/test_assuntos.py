@@ -36,6 +36,10 @@ class TesteAssuntos(unittest.TestCase):
         episodio(self.a, {'texto': 'bati na parede', 'forca': 60})
         self.assertIn(60, [f for _, _, f, _ in self.a._lembrancas()])
 
+    def test_sentir_dor_vira_doeu(self):
+        self.a.sentir({'acao': 'pular', 'dor': 60})
+        self.assertIn('doeu', self.a.efeitos()['pular'])
+
     def test_lembra_o_efeito_do_que_faz(self):
         self.a.sentir({'acao': 'ir_para_casa', 'fome': -40, 'sono': 0, 'humor': 10})
         self.a.sentir({'acao': 'ir_para_casa', 'fome': -20, 'sono': 0, 'humor': 0})

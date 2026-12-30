@@ -695,7 +695,6 @@ function Start-SlimeLanding([double]$speed, [switch]$jump) {
         Droplets $count $q.x ($gy0 - 4*$S) ($splashBrush.Clone()) ($intensity -eq 2) $false ([FX]::Clamp($tangent*.26, -4, 4))
         Ring $q.x ($gy0 - 2) $splashLight ((37 + 34*$intensity)*$S) .18
     }
-    if ($intensity -eq 2) { Mood (-6) }
 }
 
 function Get-SlimeLandingPose([int]$frame) {

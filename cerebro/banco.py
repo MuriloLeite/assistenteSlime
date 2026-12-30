@@ -157,6 +157,11 @@ class Banco:
             for velha in self._listar_copias()[:-COPIAS]:
                 os.remove(velha)
 
+    # o que foi conversado vira lembrança; o que ele viveu no corpo não é sobre você e fica
+    @staticmethod
+    def apagar_conversado(con):
+        con.execute("delete from estado where chave like 'vivi:%' and valor like '%A pessoa disse %'")
+
     def apagar_fato(self, id):
         with self._trava:
             for caminho in [self.caminho] + self._listar_copias():
@@ -168,6 +173,7 @@ class Banco:
                     con.execute('delete from fatos where id=?', (id,))
                     # o fato pode estar reescrito em qualquer conversa ou envio: sai o texto todo, o custo fica
                     con.execute('delete from conversas')
+                    self.apagar_conversado(con)
                     con.execute('update envios set corpo=null')
                     con.commit()
                     con.execute("insert into fatos_busca(fatos_busca) values('optimize')")

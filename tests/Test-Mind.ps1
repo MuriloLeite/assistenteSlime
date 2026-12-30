@@ -256,6 +256,35 @@ $i=0..($m.Choices.Count-1) | Where-Object { $m.Choices[$_] -and $m.Choices[$_].N
 $before=$m.Value($i); $m.Event('pet',4)
 Check 'o que o modelo sugeriu recebe o próprio crédito' ($m.LastAct -eq $i -and $m.Value($i) -gt $before) ('{0:N2}->{1:N2}' -f $before,$m.Value($i))
 
+# a dor no corpo, e o que dela muda as escolhas
+$m=[SlimeMind]::new(5); $mood=$m.Mood; $m.X[6]=0; $m.Hurt(.5)
+Check 'a dor assusta e derruba o humor' ($m.X[6] -gt .15 -and $m.Mood -lt $mood -and $m.Pain -eq .5)
+$often={ param($av) $n=0; foreach ($seed in 1..4) { $m=[SlimeMind]::new($seed); if ($av) { $m.Aversion=$av }
+    foreach ($i in 1..300) { if ($m.Decide() -eq 'dance') { $n++ }; $m.Step(20,10,$false,$false,0.2) } }; $n }
+$free=& $often $null
+$av=[Collections.Generic.Dictionary[string,double]]::new(); $av['dance']=.6
+$shy=& $often $av
+Check 'evita o que machucou, mas ainda tenta' ($shy -lt $free -and $shy -gt 0) "$free->$shy"
+$m=[SlimeMind]::new(5); $m.X[5]=.05; [void](& $chose $m); $a=$m.LastAct; $v=$m.Value($a); $m.Event('pet',4); $few=$m.Value($a)-$v
+$m=[SlimeMind]::new(5); [void](& $chose $m); $a=$m.LastAct; $m.X[5]=.9; $v=$m.Value($a); $m.Event('pet',4); $lack=$m.Value($a)-$v
+Check 'carinho vale mais quando faz falta' ($lack -gt 1.5*$few) ('{0:N2} e {1:N2}' -f $few,$lack)
+$m=[SlimeMind]::new(5); foreach ($x in .9,.8,.7,.5,.3,.2,.1,.05) { $m.Understand(3,0,$x) }
+$learning=$m.Progress(3,0)
+foreach ($i in 1..40) { $m.Understand(3,0,.05) }
+Check 'entender rende enquanto melhora, e depois para' ($learning -gt .05 -and $m.Progress(3,0) -lt .02) ('{0:N2} -> {1:N2}' -f $learning,$m.Progress(3,0))
+$m=[SlimeMind]::new(5); $m.Overcome=2
+Check 'superar um receio conta como crescer' ($m.Learned -eq 2)
+
+$m=[SlimeMind]::new(5); $m.X[5]=.9; $m.X[6]=.8; $m.Event('pet',4)
+Check 'carinho acalma e mata a falta de contato' ($m.X[5] -lt .75 -and $m.X[6] -lt .6) ('contato {0:N2}, receio {1:N2}' -f $m.X[5],$m.X[6])
+# a dor que passa sozinha não é mérito do que ele estava fazendo
+if (-not ('SlimePain' -as [type])) { Add-Type -Path (Join-Path $root 'slime-pain.cs') }
+$gain={ param($hurts) $p=[SlimePain]::new(); [void]$p.Hit('chao',40,1,.9,0); $m=[SlimeMind]::new(5); $m.Hurt(.9)
+    if (-not $hurts) { $m.Pain=0; $m.PainSharp=0; $m.PainDull=0 }
+    $m.BeginMeal(.3); $m.Step(5,10,$false,$false,0.2); if ($hurts) { $m.Pain=$p.Felt(5) }; $m.EndMeal(); $m.LastMeal.Expected-$m.LastMeal.Observed }
+$extra=(& $gain $true)-(& $gain $false)
+Check 'dor passando sozinha não vira alívio do ato' ([math]::Abs($extra) -lt .1) ('{0:N2}' -f $extra)
+
 # evolução: 6 semanas de 6 h por dia
 $life = @{}
 foreach ($care in 'pet','throw') {
@@ -437,7 +466,10 @@ try {
     [void](Invoke-SlimeMindCommand 'memorias limpar'); [void](Invoke-SlimeMindCommand 'memorias limpar sim')
     Check 'sem a confirmação, a vida fica' ((Test-Path "$work\vida.txt") -or (Test-Path "$work\diario.txt"))
     $q.world=@{ quarto='x'; homeTaste='janela=3' }
+    $left='vida.corrompida-1.txt','dor.txt','ouvi.txt'; $left | ForEach-Object { [IO.File]::WriteAllText("$work\$_",'resto') }
+    $context=@{ memory=@(@{ text='segredo' }) }
     Check 'memorias limpar agora apaga a vida' (-not (Invoke-SlimeMindCommand 'memorias limpar agora') -and -not (Test-Path "$work\vida.txt") -and -not (Test-Path "$work\diario.txt"))
+    Check 'não sobram cópias, registros nem lembranças na memória' (-not @($left | Where-Object { Test-Path "$work\$_" }) -and -not $context.memory)
     Check 'e a vida nova não herda caderno nem gosto' (-not $q.world.quarto -and -not $q.world.homeTaste)
     [IO.File]::WriteAllText("$work\vida.txt", 'quebrado')
     Initialize-SlimeMind

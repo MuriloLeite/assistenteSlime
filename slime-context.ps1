@@ -109,7 +109,7 @@ $slimeSteps = @{ pular='boing'; acenar='wave'; olhar='look'; dancar='dance'; esp
 $slimeDid = @{ pular='pulou'; acenar='acenou'; olhar='olhou em volta'; dancar='dançou'; espreguicar='se espreguiçou'; inflar='inflou e flutuou'
     espiar='espiou'; farejar='farejou o chão'; sacudir='se sacudiu'; derreter='escorreu no chão'; sol='achatou o corpo'; tremer='vibrou o corpo'
     pensar='ficou pensando'; ver='ficou olhando'; tocar='cutucou a tela'; ouvir='ficou escutando'; provar='provou o chão'; cochilar='fechou os olhos e amoleceu'; respirar='respirou fundo'
-    ir_para_casa='atravessou a porta do canto'; esperar='ficou parado'; ir_esquerda='foi para a esquerda'; ir_centro='foi para o centro'; ir_direita='foi para a direita'
+    ir_para_casa='atravessou a porta do canto'; esperar='ficou parado'; ir_ao_outro='foi até o outro'; ir_esquerda='foi para a esquerda'; ir_centro='foi para o centro'; ir_direita='foi para a direita'
     ir_outra_tela='foi para a outra tela'; usar_brinquedo='entrou no objeto'
     sinal_um='piscou o núcleo uma vez'; sinal_dois='piscou o núcleo duas vezes'; sinal_longo='acendeu o núcleo por um tempo'; sinal_rapido='piscou o núcleo depressa' }
 
@@ -136,12 +136,13 @@ function Start-SlimeWalk([double]$to) {
 # Guarda como estava antes de agir; a diferença depois é o que a ação fez com ele.
 function Start-SlimeDoing([string]$act, [datetime]$now) {
     Complete-SlimeDoing $now
+    $q.painPeak=0.0
     $context.doing=@{ act=$act; at=$now; hunger=$q.hunger; sleepy=$q.sleepy; mood=$q.mood; x=$(if ($mind) { $mind.X.Clone() }) }
 }
 function Complete-SlimeDoing([datetime]$now) {
     $d=$context.doing; if (-not $d) { return }
     $context.doing=$null
-    $felt=@{ tipo='efeito'; acao=$d.act; fome=[int]($q.hunger-$d.hunger); sono=[int]($q.sleepy-$d.sleepy); humor=[int]($q.mood-$d.mood) }
+    $felt=@{ tipo='efeito'; acao=$d.act; fome=[int]($q.hunger-$d.hunger); sono=[int]($q.sleepy-$d.sleepy); humor=[int]($q.mood-$d.mood); dor=[int](100*[double]$q.painPeak) }
     if ($d.x -and $mind) { foreach ($s in @(@('cansaco',1),@('tedio',3),@('curiosidade',4),@('contato',5),@('receio',6))) { $felt[$s[0]]=[int](100*($mind.X[$s[1]]-$d.x[$s[1]])) } }
     if ($brain.channel) { Send-Brain $felt }
 }
@@ -156,6 +157,11 @@ function Invoke-SlimeStep([string]$step, [datetime]$now) {
         Set-State $slimeSteps[$step]
         if ($mind) { $mind.Practice($slimeSteps[$step]) }
         if ($step -eq 'acenar' -and $mind -and $q.st -eq 'wave') { Confirm-SlimeGesture ([guid]::NewGuid().ToString('N')) }
+    }
+    elseif ($step -eq 'ir_ao_outro') {
+        $o=Get-SlimeOtherBody
+        if (-not $o -or $perch.On) { return $true }
+        if (Start-SlimeWalk ($o.x + $(if ($o.x -lt $q.x) { 50 } else { -50 }))) { return $false }
     }
     elseif ($step -eq 'ir_outra_tela') {
         $side = Get-SlimeSides | Sort-Object { [math]::Abs($q.x - $(if ($_ -lt 0) { $minX } else { $maxX })) } | Select-Object -First 1
@@ -591,6 +597,7 @@ function Get-SlimeSelf {
     $act=$(if ($context.doing) { $context.doing.act } elseif ($context.plan.Count) { $context.plan[0] })
     if ($act -and $slimeDid[$act]) { $parts+="o que fiz por último: $($slimeDid[$act])" }
     if ($q.hunger -ge 50) { $parts+='com fome' }
+    if ($q.pain -gt .15) { $parts+='meu corpo dói' }
     if ($q.sleepy -ge 60) { $parts+='com sono' }
     if ($null -ne $minX -and $maxX -gt $minX) { $g=Get-SlimeGround (Get-SlimePlace $q.x $minX $maxX); if ($g) { $parts+=$g } }
     # o clima da máquina é sentido no corpo
@@ -625,12 +632,13 @@ function Set-SlimeLook([string]$id) {
 }
 foreach ($id in @($slimeHats.Keys)+@($slimeTrims.Keys)+@($slimeColors.Keys)) { $slimeDid[$id]='mudei minha aparência' }
 
-# O modelo sugere; o que ele aprendeu a evitar, quase nunca faz. Às vezes tenta, para poder desaprender.
+# O modelo sugere; o que ele aprendeu a evitar ou já o machucou, quase nunca faz. Às vezes tenta, para poder desaprender.
 function Select-SlimeSteps($passos) {
     foreach ($step in $passos) {
         if (-not $step) { continue }
         $name = $slimeSteps[[string]$step]; $liked = $true
         if ($mind -and $name) { for ($i=0; $i -lt $mind.Choices.Count; $i++) { if ($mind.Choices[$i] -and $mind.Choices[$i].Name -eq $name) { $v = $mind.Value($i); $liked = $v -gt -.25 -or $rnd.NextDouble() -lt [math]::Max(.1, 1 + $v); break } } }
+        $hurt=0.0; if ($liked -and $slimePain -and $name -and $slimePain.Aversion.TryGetValue($name,[ref]$hurt) -and $hurt -gt 0) { $liked=$rnd.NextDouble() -lt [math]::Max(.1,1-$hurt) }
         if ($liked) { [string]$step }
     }
 }

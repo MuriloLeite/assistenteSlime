@@ -74,6 +74,11 @@ try {
     Write-SlimeBody 2 @(1, 530.0, 0.0, -10.0, 0.0, 24.0, 0)
     Update-SlimeBump
     Check 'na batida ele sai voando para trás e avisa o outro' ($q.st -eq 'fall' -and $q.vx -lt 0 -and $q.vh -gt 0 -and @(Read-SlimeSlot 3 4)[1] -gt 0)
+    # de novo, agora comigo parado e o outro vindo
+    $script:heard=@(); $slimeBumpState.frame=0; $slimeBumpState.x=500.0; $slimeBumpState.h=0.0; $q.x=500.0; $q.h=0.0; $q.st='hop'
+    Write-SlimeBody 2 @(1, 530.0, 0.0, -10.0, 0.0, 24.0, 0)
+    Update-SlimeBump
+    Check 'a culpa é de quem se movia' ($heard[-1] -eq 'o outro bateu em mim')
 
     Check 'sabe se o primeiro está aberto' (Test-SlimeParentAlive $PID)
     $done=Start-Process cmd.exe '/c exit' -WindowStyle Hidden -PassThru; $done.WaitForExit()

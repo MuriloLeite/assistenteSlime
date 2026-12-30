@@ -86,9 +86,9 @@ function Add-SlimeMemory([string]$text, [string]$line='') {
     $context.memory = @(@($context.memory) + @{ at=[datetime]::Now; text=$text; line=$line } | Select-Object -Last 24)
 }
 # o que aconteceu com ele e vale guardar além de hoje
-function Add-SlimeEpisode([string]$text) {
+function Add-SlimeEpisode([string]$text, [int]$force=0) {
     Add-SlimeMemory $text
-    if ($brain -and $brain.channel) { Send-Brain @{ tipo='episodio'; texto=$text } }
+    if ($brain -and $brain.channel) { Send-Brain @{ tipo='episodio'; texto=$text; forca=$force } }
 }
 function Get-SlimeMemory($memory, [datetime]$now) {
     foreach ($item in $memory) { "há $([int]($now - $item.at).TotalMinutes) min: $($item.text)" }
@@ -625,12 +625,12 @@ function Set-SlimeLook([string]$id) {
 }
 foreach ($id in @($slimeHats.Keys)+@($slimeTrims.Keys)+@($slimeColors.Keys)) { $slimeDid[$id]='mudei minha aparência' }
 
-# O modelo sugere; o que ele aprendeu a evitar, não faz.
+# O modelo sugere; o que ele aprendeu a evitar, quase nunca faz. Às vezes tenta, para poder desaprender.
 function Select-SlimeSteps($passos) {
     foreach ($step in $passos) {
         if (-not $step) { continue }
         $name = $slimeSteps[[string]$step]; $liked = $true
-        if ($mind -and $name) { for ($i=0; $i -lt $mind.Choices.Count; $i++) { if ($mind.Choices[$i] -and $mind.Choices[$i].Name -eq $name) { $liked = $mind.Value($i) -gt -.25; break } } }
+        if ($mind -and $name) { for ($i=0; $i -lt $mind.Choices.Count; $i++) { if ($mind.Choices[$i] -and $mind.Choices[$i].Name -eq $name) { $v = $mind.Value($i); $liked = $v -gt -.25 -or $rnd.NextDouble() -lt [math]::Max(.1, 1 + $v); break } } }
         if ($liked) { [string]$step }
     }
 }

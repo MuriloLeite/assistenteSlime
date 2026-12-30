@@ -85,12 +85,21 @@ function Get-SlimeBump($a, $b) {
     $free=[int](-not $a.held) + [int](-not $b.held)
     $j=if ($free) { 1.75*$force/$free } else { 0 }
     $push=($reach-$d)/[math]::Max(1,$free)
-    $out=@{ force=$force; x=($a.x+$b.x)/2; h=($a.h+$b.h)/2 }
+    # quanto da aproximação foi de $a: a culpa é de quem se movia
+    $mine=[math]::Max(0.0, -([double]$a.vx*$nx + [double]$a.vh*$nh)); $theirs=[math]::Max(0.0, [double]$b.vx*$nx + [double]$b.vh*$nh)
+    $share=if ($mine+$theirs) { $mine/($mine+$theirs) } else { .5 }
+    $out=@{ force=$force; share=$share; x=($a.x+$b.x)/2; h=($a.h+$b.h)/2 }
     foreach ($side in @(@('a',$a,1),@('b',$b,-1))) {
         $body=$side[1]; $k=$side[2]*$(if ($body.held) { 0 } else { 1 })
         $out[$side[0]]=@{ vx=$body.vx+$k*$j*$nx; vh=$body.vh+$k*$j*$nh; dx=$k*$push*$nx }
     }
     $out
+}
+
+function Add-SlimeBumpMemory([double]$share, [double]$force) {
+    if ($force -lt 3 -or -not (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue)) { return }
+    $text=if ($share -gt .6) { 'bati no outro' } elseif ($share -lt .4) { 'o outro bateu em mim' } else { 'batemos um no outro' }
+    Add-SlimeEpisode $text ([int][math]::Min(100, $force*5))
 }
 
 # O efeito no meu corpo: batida forte me joga; encostão só me afasta.
@@ -100,6 +109,7 @@ function Step-SlimeHit($mine, [double]$force) {
     $q.vx=[FX]::Clamp($mine.vx, -18, 18); $q.vh=[FX]::Clamp($mine.vh, -14, 14)
     if ($q.h -lt 2) { $q.vh=[math]::Max($q.vh, 2 + $force*.3) }   # no chão, sai do chão
     $q.x=[FX]::Clamp($q.x+$mine.dx, $minX, $maxX)
+    if ($context) { $context.doing=$null }
     Set-State 'fall'
     $q.wob=[math]::Min(1.25, .5+$force/16); if ($force -ge 8) { $q.shake=8 }
 }
@@ -113,10 +123,10 @@ function Update-SlimeBump {
     $monitor=[double]("$($q.monitorName)" -replace '\D','' -replace '^$','0')
     Write-SlimeBody $me @($monitor, $q.x, $q.h, $vx, $vh, (12*$S), [int][bool]$q.drag, [array]::IndexOf($slimeGestureStates,[string]$q.st), [int][bool]$q.dormindo)
     if ($me -eq 2) {
-        $p=@(Read-SlimeSlot 3 4)
+        $p=@(Read-SlimeSlot 3 5)
         if ($p.Count -and $p[0] -ne $last.push) {
             $last.push=$p[0]; Step-SlimeHit @{ vx=$p[1]; vh=$p[2]; dx=$p[3] } $p[4]
-            if ($p[4] -ge 3 -and (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue)) { Add-SlimeEpisode 'o outro bateu em mim' }
+            Add-SlimeBumpMemory (1-$p[5]) $p[4]
         }
         return
     }
@@ -126,11 +136,11 @@ function Update-SlimeBump {
     $hit=Get-SlimeBump @{ x=$q.x; h=$q.h; vx=$vx; vh=$vh; r=12*$S; held=[int][bool]$q.drag } $other
     if (-not $hit -or $last.frame) { return }
     $last.frame=$(if ($hit.force -ge 3) { 18 } else { 3 })
-    Write-SlimeSlot 3 @($hit.b.vx, $hit.b.vh, $hit.b.dx, $hit.force)
+    Write-SlimeSlot 3 @($hit.b.vx, $hit.b.vh, $hit.b.dx, $hit.force, $hit.share)
     Step-SlimeHit $hit.a $hit.force
+    Add-SlimeBumpMemory $hit.share $hit.force
     if ($hit.force -ge 3) {
         Ring $hit.x ($gy0-$hit.h-10*$S) '#FFFFFF' 80 .5
-        if (Get-Command Add-SlimeEpisode -ErrorAction SilentlyContinue) { Add-SlimeEpisode 'bati no outro' }
     }
 }
 

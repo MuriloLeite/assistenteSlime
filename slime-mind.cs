@@ -140,6 +140,16 @@ public sealed partial class SlimeMind {
       if (a.Name != name) continue;
       for (int k = 0; k < 7; k++) if (k != SLP && k != HUN) X[k] = Math.Max(0, X[k] - a.G[k]);
       X[FAT] = Math.Min(1, X[FAT] + (0.007 + 0.012 * a.Cost) * a.Dur);
+      break;
+    }
+    // vira a decisão da vez: o que vier depois é sobre isto, não sobre o ato anterior
+    for (int c = 0; c < Choices.Length; c++) {
+      if (Choices[c] == null || Choices[c].Name != name) continue;
+      CancelEffect();
+      SelectDecision(c);
+      if (CurrentDecision.Status=="selected") DispatchDecision(CurrentDecision.Id,true);
+      Array.Copy(Now, ActNow, K);
+      LastAct = c; LastActT = T;
       return;
     }
   }
@@ -541,11 +551,14 @@ public sealed partial class SlimeMind {
 
   public bool RewardFor(long id,double r) {
     var d=CurrentDecision;
-    if (d==null || d.Id!=id || d.Act!=LastAct || !d.Eligible || d.Credited ||
+    // um carinho ainda desfaz um castigo; fora isso, vale o primeiro sinal
+    bool consolo = d!=null && d.Credited && d.Result<0 && r>0;
+    if (d==null || d.Id!=id || d.Act!=LastAct || !d.Eligible || (d.Credited && !consolo) ||
         double.IsNaN(r) || double.IsInfinity(r)) return false;
     double age=T-d.At;
     if (age<0 || age>60 || (LastAct<ActionSlots && d.Revision!=MovementSince[LastAct])) return false;
     if (TrackDecisions && DateTime.UtcNow.Date!=d.SelectedUtc.Date) return false;
+    if (consolo) { d.Result=r; Teach(LastAct, r, Math.Exp(-age / 30)); return true; }
     d.Seconds=age;
     d.Result=r;
     d.Credited=true;
@@ -578,12 +591,12 @@ public sealed partial class SlimeMind {
       Outcome(OFRUIT);
     }
     else if (kind == "throw") {
-      Throws++; RewardFor(id,-1); Mark(cell, -0.3);
+      Throws++; RewardFor(id,-0.15); Mark(cell, -0.3);   // a culpa é pouca do ato: foi a mão
       // maus-tratos seguidos pesam mais
       Scare(0.35 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 1;
       Outcome(OTHROW); Antecedent(ATHROW);
     }
-    else if (kind == "flinch") { RewardFor(id,-0.5); Scare(0.10 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 0.5; }
+    else if (kind == "flinch") { RewardFor(id,-0.075); Scare(0.10 * (1 + 0.5 * Math.Min(3, Rough))); Rough += 0.5; }
     else if (kind == "startle") { Scare(0.30 / (1 + 0.08 * Hab)); Hab += 1; }   // o quinquagésimo pesa menos
     else if (kind == "interrupt" && !UseConsequences) { RewardFor(id,-0.4); }
     else if (kind == "poke") { Scare(0.08); }
@@ -1384,11 +1397,11 @@ public sealed partial class SlimeMind {
       int n = 0;
       for (int i = 0; i < Choices.Length; i++) {
         if (Choices[i] == null) continue;
-        bool firm = Math.Abs(Q[i]) > 0.2;
-        for (int k = 0; k < K && !firm; k++) if (Math.Abs(Wt[i * K + k]) > 0.2) firm = true;
+        bool firm = Q[i] > 0.2;   // só o que deu certo faz crescer
+        for (int k = 0; k < K && !firm; k++) if (Wt[i * K + k] > 0.2) firm = true;
         if (firm) n++;
       }
-      for (int a = 0; a < NA; a++) for (int y = 0; y < NY; y++) if (Firm(a, y)) n++;
+      for (int a = 0; a < NA; a++) for (int y = 0; y < NY; y++) if (y != OTHROW && Firm(a, y)) n++;   // aprender que vem arremesso não faz crescer
       int slots = 0; for (int s = 0; s < SLOTS; s++) if (Seen[s] >= 3 && Here[s] >= 0.6) slots++;
       if (slots >= 4) n++;
       if (Math.Abs(Talk - 0.5) > 0.25) n++;

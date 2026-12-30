@@ -243,6 +243,19 @@ $fear = @(foreach ($i in 1..50) { $m.X[6] = 0; $m.Event('startle', 4); $m.X[6] }
 $bad = @(foreach ($i in 1..3) { $m.X[6] = 0; $m.Event('throw', 4); $m.X[6] })
 Check 'habitua ao susto e sensibiliza aos maus-tratos' ($fear[49] -lt 0.3*$fear[0] -and $bad[2] -gt 1.5*$bad[0]) ('susto {0:N2}->{1:N2}, arremesso {2:N2}->{3:N2}' -f $fear[0], $fear[49], $bad[0], $bad[2])
 
+# o castigo de um arremesso é do lugar e do susto; o ato leva pouco
+$chose={ param($m) foreach ($i in 1..60) { if ($m.Decide() -ne 'rest') { return $m.LastAct }; $m.Step(2,10,$false,$false,0.2) }; -1 }
+$m=[SlimeMind]::new(3); $act=& $chose $m; $before=$m.Value($act); $m.Event('throw',4); $hurt=$m.Value($act)
+Check 'um arremesso quase não culpa o que ele fazia' ($hurt -lt $before -and $before-$hurt -le 0.12) ('{0:N2}->{1:N2}' -f $before,$hurt)
+$m.Event('pet',4)
+Check 'carinho depois do castigo também ensina' ($m.Value($act) -gt $hurt) ('{0:N2}->{1:N2}' -f $hurt,$m.Value($act))
+$m=[SlimeMind]::new(3); foreach ($i in 1..10) { [void](& $chose $m); $m.Event('throw',4); $m.Step(70,10,$false,$false,0.2) }
+Check 'ser maltratado não faz crescer' ($m.Learned -eq 0) "hábitos $($m.Learned)"
+$m=[SlimeMind]::new(3); [void](& $chose $m); $m.Practice('wave')
+$i=0..($m.Choices.Count-1) | Where-Object { $m.Choices[$_] -and $m.Choices[$_].Name -eq 'wave' } | Select-Object -First 1
+$before=$m.Value($i); $m.Event('pet',4)
+Check 'o que o modelo sugeriu recebe o próprio crédito' ($m.LastAct -eq $i -and $m.Value($i) -gt $before) ('{0:N2}->{1:N2}' -f $before,$m.Value($i))
+
 # evolução: 6 semanas de 6 h por dia
 $life = @{}
 foreach ($care in 'pet','throw') {
@@ -387,7 +400,7 @@ try {
     Write-SlimeMoment $false
     $savedMoments=[SlimeMoments]::Read((Get-ChildItem $momentFolder -Filter '*.bin')[0].FullName)
     $decision=$savedMoments[0].Decisions[0]
-    Check 'recompensa segue o ato original' ($decision.Act -eq $chosenAct -and $decision.Result -eq -1 -and
+    Check 'recompensa segue o ato original' ($decision.Act -eq $chosenAct -and $decision.Result -eq -0.15 -and
         [double]::IsNaN($savedMoments[1].Reward) -and $savedMoments[1].Act -eq 255)
     Check 'reações persistem separadas' (($savedMoments[0].Flags -band 1) -and ($savedMoments[1].Flags -band 16) -and
         -not ($savedMoments[2].Flags -band 48) -and ($savedMoments[3].Flags -band 1) -and ($savedMoments[4].Flags -band 32))

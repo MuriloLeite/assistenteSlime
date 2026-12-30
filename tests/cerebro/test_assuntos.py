@@ -31,6 +31,11 @@ class TesteAssuntos(unittest.TestCase):
         self.assertNotIn('▒', lembradas[0])   # o texto da tela não é guardado
         self.assertEqual(self.saiu, [])
 
+    def test_o_episodio_chega_com_a_forca(self):
+        from cerebro.__main__ import episodio
+        episodio(self.a, {'texto': 'bati na parede', 'forca': 60})
+        self.assertIn(60, [f for _, _, f, _ in self.a._lembrancas()])
+
     def test_lembra_o_efeito_do_que_faz(self):
         self.a.sentir({'acao': 'ir_para_casa', 'fome': -40, 'sono': 0, 'humor': 10})
         self.a.sentir({'acao': 'ir_para_casa', 'fome': -20, 'sono': 0, 'humor': 0})

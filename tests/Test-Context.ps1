@@ -178,7 +178,12 @@ $context.plan=@(); $mind=$null
 # o que o modelo sugere passa pelo que ele aprendeu
 $mind=[pscustomobject]@{ Choices=@([pscustomobject]@{Name='wave'},[pscustomobject]@{Name='boing'}) }
 $mind | Add-Member ScriptMethod Value { param($i) @(-.6,.2)[$i] }
-Check 'gesto que ele aprendeu a evitar é descartado' ((@(Select-SlimeSteps @('acenar','pular','ir_centro')) -join ',') -eq 'pular,ir_centro')
+$realRnd=$rnd
+$rnd=[pscustomobject]@{}; $rnd | Add-Member ScriptMethod NextDouble { .9 }
+Check 'gesto que ele aprendeu a evitar é quase sempre descartado' ((@(Select-SlimeSteps @('acenar','pular','ir_centro')) -join ',') -eq 'pular,ir_centro')
+$rnd=[pscustomobject]@{}; $rnd | Add-Member ScriptMethod NextDouble { .05 }
+Check 'mas às vezes ele tenta de novo' (@(Select-SlimeSteps @('acenar')).Count -eq 1)
+$rnd=$realRnd
 $mind=$null
 
 # seus pedidos são sugestões
@@ -224,6 +229,13 @@ Check 'sabe o que veste, o que faz e o que sente' ($self -match 'na cabeça: ab�
 Check 'sabe o nome do que está usando' ((Get-SlimeWorn) -join ' ' -eq 'chapeu_abobora enfeite_nenhum cor_roxo')
 [void](Invoke-SlimeStep 'chapeu_palha' ([datetime]::Now)); [void](Invoke-SlimeStep 'cor_verde' ([datetime]::Now))
 Check 'troca por vontade própria' ($q.hatChoice -eq 5 -and $q.hue -eq 0 -and $q.baseHue -eq 0 -and $slimeDid.ContainsKey('chapeu_palha'))
+
+# ---- o que fizeram com ele não entra na conta do que ele fez
+$ast=[Management.Automation.Language.Parser]::ParseFile("$root/slime-mind.ps1",[ref]$null,[ref]$null)
+. ([scriptblock]::Create($ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Send-SlimeState' },$true).Extent.Text))
+$mind=$null; $senses=[pscustomobject]@{}; $senses | Add-Member ScriptMethod Mark { param($k) }; $mindTalk=@{ touch=0 }; $q.fr=1
+$context.doing=@{ act='dancar' }; $context.plan=@(); Send-SlimeState 'dance' 'drag'
+Check 'pego no meio da dança, a medida é descartada' ($null -eq $context.doing)
 
 # ---- o que faz na tela vira aprendizado, venha de onde vier
 $mind=[pscustomobject]@{ Seed=7; X=[double[]](0,0,0,.6,.5,.2,.1); S=.2 }; $mind | Add-Member -MemberType ScriptMethod -Name Practice -Value {}; Reset-Body; $context.doing=$null; $sent=$null

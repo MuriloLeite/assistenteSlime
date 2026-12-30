@@ -139,6 +139,7 @@ function Send-SlimeState([string]$old, [string]$new) {
     elseif ($new -in 'type','focus' -and $mindAct -and $old -eq $mindAct) { Send-SlimeEvent 'interrupt' }
     if ($new -eq 'flinch' -and $old -ne 'flinch') { Send-SlimeEvent 'flinch' }
     if ($new -in 'drag','pet','flinch' -and $context) { Stop-SlimePlan }   # mexeram nele: esquece o que ia fazer
+    if ($new -in 'drag','flinch' -and $context) { $context.doing=$null }   # o que vier agora foi feito com ele, não por ele
     if ($new -in 'drag','pet','flinch') { $mindTalk.touch = $q.fr; $senses.Mark('touch') }
     elseif ($new -eq 'sleep') { $script:adjustBeforeSleep = $true; try { Save-SlimeMind } catch { Log-Err 'Save-SlimeMind' $_ } }
 }

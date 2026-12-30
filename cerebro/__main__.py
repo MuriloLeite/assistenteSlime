@@ -6,6 +6,11 @@ import logging
 import os
 import sys
 
+
+def episodio(assuntos, msg):
+    forca = msg.get('forca')
+    assuntos.episodio(msg.get('texto', ''), max(0, min(100, int(forca))) if isinstance(forca, (int, float)) else 0)
+
 
 def _razao(nucleo, canal, banco, portao, pasta):
     """Liga conversa, memória e noite. Só há custo quando `claude` está ligado."""
@@ -207,7 +212,7 @@ def _razao(nucleo, canal, banco, portao, pasta):
     nucleo.registrar('movimento', movimento)
     nucleo.registrar('efeito', assuntos.sentir)
     nucleo.registrar('arrumar', lambda msg: assuntos.arrumar())
-    nucleo.registrar('episodio', lambda msg: assuntos.episodio(msg.get('texto', '')))
+    nucleo.registrar('episodio', lambda msg: episodio(assuntos, msg))
     nucleo.registrar('linhagem', lambda msg: linhagem.receber(msg, canal.enviar))
     nucleo.registrar('experimento', lambda msg: experimentos.receber(msg, canal.enviar))
     nucleo.registrar('pesquisa', pesquisar)

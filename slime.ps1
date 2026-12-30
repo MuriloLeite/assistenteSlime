@@ -115,7 +115,7 @@ $minX = 40; $maxX = $sw - 40
 $q = @{ st=''; x=$sw*0.5; h=300.0; vh=0.0; vx=0.0; dir=1; t=0; fr=0; left=0; hops=0; sub=0; subT=0; happy=$false; hopV=9.0; hopVx=2.5
         sy=1.0; sv=0.0; lean=0.0; lv=0.0; tip=0.0; wob=0.0; edge=0.0; armR=0.0; armRA=0.0; cxs=32.0; sxv=1.0; bub=0.0
         lastKey=-9999; lastInput=0; boredAt=0; lastHover=-9999; sayUntil=0
-        pmx=0.0; pmy=0.0; pdown=$false; drag=$false; interactive=$false; dox=0.0; doy=0.0; moved=0.0; hwnd=[IntPtr]::Zero; side=0; py=0.0; trailTop=0.0; trailH=0.0; trailOp=0.0; vs=0.0; hold=0; woff=0.0; ball=0.0; bv=0.0; armL=0.0; fh=250.0; shake=0; emoUntil=0; lastStartle=-9999; nclick=0; lastClick=-9999; mood=60.0; form=0; formUntil=0; mform=1; hue=0; hueUntil=0; pcol=1; scl=1.0; spin=0.0; pA=0.0; pB=0.0; pAs=0.0; pBs=0.0; pAt=0.0; pBt=0.0; mcs=0.0; mct=0.0; wp=0.0; bottle=0; prd=$false; alerts=[System.Collections.ArrayList]::new(); atext=''; akind=''; pomo=''; pEnd=[DateTime]::MinValue; pBreak=5; waterMin=45; postMin=60; waterAt=[DateTime]::Now.AddMinutes(45); postAt=[DateTime]::Now.AddMinutes(60); greeted=$false; cap=0; glasses=0; snack=0; quiet=$false; ctx=''; ctxAt=@{}; lastErrWin=[IntPtr]::Zero; batAt=-99999; wasOff=$false; seededDl=$false; clipSeq=0; clipAt=-99999; asking=$false; dlg=$null; dtb=$null; pmd=$false; phk=$false; fruit=$false; fx=0.0; fy=0.0; fdrag=$false; hunger=0.0; growlAt=-99999; special=''; amb=''; xp=0.0; lvl=1; fedAt=[DateTime]::Now; bday=''; weather=$true; lastDay='' }
+        pmx=0.0; pmy=0.0; pdown=$false; drag=$false; interactive=$false; dox=0.0; doy=0.0; moved=0.0; hwnd=[IntPtr]::Zero; side=0; py=0.0; trailTop=0.0; trailH=0.0; trailOp=0.0; vs=0.0; hold=0; woff=0.0; ball=0.0; bv=0.0; armL=0.0; fh=250.0; shake=0; emoUntil=0; lastStartle=-9999; nclick=0; lastClick=-9999; mood=60.0; form=0; formUntil=0; mform=1; hue=0; hueUntil=0; pcol=1; scl=1.0; spin=0.0; pA=0.0; pB=0.0; pAs=0.0; pBs=0.0; pAt=0.0; pBt=0.0; mcs=0.0; mct=0.0; wp=0.0; bottle=0; prd=$false; alerts=[System.Collections.ArrayList]::new(); atext=''; akind=''; pomo=''; pEnd=[DateTime]::MinValue; pBreak=5; waterMin=45; postMin=60; waterAt=[DateTime]::Now.AddMinutes(45); postAt=[DateTime]::Now.AddMinutes(60); greeted=$false; cap=0; glasses=0; snack=0; quiet=$false; ctx=''; ctxAt=@{}; lastErrWin=[IntPtr]::Zero; batAt=[DateTime]::MinValue; wasOff=$false; seededDl=$false; clipSeq=0; clipAt=-99999; asking=$false; dlg=$null; dtb=$null; pmd=$false; phk=$false; fruit=$false; fx=0.0; fy=0.0; fdrag=$false; hunger=0.0; growlAt=-99999; special=''; amb=''; xp=0.0; lvl=1; fedAt=[DateTime]::Now; bday=''; weather=$true; lastDay='' }
 $rnd = [Random]::new()
 $keys = [int[]](@(8,9,13) + (32..90) + (96..111) + (186..226))
 
@@ -185,7 +185,8 @@ function Save-State {
     if ($q.oldTasks) { $lines += 'tasks=' + $q.oldTasks }   # tarefas antigas da pessoa: guardadas, sem uso
     Write-SlimeFile $stateFile ($lines -join [Environment]::NewLine)
 }
-$sv = Read-SlimeData $stateFile ${function:ConvertFrom-SlimeState}
+$copies = Join-Path $PSScriptRoot 'cerebro\dados\copias'
+$sv = Read-SlimeState $stateFile $copies
 if (-not $sv) { $sv = @{} }
 $q.xp = $(if ($sv.xp) { [double]::Parse($sv.xp,[Globalization.CultureInfo]::InvariantCulture) } else { 0.0 })
 $q.xp0 = $q.xp; $q.startAt = [DateTime]::Now
@@ -308,7 +309,7 @@ function Log-Err([string]$where, $err) {
     $errAt[$where] = $n
     try { Add-Content "$env:TEMP\slime-err.log" ("{0} [{1}] {2}" -f $q.fr, $where, $err.Exception.Message) } catch { }
 }
-try { $copies = Join-Path $PSScriptRoot 'cerebro\dados\copias'; if ($sv -and $sv.version) { Copy-SlimeDaily $stateFile $copies }
+try { if ($sv -and $sv.version) { Copy-SlimeDaily $stateFile $copies }
       Remove-SlimeOldMoments (Join-Path $PSScriptRoot 'cerebro\dados\momentos') } catch { Log-Err 'Copias' $_ }
 function Set-SlimeScale([double]$scale) { $q.preferredScale = $scale; Apply-SlimeScale }
 function Apply-SlimeScale {
@@ -409,11 +410,19 @@ function Update-Silence {
     $q.quiet = $q.manualQuiet -or $q.contextQuiet -or $q.hiddenUntil -gt [DateTime]::Now
     if ($q.quiet -and -not $wasQuiet) {
         Stop-SlimeSpeechReaction
+        if (@($q.alerts | Where-Object { $_.k -eq 'weak' }).Count) { $q.batAt = [DateTime]::MinValue }   # não chegou a ser dito
         $q.alerts.Clear(); $q.sayUntil = -1; [FX]::Vis($bubble, $false)
         if ($q.soundPlayer) { $q.soundPlayer.Stop() }
         Stop-BlenderAudio
-        if ($q.st -eq 'alert') { Set-State 'idle' }
+        if ($q.st -eq 'alert') { $q.h = 0.0; Set-State 'idle' }
     }
+}
+# Ajuste de observação mudou: o que foi observado antes não vale mais.
+function Reset-SlimeObservation([string]$key) {
+    if ($key -eq 'observeWindow' -and -not $q.observeWindow) { $q.contextQuiet = $false; $q.ctx = ''; $q.glasses = 0; $q.snack = 0 }
+    if ($key -eq 'observeCopy') { $q.clipSeq = 0 }
+    if ($key -eq 'observeTyping') { $q.lastKey = -9999 }
+    if ($key -eq 'observeDownloads') { $seen.Clear(); $q.seededDl = $false; if (-not $q.observeDownloads) { Stop-DownloadWatcher } }
 }
 function Heart($px, $py) { $motes.Heart($px, $py, $rnd.NextDouble()-0.5) }
 function Droplets($n, $px, $py, $color, $ret, $full, [double]$drift=0) {
@@ -757,10 +766,7 @@ function Open-Preferences {
             param($sender,$eventArgs)
             $key = [string]$sender.Tag
             $q[$key] = [bool]$sender.IsChecked
-            if ($key -eq 'observeWindow' -and -not $q.observeWindow) { $q.contextQuiet = $false; $q.ctx = ''; $q.glasses = 0; $q.snack = 0 }
-            if ($key -eq 'observeCopy') { $q.clipSeq = 0 }
-            if ($key -eq 'observeTyping') { $q.lastKey = -9999 }
-            if ($key -eq 'observeDownloads') { $seen.Clear(); $q.seededDl = $false; if (-not $q.observeDownloads) { Stop-DownloadWatcher } }
+            Reset-SlimeObservation $key
             if ($key -eq 'highContrast') { Update-SlimeContrast }
             $menuQuiet.Checked = $q.manualQuiet
             Update-Silence
@@ -861,7 +867,7 @@ function Run-Cmd($t) {
   if (Invoke-SlimeBrainCommand $t) { return }
 
   $t = $t.Trim(); if (-not $t) { return }
-  elseif ($t -match '^comida$') { Spawn-Fruit }
+  elseif ($t -match '^comida$') { Spawn-Fruit; return }
   if ($t -match '^(?:que horas|qual (?:é o )?horário|quando|a que horas|será que|como|posso|pode)\b') { Send-SlimeTalk $t; return }
   if ($t -match '^(casa|refugio|cantinho|mochila|jardim|album)$') { Open-World }
   elseif ($t -match '^(esconder|ocultar|some)$') { Request-SlimeHide }
@@ -890,10 +896,7 @@ function Run-Cmd($t) {
   elseif ($t -match '^privacidade\s+(janela|digitacao|copia|downloads)\s+(on|off)$') {
     $setting = @{janela='observeWindow';digitacao='observeTyping';copia='observeCopy';downloads='observeDownloads'}[$Matches[1]]
     $q[$setting] = ($Matches[2] -eq 'on')
-    if ($setting -eq 'observeWindow' -and -not $q.observeWindow) { $q.contextQuiet = $false; $q.ctx = ''; $q.glasses = 0; $q.snack = 0; Update-Silence }
-    if ($setting -eq 'observeTyping') { $q.lastKey = -9999 }
-    if ($setting -eq 'observeCopy') { $q.clipSeq = 0 }
-    if ($setting -eq 'observeDownloads') { $seen.Clear(); $q.seededDl = $false; if (-not $q.observeDownloads) { Stop-DownloadWatcher } }
+    Reset-SlimeObservation $setting; Update-Silence
     Save-State; Say 'Preferência salva.' 180
   }
   elseif ($t -match '^nome\s+(.{1,32})$') { $q.name = $Matches[1]; Save-State; Say ('Nome: ' + $q.name + '.') 180 }
@@ -974,7 +977,7 @@ function Check-Window {
 function Check-Battery {
   $pw = [Windows.Forms.SystemInformation]::PowerStatus; if ([int]$pw.BatteryChargeStatus -band 128) { return }
   $pct = [int]($pw.BatteryLifePercent*100); $on = ($pw.PowerLineStatus -eq 'Online')
-  if (-not $on -and $pct -le 20 -and ($q.fr - $q.batAt) -gt 36000) { $q.batAt = $q.fr; Queue-Alert ('Bateria em ' + $pct + '%.') 'weak' }
+  if (-not $on -and $pct -le 20 -and -not $q.quiet -and ([DateTime]::Now - $q.batAt).TotalMinutes -ge 10) { $q.batAt = [DateTime]::Now; Queue-Alert ('Bateria em ' + $pct + '%.') 'weak' }
   if ($on -and $q.wasOff -and $pct -lt 95) { Queue-Alert 'Carregando.' 'cheer' }
   $q.wasOff = -not $on }
 function Check-Downloads {
@@ -1006,7 +1009,8 @@ function Spawn-Fruit([int]$harvest=-1) {
     if ($q.reducedMotion) { $q.fy=$gy0-14; $q.fruitFalling=$false }
 }
 function Tick-Assistant {
-  $q.refuge.Goals.Paused=[bool]($q.quiet -or $mind.Focus -or $mind.Concentrated -or $q.ctx -in 'meet','video')
+  # escondido ele está em casa, vivendo: só silêncio e foco pausam
+  $q.refuge.Goals.Paused=[bool]($q.manualQuiet -or $q.contextQuiet -or $mind.Focus -or $mind.Concentrated -or $q.ctx -in 'meet','video')
   $q.refuge.Advance([datetime]::UtcNow)
   try { Update-SlimeWorkshop } catch { Log-Err 'Atividades do Refúgio' $_ }
   try { Update-SlimeContext; Update-SlimeInvite } catch { Log-Err 'Update-SlimeContext' $_ }
@@ -1035,7 +1039,7 @@ function Tick-Assistant {
   $q.amb = $(if (-not $q.weather) { '' } elseif ($sp -eq 'natal' -or $mo -in 6,7,8) { 'snow' } elseif ($mo -in 3,4,5) { 'leaf' } elseif ($mo -in 9,10,11) { 'petal' } else { '' })
   if ($sp -and -not $done.ContainsKey($sp + $now.Year)) { $done[$sp + $now.Year] = 1; }
   $q.hunger = $q.routine.Hunger(($now - $q.fedAt).TotalMinutes)
-  $canAskForFood = -not $q.refuge.Goals.Paused -and $q.st -notin 'eat','nest','sleep','wake','focus'
+  $canAskForFood = -not $q.quiet -and -not $q.refuge.Goals.Paused -and $q.st -notin 'eat','nest','sleep','wake','focus'
   if ($q.hunger -ge 60 -and $canAskForFood -and ($q.fr - $q.growlAt) -gt 18000) { $q.growlAt = $q.fr; $q.shake = 10 }   # o corpo reclama; a fala é do modelo
   # o desconto vai também para a mente: ela regrava o humor a cada segundo
   if ($q.hunger -ge 60) { $d = if ($q.hunger -ge 80) { -0.1 } else { -0.05 }; Send-SlimeMood $d; $q.mood = [FX]::Clamp($q.mood + $d, 0, 100) }
@@ -1211,7 +1215,7 @@ $timer.Add_Tick({ try {
   elseif ($st0 -eq 'flee') { }
   elseif ($q.blenderOpen -and (Test-BlenderFear)) { Start-BlenderEscape }
   elseif (-not $q.quiet -and ($q.fr -gt $q.sayUntil -or $q.speechPriority -lt 2) -and $q.alerts.Count -gt 0 -and $st0 -in 'idle','hop','wave','stretch','excited','look','kiss','dance','sleep','yawn','type','focus' -and $q.h -lt 2) { $a0 = $q.alerts[0]; $q.alerts.RemoveAt(0); $q.atext = $a0.t; $q.akind = $a0.k; Set-State 'alert' }
-  elseif ($typing -and $st0 -notin 'type','wall','ceil','fall','land','peel','splat','plop','inflate','float','morph','cast','flutter','breath','gallop','potion','portal','focus','alert','eat','nest','sleep','wake') { Set-State 'type' }
+  elseif ($typing -and $st0 -notin 'type','wall','ceil','fall','land','peel','splat','plop','inflate','float','morph','cast','flutter','breath','gallop','potion','portal','focus','alert','eat','nest','sleep','wake','entrar','passar','sair') { Set-State 'type' }
   elseif ($blob.PetActive -and $q.st -ne 'pet') { Set-State 'pet' }
   elseif ($msp -gt 60 -and -not $q.quiet -and -not $hov -and $q.h -lt 2 -and ($fr-$q.lastStartle) -gt 600 -and $st0 -in 'idle','hop','wave','stretch','look','kiss','dance' -and [math]::Abs($mx-$cx) -lt 150 -and [math]::Abs($my-($baseY-20*$S)) -lt 120) {
     $q.lastStartle = $fr; $q.dir = $(if ($mx -lt $cx) { 1 } else { -1 }); Set-State 'startle' }
@@ -1923,6 +1927,7 @@ function Show-Slime {
     $menuHide.Text = 'Esconder'
     Update-Silence
     Close-SlimeHome
+    $q.h=0.0; $q.vh=0.0; $q.vx=0.0   # quem sai pela porta sai no chão
     if (-not $q.reducedMotion) { $q.fromHome=$true; Set-State 'sair' }
 }
 # Some da tela e continua ativo, até ser chamado de volta: Ctrl+Alt+H, ícone da bandeja, comando "aparecer" ou abrir o Slime de novo.
@@ -1999,6 +2004,7 @@ try {
     if ($q.movementWindow) { $q.movementWindow.Close() }
     if ($q.voiceWindow) { $q.voiceWindow.Close() }
     if ($brain.score) { $brain.score.Close() }
+    try { Close-SlimeHome } catch { Log-Err 'Close-SlimeHome' $_ }   # antes de salvar: termina a visita e o que ela rendeu
     if (-not $q.soulRestored) {
         try { Save-State } catch { Write-Warning 'Não foi possível salvar o estado ao sair.' }
         try { Save-SlimeMind } catch { Log-Err 'Save-SlimeMind' $_ }
@@ -2006,7 +2012,6 @@ try {
     try { Stop-SlimeBrain } catch { Log-Err 'Stop-SlimeBrain' $_ }
     $tray.Visible = $false
     $tray.Dispose()
-    Close-SlimeHome
     Stop-DownloadWatcher
     Stop-BlenderAudio
     if ($q.soundPlayer) { $q.soundPlayer.Dispose() }

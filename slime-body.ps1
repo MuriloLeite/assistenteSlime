@@ -82,11 +82,13 @@ function Start-SlimeClimb {
     $q.vh = $jump[0]; $q.vx = $jump[1]; $q.sy = 1.25; $q.sv = 0.0
 }
 
+$slimeOwnHeight = 'drag','wall','peel','ceil','toy','blend','flee','float','flutter','inflate'
 # Por quadro, só quando está numa borda ou caindo.
 function Update-Perch {
     if ($perch.On) {
-        if ((Test-PerchBlocked) -or $q.st -in 'drag','wall','peel','ceil','toy','blend','flee','float','flutter','inflate') {
-            if ($q.st -in 'idle','hop','wave','stretch','excited','type','look','kiss','dance','yawn','nest','sleep','wake','focus','eat','alert','pet','land','splat') { Exit-SlimePerch } else { Set-FloorSupport }
+        if ((Test-PerchBlocked) -or $q.st -in $slimeOwnHeight) {
+            # só quem cuida da própria altura troca de chão sem cair; o resto, gesto novo inclusive, cai
+            if ($q.st -in $slimeOwnHeight) { Set-FloorSupport } else { Exit-SlimePerch }
             return
         }
         if ($q.st -in 'gallop','portal') { Exit-SlimePerch; return }

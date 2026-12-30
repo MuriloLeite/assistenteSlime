@@ -202,6 +202,10 @@ Check 'a aba mostra a cena e o que há na geladeira' ($q.worldUI.homeHost.Child 
 $q.fruit=$null; New-Work '0,0,0'; $q.workshop=[SlimeWorkshop]::Load('2,5,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,1,0,0,2,0,0,0,0,0,0,0,0,0,0,2,0',5)
 Step $noon
 Check 'a geladeira mostra as comidas novas' ($q.worldUI.fridge.Text -match 'Abóbora × 2') $q.worldUI.fridge.Text
+$q.workshop=[SlimeWorkshop]::Load('2,5,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,1,0,0,2,0,0,0,0,0,0,0,3,0,0,0,0',5); $homeView.carry=5; $homeView.x=200
+Step $noon
+Check 'a colheita inteira só aparece na prateleira quando ele guarda' ($homeView.carry -eq 5 -and $homeView.key -match '\|0( 0){13}\|') $homeView.key
+$homeView.carry=-1; $q.workshop=[SlimeWorkshop]::Load('2,5,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,1,0,0,2,0,0,0,0,0,0,0,0,0,0,2,0',5)
 $q.hunger=80; Complete-SlimeHomeMeal 8
 Check 'abóbora é refeição inteira' ($q.hunger -eq 0 -and $q.fruitMemory.Count -ge 4 -and $q.workshop.Stock(8) -eq 1)
 $q.hunger=90; $q.workshop=[SlimeWorkshop]::Load('2,5,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,1,0,0,2,0,0,3,0,0,0,0,0,0,0,0,0',5)

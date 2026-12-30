@@ -65,7 +65,7 @@ function Step-SlimeQuarto($view,[int]$activeMs=100) {
         $view.guess = $room.Predict($view.toy, $view.verb); $view.outcome = -1
     }
     if ($before -lt 3100 -and $view.playMs -ge 3100) {
-        if ($view.studyId -and (-not $room.ValidStudy(4*$view.toy+$view.verb) -or $q.hunger -ge 50 -or $q.sleepy -ge 60 -or $q.quiet)) {
+        if ($view.studyId -and (-not $room.ValidStudy(4*$view.toy+$view.verb) -or $q.hunger -ge 50 -or $q.sleepy -ge 60 -or $q.manualQuiet -or $q.contextQuiet)) {   # estar em casa não é silêncio
             $room.SuspendStudy()
             $view.studyId=0; $view.playMs=0; $view.play=0
             return

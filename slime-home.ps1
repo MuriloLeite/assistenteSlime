@@ -830,8 +830,8 @@ function Update-SlimeHome([datetime]$now=[datetime]::Now) {
     Sync-SlimeHomePanel
     $work=$q.workshop
     $moving=$view.walking
-    # a fruta que ele ainda carrega não está na prateleira
-    $shelf=@(foreach ($i in 0..13) { $work.Stock($i) - [int]($view.carry -eq $i) })
+    # a colheita que ele ainda carrega não está na prateleira
+    $shelf=@(foreach ($i in 0..13) { $work.Stock($i) - $(if ($view.carry -eq $i) { [math]::Min($work.Stock($i),[SlimeWorkshop]::Yield($i)) } else { 0 }) })
     # A cadência do desenho pode mudar sem alterar o relógio da casa.
     # sem ninguém olhando ele vive do mesmo jeito, só não se desenha
     if (-not $env:MASCOTE_TEST -and -not $view.scene.IsVisible) { $view.timer.Interval=[TimeSpan]::FromMilliseconds(250); return }
@@ -859,6 +859,7 @@ function Close-SlimeHome {
     if (-not $homeView) { return }
     $view=$homeView; $script:homeView=$null
     $view.timer.Stop()
+    if ($q.soulRestored) { $view.visit=$null }   # a visita era da vida anterior
     Complete-SlimeHomeLeisure $view
     if ($env:MASCOTE_PERFIL) { try { [IO.File]::Delete($homeGuestFile) } catch {} }
     Sync-SlimeHomePanel

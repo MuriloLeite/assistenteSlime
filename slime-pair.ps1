@@ -244,6 +244,7 @@ function Sync-SlimeCompanion {
     foreach ($k in @($s.Keys)) {
         if ($q[$k] -eq $s[$k]) { continue }
         $q[$k]=$s[$k]
+        if ($k -like 'observe*') { Reset-SlimeObservation $k }
         if ($k -eq 'dormindo') { Set-SlimeBrainSleep $s[$k] }
         if ($k -in 'privacidade','internet','claude' -and $brain -and $brain.channel) { Send-Brain @{ tipo='ajuste'; chave=$k; valor=$s[$k] } }
     }
